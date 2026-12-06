@@ -1,0 +1,197 @@
+# Finans Studio — Tasarım Dokümanı
+
+*Tarih: 2026-12-07 · Durum: Taslak, onay bekliyor*
+*Not: "Finans Studio" geçici bir isim (RGB Studio ile uyumlu olsun diye). İstediğin zaman değiştirilir.*
+
+---
+
+## 1. Amaç ve neden
+
+İbrahim parasını takip etmekte zorlanıyor. Daha önce yaptığı Excel'ler (MONEY.xlsx ve taksit takip dosyası) çok fazla elle giriş ve ayar istediği için sürdürülemedi. Bu uygulamanın amacı, banka harcama ve ödeme bilgisini **kendiliğinden** toplamak ve tek bakışta şu soruları cevaplamak:
+
+1. **Bu ay durumum ne?** Ne harcadım, ne ödedim, ne kaldı?
+2. **İleriye dönük ne borcum var?** Hangi ay hangi taksit ve kredi ödemesi düşüyor, ne zaman bitiyor?
+3. **Kim bana ne kadar borçlu?** Ortak kullanılan kartlardan kim ne harcadı?
+
+Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesaplar). Ama elle uğraştırmayan, RGB Studio gibi temalı bir masaüstü programı olarak sunuluyor.
+
+## 2. Hedefler
+
+- Garanti BBVA'dan Gmail'e gelen harcama ve ödeme maillerini **uygulamanın kendisinin** okuması. Arada yapay zekâ ajanı yok.
+- Ana ekranda aylık özet ve etiket bazlı dağılım.
+- Taksit ve kredilerin ileriye dönük takvimi.
+- Kişi bazında borç takibi. Kişi listesi tamamen kullanıcıya ait (ekle, sil, yeniden adlandır).
+- Harcama ve ödemelere etiket verebilmek ve etiket bazında toplamları görmek.
+- Aydınlık, karanlık ve özel temalar.
+- Herkesin kendi bilgisayarında, kendi mailiyle kullanabilmesi.
+- GitHub üzerinden sürüm güncellemesi.
+- Seçilen kayıtları başka bir kullanıcıyla paylaşabilmek.
+
+## 3. Hedef olmayanlar (v1'de yok)
+
+- Telefon uygulaması ya da web sürümü.
+- Bulut senkronizasyonu veya ortak sunucu. Herkesin verisi kendi bilgisayarında kalır.
+- Garanti dışındaki bankalar (Yapı Kredi, Papara). Mimari bunlara hazır olur, ama ilk sürümde yalnızca Garanti var.
+- Bankaya doğrudan bağlanmak (internet bankacılığı ya da açık bankacılık API'si). Araştırma notu (2026-12-07): Garanti BBVA API Store'a (developers.garantibbva.com.tr) bireysel geliştirici ücretsiz kayıt olabiliyor ve sahte verili test ortamında deneyebiliyor. Ancak gerçek hesap hareketleri için "Elektronik Hesap Özeti" başvurusu gerekiyor. 2023 tarihli bir kaynağa göre bu hizmet aylık ücretliydi (~194 ₺; güncel fiyat teyit edilmeli). Ayrıca vadesiz hesap hareketlerini kapsıyor, kredi kartı harcamalarını değil. Açık bankacılık (BKM GEÇİT) ise TCMB lisanslı kurumlara açık, bireye değil. Sonuç: v1'de mail okuma ana kaynak. API ileride isteğe bağlı bir "hesap hareketleri" eklentisi olarak düşünülebilir.
+- Yatırım ve portföy takibi.
+
+## 4. Başarısızlık sayılacaklar (çalışsa bile)
+
+- Excel'deki gibi her ay elle düzeltme ve ayar gerektirmesi.
+- Banka maillerini silmesi, taşıması ya da okundu yapması. Uygulama Gmail'de **hiçbir şeyi değiştirmez**, sadece okur. Bu, ayrıca planlanan Gmail ajanıyla da çakışmamak için gerekli.
+- Kalabalık ve karmaşık bir arayüz. Hedef sade bir görünüm.
+- Şifrelerin düz metin olarak diskte durması.
+
+## 5. Kısıtlar
+
+- **Platform:** Windows masaüstü.
+- **Dil:** Python (kullanıcının tercihi, RGB Studio ile aynı).
+- **Maliyet:** Sıfır. Ücretli servis kullanılmaz.
+- **Gmail erişimi:** IMAP + Google "uygulama şifresi". Google Cloud projesi gerekmez. Gmail hesabında 2 adımlı doğrulamanın açık olması gerekir.
+- **Gizlilik:** Finansal veri bilgisayardan dışarı çıkmaz. Tek istisna, kullanıcının bilerek dışa aktardığı paylaşım dosyaları.
+
+## 6. Yaklaşımlar
+
+| Yaklaşım | Artı | Eksi |
+|---|---|---|
+| **A) Python + PySide6 masaüstü** ✅ | Bilinen dil; RGB Studio ile tema ve güncelleme kodu ortak; tek kurulum dosyası | Arayüz web kadar esnek değil; kurulum ~60-80 MB |
+| B) Electron/Tauri (HTML/CSS) | En modern görünüm, hazır otomatik güncelleme | Yeni dil (JS/TS), RGB Studio ile kod paylaşımı yok |
+| C) Python sunucusu + tarayıcı arayüzü | En hızlı yapılır | "Uygulama" hissi zayıf, kurulum ve güncelleme zahmetli |
+
+**Seçilen: A.** İbrahim Python ile devam etmeyi seçti. Arkadaşları RGB Studio'yu zaten bu şekilde kuruyor.
+
+## 7. Kullanıcının verdiği kararlar
+
+- Ana ekran: **aylık durum**, ve aynı ekranda **kişilerin aylık borçları** ile hızlı "para verdim" ekleme.
+- Ayrı sekmelerde: **ileriye dönük borçlar ve krediler**.
+- **Kim ne kadar borçlu** takibi olacak, kişiler düzenlenebilir olacak.
+- Mailleri **uygulama kendisi** okuyacak (ajan değil).
+- Herkes **kendi bilgisayarında, kendi mailiyle** kullanacak.
+- **Sürüm güncelleme** olacak.
+- **İçerik paylaşımı** olacak (ödemeleri başkasına gönderebilmek).
+- Temalar: aydınlık, karanlık, özel.
+- Etiketler serbest seçilecek ve etiket bazında toplam görülecek.
+
+## 8. Ekranlar
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ Finans Studio            [◀ Aralık 2026 ▶]   [↻ Mailleri Çek] │
+├──────────┬───────────────────────────────────────────────┤
+│ Bu Ay    │  Gelir      Harcama     Ödeme      Kalan      │
+│ Borçlar  │  45.000 ₺   18.400 ₺    12.000 ₺   14.600 ₺   │
+│ Kişiler  │                                               │
+│ Kayıtlar │  Etiketlere göre        │ Son hareketler      │
+│ Etiketler│  Market   ████ 4.200 ₺  │ 05.12 Migros  850 ₺ │
+│ Ayarlar  │  Yakıt    ███  3.100 ₺  │ 04.12 Shell 1.200 ₺ │
+│          │  Fatura   ██   2.000 ₺  │ ...                 │
+└──────────┴───────────────────────────────────────────────┘
+```
+
+1. **Bu Ay (ana ekran):** Ay seçici, dört özet kartı (Gelir, Harcama, Ödeme, Kalan), etiket dağılımı (çubuk ya da halka grafik), bu aya düşen taksitler ve son hareketler. Ayrıca **"Kişiler bu ay" kartı:** Her kişinin bu ayki borcu ve toplam net borcu. Kartın üstünde hızlı ekleme butonları var: **"+ Para verdim"** (ör. Beyto'ya 2.000 ₺ nakit ya da havale → borcu artar) ve **"+ Geri aldım"** (borcu düşer). Kişi, tutar ve not seçilir; tek tıkla kaydedilir.
+
+```
+┌ Kişiler bu ay ─────────────── [+ Para verdim] [+ Geri aldım] ┐
+│ Beyto   bu ay 3.200 ₺   toplam 5.200 ₺                       │
+│ Miraç   bu ay   900 ₺   toplam   900 ₺                       │
+│ Sefa    bu ay     0 ₺   toplam 1.500 ₺                       │
+└──────────────────────────────────────────────────────────────┘
+```
+2. **Borçlar:** Taksitler ve krediler. Her kalem için toplam, kalan, aylık tutar ve bitiş tarihi. Altında önümüzdeki 12 ayın aylık yük tablosu (Excel benzeri). Ayrıca "bilinmeyen tarih ya da tutar" hesaplayıcısı: taksit sayısı ve aylık tutardan toplamı ya da ilk tarihi bulur.
+3. **Kişiler:** Kişi listesi (ekle, sil, yeniden adlandır). Her kişi için o kişiye atanan harcamalar, yapılan geri ödemeler ve net borç. Buradan "Paylaş" butonu.
+4. **Kayıtlar:** Tüm hareketlerin tablo görünümü. Filtre, sıralama, arama, toplu etiketleme. Elle kayıt ekleme ve düzenleme de burada.
+5. **Etiketler:** Etiket listesi (isim, renk, tür: harcama/ödeme/her ikisi). Otomatik etiket kuralları ("açıklama MIGROS içeriyorsa → Market").
+6. **Ayarlar:** Gmail bağlantısı, tema seçimi ve özel tema düzenleyici, aylık gelir, güncelleme kontrolü, yedekleme ve içe/dışa aktarma.
+
+## 9. Veri modeli (SQLite, bilgisayarda tek dosya)
+
+- **islem (transaction):** id, tarih, açıklama, tutar, tür (harcama / ödeme / iade / gelir), kart (son 4 hane), kaynak (mail / elle / içe aktarma), mail_id (aynı mail iki kez işlenmesin diye), etiket_id, kişi_id (boş olabilir), taksit_plan_id (boş olabilir), not.
+- **taksit_plan:** id, açıklama, toplam tutar, taksit sayısı, aylık tutar, ilk taksit tarihi, kart. Taksitler bu plandan ileriye doğru hesaplanır.
+- **kredi:** id, banka, açıklama, ana para, aylık taksit, vade sayısı, ilk ödeme tarihi, ödenen taksit sayısı.
+- **kişi:** id, ad, renk, aktif mi. Silinen kişinin geçmiş kayıtları kaybolmaz, kişi "arşivlenir".
+- **kişi_hareketi:** id, kişi_id, tarih, tutar, tür (para verdim → borç artar / geri aldım → borç düşer), yöntem (nakit / havale / diğer), not. Bir kişinin net borcu = ona atanan kart harcamaları + "para verdim" kayıtları − "geri aldım" kayıtları.
+- **etiket:** id, ad, renk, tür.
+- **etiket_kuralı:** id, aranan metin, etiket_id, öncelik.
+- **ayar:** anahtar/değer (tema, gelir, son mail çekme zamanı vb.).
+
+## 10. Mail okuma
+
+- IMAP ile `imap.gmail.com` adresine bağlanılır, **salt okunur** modda (`readonly=True`). Mailler okundu yapılmaz, taşınmaz, silinmez.
+- Yalnızca Garanti BBVA'nın gönderen adreslerinden gelen ve son çekmeden sonraki mailler aranır.
+- Her mail tipi için ayrı bir **ayrıştırıcı (parser)** yazılır: kart harcama bildirimi, taksitli harcama, ekstre bildirimi, ödeme/tahsilat bildirimi, kredi taksit bildirimi. Ayrıştırıcılar `parsers/garanti/` altında modüler durur. Başka banka eklemek, yeni bir klasör eklemek kadar kolay olur.
+- Tanınmayan banka maili "İncelenecek" listesine düşer. Kullanıcı elle işleyebilir, böylece hiçbir şey sessizce kaybolmaz.
+- `mail_id` ile tekrar kontrolü yapılır, aynı mail iki kez kayıt olmaz.
+- Çekme işlemi uygulama açılınca ve "Mailleri Çek" butonuyla yapılır. Arka planda zamanlanmış çekme v1'de yok.
+- Uygulama şifresi Windows Kimlik Bilgisi Yöneticisi'nde (`keyring`) saklanır, diske düz yazılmaz.
+
+## 11. Paylaşım
+
+- Kişiler sekmesinden ya da Kayıtlar'da seçim yapılarak **"Paylaş"** denir.
+- İki çıktı alınır:
+  - **`.fstudio` dosyası:** Seçili kayıtların JSON paketi. Karşı taraf kendi uygulamasında "İçe aktar" der. Kayıtlar "paylaşılan" olarak işaretlenir, tekrar içe aktarılırsa çift kayıt oluşmaz.
+  - **PDF ya da görsel özet:** Uygulaması olmayan biri için okunabilir döküm (kişi, dönem, kalemler, toplam borç).
+- Gönderme işi kullanıcıya ait (WhatsApp vb.). Uygulama kimseye otomatik bir şey göndermez.
+
+## 11b. Excel'e aktarma
+
+- Veri uygulamanın içinde SQLite'ta durur. Excel ana depo yapılmadı, çünkü açık bir Excel dosyası Windows'ta kilitlenir ve uygulamanın yazmasını engeller. Ayrıca tekrar eden kayıtları önlemek Excel'de zordur.
+- Ayarlar'da ve araç çubuğunda **"Excel'e aktar"** butonu var. Sade sayfalar üretilir: Bu Ay, Borçlar (12 aylık takvim), Kişiler, Kayıtlar, Etiketler.
+- İsteğe bağlı **aylık otomatik aktarım:** Yeni ay başlayınca bir önceki ayın Excel'i `Belgeler\FinansStudio\` klasörüne kendiliğinden kaydedilir.
+
+## 11c. v0.1 kapsamı (ilk sürüm)
+
+v0.1'de olanlar: 6 ekran, mail çekme ve Garanti ayrıştırıcı, etiket kuralları, kişiler ve para verdim/geri aldım, taksit ve kredi takvimi, hesaplayıcı, temalar (özel tema dahil), Excel'e aktarma, `.fstudio` paylaşım dosyası (dışa ve içe aktarma), güncelleme kontrolü (yeni sürüm varsa indirme sayfasını açar).
+Sonraki sürümlere kalanlar: PDF özet, güncellemenin tek tıkla indirilip kurulması, gerçek mail örnekleriyle ayrıştırıcının iyileştirilmesi.
+
+## 12. Temalar
+
+- Hazır temalar: Aydınlık, Karanlık. Bir de RGB Studio ile uyumlu mor tema.
+- Özel tema: Kullanıcı ana renk, arka plan ve vurgu rengini seçer, tema bir JSON dosyası olarak kaydedilir.
+- Tema motoru (QSS üretimi), RGB Studio ile ortak kullanılabilecek şekilde ayrı bir modül olarak yazılır.
+
+## 13. Sürüm güncelleme
+
+- Kod GitHub'da durur (ibrahim0280dursun-sketch hesabı). Sürümler GitHub Releases olarak yayınlanır.
+- Uygulama açılışta en son sürümü kontrol eder. Yeni sürüm varsa "Güncelle" seçeneği sunar, kurulum dosyasını indirip çalıştırır.
+- Paketleme PyInstaller ile yapılır. Kullanıcı verisi (veritabanı, temalar) `%APPDATA%\FinansStudio\` altında durur, güncelleme veriyi silmez.
+- Her güncellemeden önce veritabanının otomatik yedeği alınır.
+
+## 14. Proje yapısı (öneri)
+
+```
+finans-studio/
+  app/
+    main.py
+    ui/          # ekranlar (PySide6)
+    theme/       # tema motoru (RGB Studio ile ortak)
+    data/        # SQLite, modeller, hesaplamalar
+    mail/        # IMAP istemcisi
+    parsers/garanti/
+    share/       # içe/dışa aktarma, PDF
+    updater/
+  tests/
+    fixtures/mails/   # anonimleştirilmiş örnek Garanti mailleri
+  docs/
+  CLAUDE.md
+```
+
+## 15. Yapımcıya bırakılanlar
+
+- Tam ekran yerleşimi, grafik kütüphanesi seçimi (PySide6 QtCharts ya da pyqtgraph).
+- Ayrıştırıcıların düzenli ifadeleri (regex). Bunlar gerçek mail örneklerine göre yazılacak.
+- PDF üretim kütüphanesi.
+- Kurulum dosyası aracı (Inno Setup ya da sadece tek .exe).
+
+## 16. Benim verdiğim kararlar (kontrol et)
+
+Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
+
+1. **IMAP + uygulama şifresi** (Gmail API yerine): Daha basit kurulum, yine ücretsiz.
+2. **Aylık gelir elle girilir:** "Kalan" hesabı için gerekli. Maaş mailden gelmiyor.
+3. **Krediler büyük ölçüde elle tanımlanır,** mailler yalnızca ödeme yapıldığını işaretler.
+4. **v1 sadece Garanti:** Yapı Kredi ve Papara sonra eklenir.
+5. **Otomatik etiket kuralları:** "Migros = Market" bir kez söylenir, sonra hep uygulanır.
+6. **Silinen kişi arşivlenir,** geçmiş borç kayıtları korunur.
+7. **Paylaşım dosyası + PDF özet** ikilisi.
+8. **Mail çekme açılışta ve butonla** yapılır, arka plan zamanlayıcı yok.
+9. **İlk iş:** Gerçek Garanti maillerinden anonimleştirilmiş örnekler toplanır, ayrıştırıcılar bunlarla test edilir.

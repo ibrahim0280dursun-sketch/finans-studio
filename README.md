@@ -1,0 +1,81 @@
+# Finans Studio
+
+Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
+
+Sürüm: **0.1.0** (ilk sürüm)
+
+## Kurulum (Windows)
+
+1. Bilgisayarında Python 3.11 veya üstü yoksa kur: https://www.python.org/downloads/
+   Kurulumda **"Add python.exe to PATH"** kutusunu işaretle.
+2. Bu klasörü istediğin yere çıkar (ör. `Masaüstü\Claude\finans-studio`).
+3. **`kur.bat`** dosyasına çift tıkla. Paketleri kurar, masaüstüne **"Finans Studio"** kısayolunu ekler ve uygulamayı açar.
+
+Python kurulu olmayan biri için: `exe_yap.bat` çalıştırılınca `dist\FinansStudio-windows.zip` oluşur. İçindeki `FinansStudio.exe` Python'suz çalışır.
+
+## İlk ayarlar
+
+1. **Ayarlar → Gmail bağlantısı**
+   - Google Hesabı → Güvenlik → **2 Adımlı Doğrulama**'yı aç.
+   - Aynı sayfada **Uygulama şifreleri** → isim: `Finans Studio` → çıkan 16 haneli şifreyi kopyala.
+   - Gmail adresini ve bu şifreyi yazıp **"Kaydet ve bağlantıyı test et"** de.
+   - Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır, diske düz yazılmaz.
+2. **Ayarlar → Genel:** Adını (paylaşım dosyalarında görünür) ve aylık gelirini yaz.
+3. **Kişiler:** Beyto, Miraç gibi kişileri ekle. İsimler istediğin zaman değiştirilebilir, kişi arşivlenebilir.
+4. Üstteki **"↻ Mailleri çek"** butonuna bas.
+
+## Ekranlar
+
+| Ekran | Ne var |
+|---|---|
+| **Bu Ay** | Gelir / Harcama / Ödeme / Kalan, etiket dağılımı, kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**, bu ay düşen taksitler |
+| **Borçlar** | Taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, bilinmeyen tarih/tutar hesaplayıcısı |
+| **Kişiler** | Kişi listesi, para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
+| **Kayıtlar** | Tüm işlemler, filtre ve arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma, **İncelenecek mailler** |
+| **Etiketler** | Etiketler ve otomatik kurallar (ör. "MIGROS" geçerse → Market) |
+| **Ayarlar** | Gmail, gelir, tema (Karanlık / Aydınlık / Mor / Özel), Excel, güncelleme, yedek |
+
+## Hesap mantığı
+
+- **Harcama** = bu ayki kart harcamaları + bu aya düşen taksitler − iadeler
+- **Ödeme** = fatura ve benzeri ödemeler + bu aya düşen kredi taksitleri
+- **Kart borcu ödemesi** toplama katılmaz (harcama zaten sayıldı, çift sayım olmasın)
+- **Kalan** = Gelir − Harcama − Ödeme − (kişilere verilen − kişilerden geri alınan)
+- **Kişinin borcu** = ona atanan kart harcamaları (taksitler dahil) + verdiğin para − geri aldığın para
+
+## Mail okuma hakkında
+
+- Uygulama Gmail'de **hiçbir şeyi değiştirmez**: okundu yapmaz, taşımaz, silmez.
+- Yalnızca `garantibbva.com.tr` ve `garanti.com.tr` adreslerinden gelen mailleri okur.
+- Okuyamadığı bir mail olursa **Kayıtlar → İncelenecek mailler** listesine düşer. Oradan tek tıkla işleme çevrilebilir.
+- ⚠️ Ayrıştırıcı ilk sürümde gerçek Garanti mail örnekleri görülmeden yazıldı. İlk çekmeden sonra İncelenecek listesine düşen mailleri (kişisel bilgileri silerek) paylaşırsan kurallar iyileştirilir.
+
+## Veriler nerede?
+
+- Veritabanı: `%APPDATA%\FinansStudio\finans.db`
+- Yedekler: `%APPDATA%\FinansStudio\yedekler\` (son 10 yedek tutulur)
+- Excel çıktıları: `Belgeler\FinansStudio\`
+- Hata kaydı: `%APPDATA%\FinansStudio\hata.log`
+
+Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
+
+## Güncelleme ve sürüm yayınlama
+
+Uygulama açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun GitHub Releases sayfasına bakar. Yeni sürüm varsa önce yedek alır, sonra indirme sayfasını açar.
+
+Yeni sürüm yayınlamak için:
+
+```
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+GitHub Actions, Windows `.exe` paketini otomatik hazırlayıp Release'e ekler (`.github/workflows/release.yml`). Sürüm numarası `app/__init__.py` içindeki `VERSION` değeridir.
+
+## Geliştirme
+
+```
+pip install -r requirements.txt pytest
+python -m pytest -q
+python run.py
+```

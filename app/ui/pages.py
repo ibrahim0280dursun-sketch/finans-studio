@@ -1,0 +1,852 @@
+"""Uygulamanın 6 ekranı."""
+
+from datetime import date
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
+                               QGroupBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter,
+                               QTabWidget, QVBoxLayout, QWidget)
+
+from app import VERSION
+from app.data import calc
+from app.data.db import ALDIM, TURLER, VERDIM, Database
+from app.data.money import fmt_tl, month_bounds, month_label, parse_tl
+from app.share import share_file
+from app.theme.themes import CUSTOM, THEMES
+
+from . import dialogs
+from .widgets import (BarList, Card, Panel, confirm, error, fill_table, info, label, make_table,
+                      pydate, selected_ids, tr_date)
+
+
+def button(text: str, slot=None, primary: bool = False) -> QPushButton:
+    b = QPushButton(text)
+    if primary:
+        b.setObjectName("primary")
+    if slot:
+        b.clicked.connect(slot)
+    return b
+
+
+class Page(QWidget):
+    changed = Signal()  # veri değişti -> tüm sayfalar yenilensin
+
+    def __init__(self, db: Database, title: str):
+        super().__init__()
+        self.setObjectName("page")
+        self.db = db
+        self.year, self.month = date.today().year, date.today().month
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        inner = QWidget()
+        inner.setObjectName("page")
+        self.lay = QVBoxLayout(inner)
+        self.lay.setContentsMargins(22, 18, 22, 18)
+        self.lay.setSpacing(14)
+        self.lay.addWidget(label(title, "pageTitle"))
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+
+    def set_month(self, year: int, month: int):
+        self.year, self.month = year, month
+
+    def refresh(self):
+        pass
+
+    def _changed(self):
+        self.changed.emit()
+
+
+# ------------------------------------------------------------------ Bu Ay
+class DashboardPage(Page):
+    def __init__(self, db):
+        super().__init__(db, "Bu Ay")
+        cards = QHBoxLayout()
+        self.c_gelir = Card("Gelir")
+        self.c_harcama = Card("Harcama")
+        self.c_odeme = Card("Ödeme")
+        self.c_kalan = Card("Kalan")
+        for c in (self.c_gelir, self.c_harcama, self.c_odeme, self.c_kalan):
+            cards.addWidget(c)
+        self.lay.addLayout(cards)
+
+        mid = QHBoxLayout()
+        tags_panel = Panel("Etiketlere göre")
+        self.bars = BarList()
+        tags_panel.lay.addWidget(self.bars)
+        mid.addWidget(tags_panel, 3)
+
+        people_panel = Panel()
+        head = QHBoxLayout()
+        head.addWidget(label("Kişiler bu ay", "sectionTitle"))
+        head.addStretch()
+        head.addWidget(button("+ Para verdim", lambda: self._move(VERDIM), primary=True))
+        head.addWidget(button("+ Geri aldım", lambda: self._move(ALDIM)))
+        people_panel.lay.addLayout(head)
+        self.people_table = make_table(["Kişi", "Bu ay", "Toplam borç"], stretch_col=0)
+        self.people_table.setMinimumHeight(150)
+        people_panel.lay.addWidget(self.people_table)
+        mid.addWidget(people_panel, 2)
+        self.lay.addLayout(mid)
+
+        bottom = QHBoxLayout()
+        dues_panel = Panel("Bu ay düşen taksit ve krediler")
+        self.dues_table = make_table(["Tarih", "Açıklama", "Taksit", "Tutar"], stretch_col=1)
+        self.dues_table.setMinimumHeight(180)
+        dues_panel.lay.addWidget(self.dues_table)
+        bottom.addWidget(dues_panel, 1)
+        last_panel = Panel("Son hareketler")
+        self.last_table = make_table(["Tarih", "Açıklama", "Etiket", "Tutar"], stretch_col=1)
+        self.last_table.setMinimumHeight(180)
+        last_panel.lay.addWidget(self.last_table)
+        bottom.addWidget(last_panel, 1)
+        self.lay.addLayout(bottom)
+        self.lay.addStretch()
+
+    def set_bar_colors(self, text: str, track: str):
+        self.bars.set_colors(text, track)
+
+    def _move(self, kind):
+        if not self.db.people():
+            info(self, "Önce Kişiler sekmesinden kişi ekle (ör. Beyto).")
+            return
+        if dialogs.PersonMoveDialog(self.db, kind, parent=self).exec():
+            self._changed()
+
+    def refresh(self):
+        s = calc.month_summary(self.db, self.year, self.month)
+        self.c_gelir.set(s.gelir, "Ayarlar'dan aylık gelir + gelen para")
+        self.c_harcama.set(s.harcama, "taksitler dahil")
+        self.c_odeme.set(s.odeme, "fatura, kredi vb.")
+        net = f"kişilere net {fmt_tl(s.kisilere_net)}" if s.kisilere_net else ""
+        self.c_kalan.set(s.kalan, net, "good" if s.kalan >= 0 else "bad")
+        self.bars.set_rows(calc.tag_breakdown(self.db, self.year, self.month))
+        pb = calc.person_balances(self.db, self.year, self.month)
+        fill_table(self.people_table, [[b.name, b.bu_ay, b.toplam] for b in pb], money_cols=(1, 2))
+        fill_table(self.dues_table, [[d.due.strftime("%d.%m"), d.description, f"{d.no}/{d.count}", d.amount]
+                                     for d in s.dues], money_cols=(3,))
+        start, end = month_bounds(self.year, self.month)
+        txs = self.db.transactions(start, end)[:15]
+        fill_table(self.last_table, [[tr_date(t["date"]), t["description"], t["tag_name"] or "",
+                                      t["amount_kurus"]] for t in txs], money_cols=(3,))
+
+
+# ------------------------------------------------------------------ Borçlar
+class DebtsPage(Page):
+    def __init__(self, db):
+        super().__init__(db, "Borçlar ve Krediler")
+        bar = QHBoxLayout()
+        bar.addWidget(button("+ Taksitli alışveriş", self._add_plan, primary=True))
+        bar.addWidget(button("+ Kredi", self._add_loan))
+        bar.addWidget(button("Düzenle", self._edit))
+        bar.addWidget(button("Sil", self._delete))
+        bar.addStretch()
+        self.lay.addLayout(bar)
+        self.table = make_table(["Tür", "Açıklama", "Kişi", "Toplam", "Aylık", "Ödenen", "Kalan",
+                                 "Sonraki", "Bitiş"], stretch_col=1)
+        self.table.setMinimumHeight(220)
+        self.table.doubleClicked.connect(self._edit)
+        self.lay.addWidget(self.table)
+
+        row = QHBoxLayout()
+        sched = Panel("Önümüzdeki 12 ay")
+        self.sched = make_table(["Ay", "Taksitler", "Krediler", "Toplam"], stretch_col=0)
+        self.sched.setMinimumHeight(330)
+        sched.lay.addWidget(self.sched)
+        row.addWidget(sched, 3)
+        row.addWidget(self._calculator(), 2)
+        self.lay.addLayout(row)
+        self.lay.addStretch()
+
+    def _calculator(self) -> QGroupBox:
+        g = QGroupBox("Hesaplayıcı (bilinmeyen tarih / tutar)")
+        f = QFormLayout(g)
+        self.k_monthly = QLineEdit()
+        self.k_monthly.setPlaceholderText("aylık taksit")
+        self.k_total = QLineEdit()
+        self.k_total.setPlaceholderText("toplam tutar")
+        self.k_count = QSpinBox()
+        self.k_count.setRange(1, 240)
+        self.k_count.setValue(6)
+        self.k_remaining = QSpinBox()
+        self.k_remaining.setRange(0, 240)
+        self.k_remaining.setValue(0)
+        self.k_date = dialogs.date_edit()
+        self.k_mode = QComboBox()
+        self.k_mode.addItems(["Bu tarih İLK taksit", "Bu tarih SON taksit", "Bu tarih SONRAKİ taksit"])
+        self.k_out = label("", wrap=True)
+        f.addRow("Aylık", self.k_monthly)
+        f.addRow("Toplam", self.k_total)
+        f.addRow("Taksit sayısı", self.k_count)
+        f.addRow("Kalan taksit", self.k_remaining)
+        f.addRow("Tarih", self.k_date)
+        f.addRow("", self.k_mode)
+        f.addRow(button("Hesapla", self._calc, primary=True))
+        f.addRow(self.k_out)
+        return g
+
+    def _calc(self):
+        n = self.k_count.value()
+        lines = []
+        try:
+            m = parse_tl(self.k_monthly.text()) if self.k_monthly.text().strip() else None
+            t = parse_tl(self.k_total.text()) if self.k_total.text().strip() else None
+        except ValueError:
+            self.k_out.setText("Tutarları sayı olarak yaz.")
+            return
+        if m and not t:
+            lines.append(f"Toplam: {fmt_tl(calc.calc_total(m, n))}")
+        elif t and not m:
+            lines.append(f"Aylık: {fmt_tl(calc.calc_monthly(t, n))}")
+        d = pydate(self.k_date.date())
+        mode = self.k_mode.currentIndex()
+        if mode == 0:
+            first = d
+        elif mode == 1:
+            first = calc.calc_first_date(d, n)
+        else:
+            rem = self.k_remaining.value() or n
+            first = calc.calc_first_from_remaining(d, rem, n)
+        last = calc.calc_last_date(first, n)
+        lines.append(f"İlk taksit: {first.strftime('%d.%m.%Y')}")
+        lines.append(f"Son taksit: {last.strftime('%d.%m.%Y')}")
+        self.k_out.setText("\n".join(lines))
+
+    def _add_plan(self):
+        if dialogs.PlanDialog(self.db, parent=self).exec():
+            self._changed()
+
+    def _add_loan(self):
+        if dialogs.LoanDialog(self.db, parent=self).exec():
+            self._changed()
+
+    def _selected(self):
+        ids = selected_ids(self.table)
+        return ids[0] if ids else None
+
+    def _edit(self, *_):
+        sel = self._selected()
+        if not sel:
+            return
+        kind, ref = sel.split(":")
+        if kind == "taksit":
+            plan = next((p for p in self.db.plans() if p["id"] == int(ref)), None)
+            if plan and dialogs.PlanDialog(self.db, plan, parent=self).exec():
+                self._changed()
+        else:
+            info(self, "Krediyi düzenlemek için silip yeniden ekle (v0.1).")
+
+    def _delete(self):
+        sel = self._selected()
+        if not sel or not confirm(self, "Seçili kayıt silinsin mi?"):
+            return
+        kind, ref = sel.split(":")
+        if kind == "taksit":
+            self.db.delete_plan(int(ref))
+        else:
+            self.db.delete_loan(int(ref))
+        self._changed()
+
+    def refresh(self):
+        st = calc.debt_statuses(self.db)
+        fill_table(self.table, [["Taksit" if d.kind == "taksit" else "Kredi", d.description,
+                                 d.person_name or "", d.total, d.monthly, f"{d.paid_count}/{d.count}",
+                                 d.remaining_amount, d.next_due.strftime("%d.%m.%Y") if d.next_due else "bitti",
+                                 d.end_date.strftime("%d.%m.%Y")] for d in st],
+                   ids=[f"{d.kind}:{d.ref_id}" for d in st], money_cols=(3, 4, 6))
+        rows = calc.forward_schedule(self.db, self.year, self.month, 12)
+        fill_table(self.sched, [[month_label(y, m), tk, kr, tk + kr] for y, m, tk, kr in rows],
+                   money_cols=(1, 2, 3))
+
+
+# ------------------------------------------------------------------ Kişiler
+class PeoplePage(Page):
+    def __init__(self, db, sender_name_getter):
+        super().__init__(db, "Kişiler")
+        self.sender_name = sender_name_getter
+        split = QSplitter(Qt.Horizontal)
+        left = Panel("Kişi listesi")
+        self.list = QListWidget()
+        self.list.currentRowChanged.connect(lambda _r: self._show())
+        left.lay.addWidget(self.list)
+        self.show_archived = QCheckBox("Arşivlenenleri göster")
+        self.show_archived.toggled.connect(lambda _v: self.refresh())
+        left.lay.addWidget(self.show_archived)
+        btns = QGridLayout()
+        btns.addWidget(button("+ Kişi", self._add, primary=True), 0, 0)
+        btns.addWidget(button("Düzenle", self._edit), 0, 1)
+        self.archive_btn = button("Arşivle", self._archive)
+        btns.addWidget(self.archive_btn, 1, 0, 1, 2)
+        left.lay.addLayout(btns)
+        split.addWidget(left)
+
+        right = Panel()
+        self.title = label("", "sectionTitle")
+        right.lay.addWidget(self.title)
+        self.summary = label("", "muted", wrap=True)
+        right.lay.addWidget(self.summary)
+        acts = QHBoxLayout()
+        acts.addWidget(button("+ Para verdim", lambda: self._move(VERDIM), primary=True))
+        acts.addWidget(button("+ Geri aldım", lambda: self._move(ALDIM)))
+        acts.addWidget(button("Hareketi sil", self._del_move))
+        acts.addStretch()
+        acts.addWidget(button("Paylaş (.fstudio)", self._share))
+        right.lay.addLayout(acts)
+        right.lay.addWidget(label("Para hareketleri", "muted"))
+        self.moves = make_table(["Tarih", "Tür", "Tutar", "Yöntem", "Not"], stretch_col=4)
+        self.moves.setMinimumHeight(160)
+        right.lay.addWidget(self.moves)
+        right.lay.addWidget(label("Kartımdan yaptığı harcamalar", "muted"))
+        self.txs = make_table(["Tarih", "Açıklama", "Etiket", "Tutar"], stretch_col=1)
+        self.txs.setMinimumHeight(200)
+        right.lay.addWidget(self.txs)
+        split.addWidget(right)
+        split.setSizes([260, 700])
+        self.lay.addWidget(split)
+
+    def _current_id(self):
+        item = self.list.currentItem()
+        return item.data(Qt.UserRole) if item else None
+
+    def refresh(self):
+        cur = self._current_id()
+        self.list.blockSignals(True)
+        self.list.clear()
+        balances = {b.person_id: b for b in calc.person_balances(
+            self.db, self.year, self.month, include_inactive=True)}
+        for p in self.db.people(include_inactive=self.show_archived.isChecked()):
+            b = balances.get(p["id"])
+            txt = p["name"] + ("" if p["active"] else " (arşiv)")
+            if b:
+                txt += f"   {fmt_tl(b.toplam)}"
+            it = QListWidgetItem(txt)
+            it.setData(Qt.UserRole, p["id"])
+            self.list.addItem(it)
+            if p["id"] == cur:
+                self.list.setCurrentItem(it)
+        self.list.blockSignals(False)
+        if self.list.currentRow() < 0 and self.list.count():
+            self.list.setCurrentRow(0)
+        self._show()
+
+    def _show(self):
+        pid = self._current_id()
+        if pid is None:
+            self.title.setText("Henüz kişi yok")
+            self.summary.setText("Sol alttan '+ Kişi' ile ekle. İsimler istediğin zaman değiştirilebilir.")
+            fill_table(self.moves, [])
+            fill_table(self.txs, [])
+            return
+        person = next(p for p in self.db.people(include_inactive=True) if p["id"] == pid)
+        self.archive_btn.setText("Arşivden çıkar" if not person["active"] else "Arşivle")
+        b = next((x for x in calc.person_balances(self.db, self.year, self.month, include_inactive=True)
+                  if x.person_id == pid), None)
+        self.title.setText(person["name"])
+        if b:
+            self.summary.setText(
+                f"{month_label(self.year, self.month)}: kart {fmt_tl(b.kart)} + verdim {fmt_tl(b.verdim)}"
+                f" − geri aldım {fmt_tl(b.aldim)} = {fmt_tl(b.bu_ay)}\nToplam borcu: {fmt_tl(b.toplam)}")
+        mv = self.db.person_moves(pid)
+        fill_table(self.moves, [[tr_date(m["date"]), "Para verdim" if m["kind"] == VERDIM else "Geri aldım",
+                                 m["amount_kurus"], m["method"], m["note"] or ""] for m in mv],
+                   ids=[m["id"] for m in mv], money_cols=(2,))
+        txs = self.db.transactions(person_id=pid)
+        fill_table(self.txs, [[tr_date(t["date"]), t["description"], t["tag_name"] or "", t["amount_kurus"]]
+                              for t in txs], money_cols=(3,))
+
+    def _add(self):
+        if dialogs.PersonDialog(self.db, parent=self).exec():
+            self._changed()
+
+    def _edit(self):
+        pid = self._current_id()
+        if pid is None:
+            return
+        person = next(p for p in self.db.people(include_inactive=True) if p["id"] == pid)
+        if dialogs.PersonDialog(self.db, person, parent=self).exec():
+            self._changed()
+
+    def _archive(self):
+        pid = self._current_id()
+        if pid is None:
+            return
+        person = next(p for p in self.db.people(include_inactive=True) if p["id"] == pid)
+        if person["active"]:
+            if not confirm(self, f"{person['name']} arşivlensin mi? Geçmiş kayıtları silinmez."):
+                return
+            self.db.archive_person(pid, active=False)
+        else:
+            self.db.archive_person(pid, active=True)
+        self._changed()
+
+    def _move(self, kind):
+        if not self.db.people():
+            info(self, "Önce bir kişi ekle.")
+            return
+        if dialogs.PersonMoveDialog(self.db, kind, self._current_id(), parent=self).exec():
+            self._changed()
+
+    def _del_move(self):
+        ids = selected_ids(self.moves)
+        if ids and confirm(self, "Seçili para hareketi silinsin mi?"):
+            for i in ids:
+                self.db.delete_person_move(i)
+            self._changed()
+
+    def _share(self):
+        pid = self._current_id()
+        if pid is None:
+            return
+        person = next(p for p in self.db.people(include_inactive=True) if p["id"] == pid)
+        data = share_file.build_share(self.db, self.sender_name(), person_id=pid)
+        if not data["items"] and not data["moves"]:
+            info(self, "Bu kişiye ait paylaşılacak kayıt yok.")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Paylaşım dosyasını kaydet",
+                                              f"{person['name']}-paylasim.fstudio",
+                                              "Finans Studio paylaşım (*.fstudio)")
+        if path:
+            p = share_file.write_share(data, path)
+            info(self, f"Kaydedildi: {p}\n\nBu dosyayı WhatsApp vb. ile gönder; karşı taraf "
+                       "Kayıtlar > İçe aktar ile açar.")
+
+
+# ------------------------------------------------------------------ Kayıtlar
+class RecordsPage(Page):
+    def __init__(self, db, sender_name_getter):
+        super().__init__(db, "Kayıtlar")
+        self.sender_name = sender_name_getter
+        self.tabs = QTabWidget()
+        self.lay.addWidget(self.tabs)
+
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 8, 0, 0)
+        filt = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Ara…")
+        self.search.textChanged.connect(lambda _t: self.refresh())
+        self.f_tag = QComboBox()
+        self.f_person = QComboBox()
+        self.f_kind = QComboBox()
+        self.only_month = QCheckBox("Sadece seçili ay")
+        self.only_month.setChecked(True)
+        for cb in (self.f_tag, self.f_person, self.f_kind):
+            cb.currentIndexChanged.connect(lambda _i: self.refresh())
+        self.only_month.toggled.connect(lambda _v: self.refresh())
+        filt.addWidget(self.search, 2)
+        filt.addWidget(self.f_tag, 1)
+        filt.addWidget(self.f_person, 1)
+        filt.addWidget(self.f_kind, 1)
+        filt.addWidget(self.only_month)
+        v.addLayout(filt)
+        acts = QHBoxLayout()
+        acts.addWidget(button("+ Yeni işlem", self._add, primary=True))
+        acts.addWidget(button("Düzenle", self._edit))
+        acts.addWidget(button("Sil", self._delete))
+        acts.addWidget(button("Etiket ver", self._bulk_tag))
+        acts.addWidget(button("Kişiye ata", self._bulk_person))
+        acts.addStretch()
+        acts.addWidget(button("Seçilenleri paylaş", self._share))
+        acts.addWidget(button("İçe aktar (.fstudio)", self._import))
+        v.addLayout(acts)
+        self.table = make_table(["Tarih", "Açıklama", "Tür", "Tutar", "Etiket", "Kişi", "Kart", "Kaynak"],
+                                stretch_col=1)
+        self.table.setMinimumHeight(420)
+        self.table.doubleClicked.connect(self._edit)
+        v.addWidget(self.table)
+        self.total = label("", "muted")
+        v.addWidget(self.total)
+        self.tabs.addTab(w, "Tüm kayıtlar")
+
+        r = QWidget()
+        rv = QVBoxLayout(r)
+        rv.setContentsMargins(0, 8, 0, 0)
+        rv.addWidget(label("Uygulamanın otomatik okuyamadığı banka mailleri. İşleme çevir ya da yoksay.",
+                           "muted", wrap=True))
+        rs = QSplitter(Qt.Horizontal)
+        self.review = make_table(["Tarih", "Konu"], stretch_col=1)
+        self.review.itemSelectionChanged.connect(self._show_review)
+        rs.addWidget(self.review)
+        self.review_body = QPlainTextEdit()
+        self.review_body.setReadOnly(True)
+        rs.addWidget(self.review_body)
+        rs.setSizes([380, 520])
+        rv.addWidget(rs, 1)
+        ra = QHBoxLayout()
+        ra.addWidget(button("İşleme çevir", self._review_to_tx, primary=True))
+        ra.addWidget(button("Yoksay", self._review_ignore))
+        ra.addStretch()
+        rv.addLayout(ra)
+        self.tabs.addTab(r, "İncelenecek mailler")
+        self._fill_filters()
+
+    def _fill_filters(self):
+        for cb, first, items in (
+                (self.f_tag, "Tüm etiketler", [(t["name"], t["id"]) for t in self.db.tags()]),
+                (self.f_person, "Tüm kişiler", [(p["name"], p["id"]) for p in self.db.people(True)]),
+                (self.f_kind, "Tüm türler", [(v, k) for k, v in TURLER.items()])):
+            cur = cb.currentData()
+            cb.blockSignals(True)
+            cb.clear()
+            cb.addItem(first, None)
+            for name, val in items:
+                cb.addItem(name, val)
+            i = cb.findData(cur)
+            cb.setCurrentIndex(i if i >= 0 else 0)
+            cb.blockSignals(False)
+
+    def refresh(self):
+        self._fill_filters()
+        start = end = None
+        if self.only_month.isChecked():
+            start, end = month_bounds(self.year, self.month)
+        txs = self.db.transactions(start, end, search=self.search.text() or None,
+                                   tag_id=self.f_tag.currentData(), person_id=self.f_person.currentData(),
+                                   kind=self.f_kind.currentData())
+        fill_table(self.table, [[tr_date(t["date"]), t["description"], TURLER.get(t["kind"], t["kind"]),
+                                 t["amount_kurus"], t["tag_name"] or "", t["person_name"] or "",
+                                 t["card"] or "", t["source"]] for t in txs],
+                   ids=[t["id"] for t in txs], money_cols=(3,))
+        self.total.setText(f"{len(txs)} kayıt · toplam {fmt_tl(sum(t['amount_kurus'] for t in txs))}")
+        rv = self.db.review_mails()
+        fill_table(self.review, [[tr_date(m["date"]), m["subject"]] for m in rv], ids=[m["id"] for m in rv])
+        self.tabs.setTabText(1, f"İncelenecek mailler ({len(rv)})" if rv else "İncelenecek mailler")
+        self.review_body.clear()
+
+    def _add(self):
+        if dialogs.TransactionDialog(self.db, parent=self).exec():
+            self._changed()
+
+    def _edit(self, *_):
+        ids = selected_ids(self.table)
+        if ids:
+            tx = self.db.get_transaction(ids[0])
+            if dialogs.TransactionDialog(self.db, tx, parent=self).exec():
+                self._changed()
+
+    def _delete(self):
+        ids = selected_ids(self.table)
+        if ids and confirm(self, f"{len(ids)} kayıt silinsin mi?"):
+            for i in ids:
+                self.db.delete_transaction(i)
+            self._changed()
+
+    def _pick(self, title, combo):
+        d = dialogs._Base(title, self)
+        d.form.addRow("Seç", combo)
+        return combo.currentData() if d.exec() else "iptal"
+
+    def _bulk_tag(self):
+        ids = selected_ids(self.table)
+        if not ids:
+            return
+        val = self._pick("Etiket ver", dialogs.tag_combo(self.db))
+        if val != "iptal":
+            for i in ids:
+                self.db.update_transaction(i, tag_id=val)
+            self._changed()
+
+    def _bulk_person(self):
+        ids = selected_ids(self.table)
+        if not ids:
+            return
+        val = self._pick("Kişiye ata", dialogs.person_combo(self.db))
+        if val != "iptal":
+            for i in ids:
+                self.db.update_transaction(i, person_id=val)
+            self._changed()
+
+    def _share(self):
+        ids = selected_ids(self.table)
+        if not ids:
+            info(self, "Önce tablodan paylaşmak istediğin kayıtları seç (Ctrl/Shift ile çoklu).")
+            return
+        data = share_file.build_share(self.db, self.sender_name(), tx_ids=ids)
+        path, _ = QFileDialog.getSaveFileName(self, "Paylaşım dosyasını kaydet", "paylasim.fstudio",
+                                              "Finans Studio paylaşım (*.fstudio)")
+        if path:
+            info(self, f"Kaydedildi: {share_file.write_share(data, path)}")
+
+    def _import(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Paylaşım dosyası seç", "",
+                                              "Finans Studio paylaşım (*.fstudio)")
+        if not path:
+            return
+        try:
+            added, dup = share_file.import_share(self.db, share_file.read_share(path))
+        except Exception as e:
+            error(self, f"Dosya okunamadı: {e}")
+            return
+        info(self, f"{added} kayıt eklendi" + (f", {dup} kayıt zaten vardı." if dup else "."))
+        self._changed()
+
+    def _review_selected(self):
+        ids = selected_ids(self.review)
+        if not ids:
+            return None
+        return next((m for m in self.db.review_mails() if m["id"] == ids[0]), None)
+
+    def _show_review(self):
+        m = self._review_selected()
+        self.review_body.setPlainText(m["body"] if m else "")
+
+    def _review_to_tx(self):
+        m = self._review_selected()
+        if not m:
+            return
+        preset = {"date": m["date"] or date.today().isoformat(), "description": m["subject"] or "",
+                  "mail_id": m["mail_id"]}
+        if dialogs.TransactionDialog(self.db, parent=self, preset=preset).exec():
+            self.db.set_review_status(m["id"], "islendi")
+            self._changed()
+
+    def _review_ignore(self):
+        m = self._review_selected()
+        if m:
+            self.db.set_review_status(m["id"], "yoksayildi")
+            self._changed()
+
+
+# ------------------------------------------------------------------ Etiketler
+class TagsPage(Page):
+    def __init__(self, db):
+        super().__init__(db, "Etiketler")
+        row = QHBoxLayout()
+        left = Panel("Etiketler")
+        lb = QHBoxLayout()
+        lb.addWidget(button("+ Etiket", self._add, primary=True))
+        lb.addWidget(button("Düzenle", self._edit))
+        lb.addWidget(button("Sil", self._delete))
+        lb.addStretch()
+        left.lay.addLayout(lb)
+        self.tags = make_table(["Etiket", "Tür", "Bu ay"], stretch_col=0)
+        self.tags.setMinimumHeight(380)
+        self.tags.doubleClicked.connect(self._edit)
+        left.lay.addWidget(self.tags)
+        row.addWidget(left, 1)
+
+        right = Panel("Otomatik etiket kuralları")
+        right.lay.addWidget(label("Açıklamada bu kelime geçerse etiketi kendiliğinden verilir. "
+                                  "Büyük/küçük harf ve Türkçe karakter farkı önemsiz.", "muted", wrap=True))
+        rb = QHBoxLayout()
+        rb.addWidget(button("+ Kural", self._add_rule, primary=True))
+        rb.addWidget(button("Sil", self._del_rule))
+        rb.addWidget(button("Etiketsizlere uygula", self._apply))
+        rb.addStretch()
+        right.lay.addLayout(rb)
+        self.rules = make_table(["İçeriyorsa", "Etiket"], stretch_col=0)
+        self.rules.setMinimumHeight(340)
+        right.lay.addWidget(self.rules)
+        row.addWidget(right, 1)
+        self.lay.addLayout(row)
+        self.lay.addStretch()
+
+    def refresh(self):
+        amounts = {n: a for n, _c, a in calc.tag_breakdown(self.db, self.year, self.month)}
+        kinds = dict(dialogs.TagDialog.KINDS)
+        tags = self.db.tags()
+        fill_table(self.tags, [[t["name"], kinds.get(t["kind"], t["kind"]), amounts.get(t["name"], 0)]
+                               for t in tags], ids=[t["id"] for t in tags], money_cols=(2,))
+        for r, t in enumerate(tags):
+            item = self.tags.item(r, 0)
+            item.setText("●  " + t["name"])
+            item.setForeground(QColor(t["color"]))
+        rules = self.db.rules()
+        fill_table(self.rules, [[r["pattern"], r["tag_name"]] for r in rules], ids=[r["id"] for r in rules])
+
+    def _tag(self):
+        ids = selected_ids(self.tags)
+        return next((t for t in self.db.tags() if t["id"] == ids[0]), None) if ids else None
+
+    def _add(self):
+        if dialogs.TagDialog(self.db, parent=self).exec():
+            self._changed()
+
+    def _edit(self, *_):
+        t = self._tag()
+        if t and dialogs.TagDialog(self.db, t, parent=self).exec():
+            self._changed()
+
+    def _delete(self):
+        t = self._tag()
+        if t and confirm(self, f"'{t['name']}' silinsin mi? Bu etiketli kayıtlar etiketsiz kalır."):
+            self.db.delete_tag(t["id"])
+            self._changed()
+
+    def _add_rule(self):
+        if dialogs.RuleDialog(self.db, parent=self).exec():
+            n = self.db.apply_rules_to_untagged()
+            if n:
+                info(self, f"{n} etiketsiz kayıt bu kurala göre etiketlendi.")
+            self._changed()
+
+    def _del_rule(self):
+        for i in selected_ids(self.rules):
+            self.db.delete_rule(i)
+        self._changed()
+
+    def _apply(self):
+        info(self, f"{self.db.apply_rules_to_untagged()} kayıt etiketlendi.")
+        self._changed()
+
+
+# ------------------------------------------------------------------ Ayarlar
+class SettingsPage(Page):
+    theme_changed = Signal()
+    fetch_requested = Signal()
+    export_requested = Signal()
+    update_check_requested = Signal()
+
+    def __init__(self, db, secrets):
+        super().__init__(db, "Ayarlar")
+        self.secrets = secrets
+
+        g = QGroupBox("Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)")
+        f = QFormLayout(g)
+        self.mail = QLineEdit(db.get_setting("gmail_adres", ""))
+        self.mail.setPlaceholderText("ornek@gmail.com")
+        self.pw = QLineEdit()
+        self.pw.setEchoMode(QLineEdit.Password)
+        self.pw.setPlaceholderText("16 haneli uygulama şifresi (kaydedildiyse boş bırak)")
+        self.days = QSpinBox()
+        self.days.setRange(7, 730)
+        self.days.setValue(int(db.get_setting("ilk_cekme_gun", "90")))
+        self.days.setSuffix(" gün")
+        help_lbl = label("Uygulama şifresi nasıl alınır: Google Hesabı → Güvenlik → 2 Adımlı Doğrulama'yı aç → "
+                         "'Uygulama şifreleri' → isim olarak 'Finans Studio' yaz → çıkan 16 haneli şifreyi buraya "
+                         "yapıştır. Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır.", "muted", wrap=True)
+        f.addRow("Gmail adresi", self.mail)
+        f.addRow("Uygulama şifresi", self.pw)
+        f.addRow("İlk çekmede geriye", self.days)
+        f.addRow(help_lbl)
+        hb = QHBoxLayout()
+        hb.addWidget(button("Kaydet ve bağlantıyı test et", self._save_mail, primary=True))
+        hb.addWidget(button("Mailleri şimdi çek", lambda: self.fetch_requested.emit()))
+        self.auto_fetch = QCheckBox("Uygulama açılınca mailleri çek")
+        self.auto_fetch.setChecked(db.get_setting("acilista_cek", "1") == "1")
+        self.auto_fetch.toggled.connect(lambda v: db.set_setting("acilista_cek", "1" if v else "0"))
+        hb.addWidget(self.auto_fetch)
+        hb.addStretch()
+        f.addRow(hb)
+        self.lay.addWidget(g)
+
+        g = QGroupBox("Genel")
+        f = QFormLayout(g)
+        self.name = QLineEdit(db.get_setting("kullanici_adi", ""))
+        self.name.setPlaceholderText("Paylaşım dosyalarında görünecek adın")
+        self.name.editingFinished.connect(lambda: db.set_setting("kullanici_adi", self.name.text().strip()))
+        self.income = QLineEdit(dialogs.amount_text(int(db.get_setting("aylik_gelir", "0") or 0)))
+        self.income.setPlaceholderText("ör. 45.000")
+        self.income.editingFinished.connect(self._save_income)
+        f.addRow("Adın", self.name)
+        f.addRow("Aylık gelir (₺)", self.income)
+        self.lay.addWidget(g)
+
+        g = QGroupBox("Tema")
+        f = QHBoxLayout(g)
+        self.theme = QComboBox()
+        self.theme.addItems(list(THEMES) + [CUSTOM])
+        self.theme.setCurrentText(db.get_setting("tema", "Karanlık"))
+        self.theme.currentTextChanged.connect(self._theme)
+        f.addWidget(self.theme)
+        f.addWidget(button("Özel temayı düzenle", self._custom_theme))
+        f.addStretch()
+        self.lay.addWidget(g)
+
+        g = QGroupBox("Excel")
+        f = QHBoxLayout(g)
+        f.addWidget(button("Seçili ayı Excel'e aktar", lambda: self.export_requested.emit(), primary=True))
+        self.auto_xl = QCheckBox("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)")
+        self.auto_xl.setChecked(db.get_setting("otomatik_excel", "1") == "1")
+        self.auto_xl.toggled.connect(lambda v: db.set_setting("otomatik_excel", "1" if v else "0"))
+        f.addWidget(self.auto_xl)
+        f.addStretch()
+        self.lay.addWidget(g)
+
+        g = QGroupBox("Güncelleme ve yedek")
+        f = QFormLayout(g)
+        from app.updater import DEFAULT_REPO
+        self.repo = QLineEdit(db.get_setting("github_repo", DEFAULT_REPO))
+        self.repo.editingFinished.connect(lambda: db.set_setting("github_repo", self.repo.text().strip()))
+        f.addRow("GitHub deposu", self.repo)
+        hb = QHBoxLayout()
+        hb.addWidget(button("Güncellemeleri kontrol et", lambda: self.update_check_requested.emit()))
+        hb.addWidget(button("Şimdi yedekle", self._backup))
+        hb.addWidget(button("Yedekten geri yükle", self._restore))
+        hb.addStretch()
+        f.addRow(hb)
+        f.addRow(label(f"Sürüm {VERSION}", "muted"))
+        self.lay.addWidget(g)
+        self.lay.addStretch()
+
+    def _save_mail(self):
+        from app.mail.imap_client import MailError, test_login
+        addr = self.mail.text().strip()
+        if not addr:
+            error(self, "Gmail adresini yaz.")
+            return
+        self.db.set_setting("gmail_adres", addr)
+        self.db.set_setting("ilk_cekme_gun", self.days.value())
+        pw = self.pw.text().strip()
+        if pw:
+            try:
+                self.secrets.set(addr, pw)
+            except Exception as e:
+                error(self, f"Şifre güvenli şekilde kaydedilemedi: {e}")
+                return
+        else:
+            pw = self.secrets.get(addr)
+            if not pw:
+                error(self, "Uygulama şifresini yaz.")
+                return
+        try:
+            test_login(addr, pw)
+        except MailError as e:
+            error(self, str(e))
+            return
+        self.pw.clear()
+        info(self, "Bağlantı başarılı. Şifre güvenli şekilde kaydedildi.")
+
+    def _save_income(self):
+        t = self.income.text().strip()
+        try:
+            v = parse_tl(t) if t else 0
+        except ValueError:
+            error(self, "Geliri sayı olarak yaz.")
+            return
+        self.db.set_setting("aylik_gelir", v)
+        self._changed()
+
+    def _theme(self, name):
+        self.db.set_setting("tema", name)
+        self.theme_changed.emit()
+
+    def _custom_theme(self):
+        from app.theme.themes import palette
+        cur = palette(CUSTOM, self.db.get_json("ozel_tema", {}))
+        d = dialogs.ThemeDialog(cur, self)
+        if d.exec():
+            self.db.set_json("ozel_tema", d.result_palette)
+            if self.theme.currentText() != CUSTOM:
+                self.theme.setCurrentText(CUSTOM)
+            else:
+                self.theme_changed.emit()
+
+    def _backup(self):
+        from app.paths import backup_dir
+        p = self.db.backup(backup_dir())
+        info(self, f"Yedek alındı:\n{p}")
+
+    def _restore(self):
+        from app.paths import backup_dir
+        path, _ = QFileDialog.getOpenFileName(self, "Yedek seç", str(backup_dir()), "Yedek (*.db)")
+        if path and confirm(self, "Mevcut veriler bu yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?"):
+            from pathlib import Path
+            self.db.backup(backup_dir())
+            self.db.restore(Path(path))
+            self._changed()

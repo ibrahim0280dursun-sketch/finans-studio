@@ -1,0 +1,32 @@
+# CLAUDE.md — Finans Studio
+
+İbrahim'in kişisel finans masaüstü uygulaması. Python 3.11+ ve PySide6 ile yazılıyor, Windows'ta çalışıyor. Kullanıcı Türkçe konuşur; arayüz metinleri ve commit mesajları Türkçe.
+
+## Tasarım
+
+`docs/specs/2026-12-07-finans-studio-design.md` belgesindeki kararlar esastır. Değişiklik gerekirse önce o belgeyi güncelle.
+
+## Yapı
+
+- `app/data/` → SQLite (`db.py`), hesaplar (`calc.py`), para/tarih (`money.py`). Tutarlar **kuruş (int)**, tarihler **ISO metin**.
+- `app/mail/` → IMAP (salt okunur) ve maillerin veritabanına işlenmesi (`sync.py`, ağdan bağımsız, test edilebilir).
+- `app/parsers/garanti.py` → mail ayrıştırıcı. Emin değilse `None` döner, mail "incelenecek" listesine düşer.
+- `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası.
+- `app/theme/` → paletten QSS üretir. Arayüzden bağımsızdır, RGB Studio ile ortak kullanılabilir.
+- `app/ui/` → PySide6 ekranları. Veri değişince sayfa `changed` sinyali yayar, ana pencere yeniler.
+
+## Kurallar
+
+- Gmail'de **asla** yazma işlemi yapma (readonly select + `BODY.PEEK`). Banka maillerine dokunulmaz.
+- SQLite bağlantısı yalnızca ana iş parçacığında kullanılır. Ağ işleri `QThread` içinde yapılır, sonuç sinyalle döner.
+- Şifreler `keyring` ile saklanır, asla diske ya da log'a yazılmaz.
+- Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle.
+- Gerçek mail örnekleri `tests/fixtures/mails/` altına **anonimleştirilmiş** olarak konur (isim, kart numarası, hesap bilgisi silinmiş).
+- Sürüm yükseltirken `app/__init__.py` içindeki `VERSION` değerini değiştir ve `vX.Y.Z` etiketi at.
+
+## Sıradaki işler
+
+1. Gerçek Garanti mail örnekleriyle ayrıştırıcıyı iyileştirmek.
+2. PDF özet çıktısı.
+3. Güncellemenin tek tıkla indirilip kurulması.
+4. Yapı Kredi ve Papara ayrıştırıcıları.

@@ -1,0 +1,487 @@
+"""SQLite veritabanı: tablolar ve temel kayıt işlemleri.
+
+Tutarlar kuruş (int), tarihler 'YYYY-AA-GG' metin olarak tutulur.
+"""
+
+import json
+import shutil
+import sqlite3
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+
+# İşlem türleri
+HARCAMA = "harcama"        # kart harcaması
+ODEME = "odeme"            # fatura, kira vb. ödeme
+KART_ODEMESI = "kart_odemesi"  # kart borcunu ödeme (toplamlara katılmaz, çift sayım olmasın)
+IADE = "iade"
+GELIR = "gelir"
+TURLER = {
+    HARCAMA: "Harcama",
+    ODEME: "Ödeme",
+    KART_ODEMESI: "Kart borcu ödemesi",
+    IADE: "İade",
+    GELIR: "Gelir",
+}
+
+# Kişi hareketi türleri
+VERDIM = "verdim"   # kişiye para verdim -> borcu artar
+ALDIM = "aldim"     # kişiden geri aldım -> borcu düşer
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    color TEXT NOT NULL DEFAULT '#8b5cf6',
+    kind TEXT NOT NULL DEFAULT 'her_ikisi'
+);
+CREATE TABLE IF NOT EXISTS tag_rules (
+    id INTEGER PRIMARY KEY,
+    pattern TEXT NOT NULL,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    priority INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS people (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#22c55e',
+    active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS installment_plans (
+    id INTEGER PRIMARY KEY,
+    description TEXT NOT NULL,
+    total_kurus INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    monthly_kurus INTEGER NOT NULL,
+    first_date TEXT NOT NULL,
+    card TEXT,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    tag_id INTEGER REFERENCES tags(id) ON DELETE SET NULL,
+    mail_id TEXT UNIQUE,
+    note TEXT
+);
+CREATE TABLE IF NOT EXISTS transactions (
+    id INTEGER PRIMARY KEY,
+    uid TEXT NOT NULL UNIQUE,
+    date TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amount_kurus INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    card TEXT,
+    source TEXT NOT NULL DEFAULT 'elle',
+    mail_id TEXT UNIQUE,
+    tag_id INTEGER REFERENCES tags(id) ON DELETE SET NULL,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    plan_id INTEGER REFERENCES installment_plans(id) ON DELETE SET NULL,
+    shared_from TEXT,
+    note TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_tx_date ON transactions(date);
+CREATE TABLE IF NOT EXISTS loans (
+    id INTEGER PRIMARY KEY,
+    bank TEXT NOT NULL DEFAULT 'Garanti BBVA',
+    description TEXT NOT NULL,
+    principal_kurus INTEGER NOT NULL DEFAULT 0,
+    monthly_kurus INTEGER NOT NULL,
+    term_count INTEGER NOT NULL,
+    first_date TEXT NOT NULL,
+    note TEXT
+);
+CREATE TABLE IF NOT EXISTS person_moves (
+    id INTEGER PRIMARY KEY,
+    uid TEXT NOT NULL UNIQUE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount_kurus INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT 'nakit',
+    note TEXT
+);
+CREATE TABLE IF NOT EXISTS review_mails (
+    id INTEGER PRIMARY KEY,
+    mail_id TEXT NOT NULL UNIQUE,
+    date TEXT,
+    subject TEXT,
+    body TEXT,
+    status TEXT NOT NULL DEFAULT 'bekliyor'
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+"""
+
+DEFAULT_TAGS = [
+    ("Market", "#22c55e", "harcama"),
+    ("Yemek", "#f97316", "harcama"),
+    ("Yakıt", "#ef4444", "harcama"),
+    ("Ulaşım", "#0ea5e9", "harcama"),
+    ("Fatura", "#eab308", "odeme"),
+    ("Kira", "#a855f7", "odeme"),
+    ("Giyim", "#ec4899", "harcama"),
+    ("Eğlence", "#6366f1", "harcama"),
+    ("Sağlık", "#14b8a6", "harcama"),
+    ("Kredi", "#64748b", "odeme"),
+    ("Diğer", "#94a3b8", "her_ikisi"),
+]
+
+DEFAULT_RULES = [
+    ("MIGROS", "Market"), ("A101", "Market"), ("BIM", "Market"), ("ŞOK", "Market"),
+    ("CARREFOUR", "Market"), ("YEMEKSEPETI", "Yemek"), ("GETIR", "Yemek"),
+    ("TRENDYOL YEMEK", "Yemek"), ("SHELL", "Yakıt"), ("OPET", "Yakıt"),
+    ("PETROL OFISI", "Yakıt"), ("BP ", "Yakıt"), ("ISTANBULKART", "Ulaşım"),
+    ("UBER", "Ulaşım"), ("TURKCELL", "Fatura"), ("VODAFONE", "Fatura"),
+    ("TURK TELEKOM", "Fatura"), ("IGDAS", "Fatura"), ("ISKI", "Fatura"),
+    ("ENERJISA", "Fatura"), ("CK BOGAZICI", "Fatura"), ("NETFLIX", "Eğlence"),
+    ("SPOTIFY", "Eğlence"), ("ECZANE", "Sağlık"),
+]
+
+
+def new_uid() -> str:
+    return uuid.uuid4().hex
+
+
+class Database:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.conn = sqlite3.connect(str(self.path))
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self._init()
+
+    # ---------- kurulum ----------
+    def _init(self):
+        self.conn.executescript(SCHEMA)
+        if self.get_setting("schema_version") is None:
+            self.set_setting("schema_version", str(SCHEMA_VERSION))
+            for name, color, kind in DEFAULT_TAGS:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO tags(name,color,kind) VALUES (?,?,?)",
+                    (name, color, kind))
+            for pattern, tag in DEFAULT_RULES:
+                tag_id = self.tag_id_by_name(tag)
+                if tag_id:
+                    self.conn.execute(
+                        "INSERT INTO tag_rules(pattern,tag_id,priority) VALUES (?,?,0)",
+                        (pattern, tag_id))
+            self.conn.commit()
+
+    def backup(self, target_dir: Path) -> Path:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = target_dir / f"finans-{stamp}.db"
+        self.conn.commit()
+        bck = sqlite3.connect(str(dest))
+        with bck:
+            self.conn.backup(bck)
+        bck.close()
+        # en fazla 10 yedek tut
+        olds = sorted(target_dir.glob("finans-*.db"))
+        for old in olds[:-10]:
+            old.unlink(missing_ok=True)
+        return dest
+
+    def restore(self, source: Path):
+        self.conn.close()
+        shutil.copyfile(source, self.path)
+        self.conn = sqlite3.connect(str(self.path))
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+
+    def close(self):
+        self.conn.close()
+
+    # ---------- ayarlar ----------
+    def get_setting(self, key: str, default=None):
+        row = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+    def set_setting(self, key: str, value):
+        self.conn.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, None if value is None else str(value)))
+        self.conn.commit()
+
+    def get_json(self, key: str, default=None):
+        raw = self.get_setting(key)
+        if raw is None:
+            return default
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return default
+
+    def set_json(self, key: str, value):
+        self.set_setting(key, json.dumps(value, ensure_ascii=False))
+
+    # ---------- etiketler ----------
+    def tags(self):
+        return self.conn.execute("SELECT * FROM tags ORDER BY name COLLATE NOCASE").fetchall()
+
+    def tag_id_by_name(self, name: str):
+        row = self.conn.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()
+        return row["id"] if row else None
+
+    def add_tag(self, name: str, color: str = "#8b5cf6", kind: str = "her_ikisi") -> int:
+        cur = self.conn.execute("INSERT INTO tags(name,color,kind) VALUES (?,?,?)",
+                                (name.strip(), color, kind))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_tag(self, tag_id: int, name: str, color: str, kind: str):
+        self.conn.execute("UPDATE tags SET name=?, color=?, kind=? WHERE id=?",
+                          (name.strip(), color, kind, tag_id))
+        self.conn.commit()
+
+    def delete_tag(self, tag_id: int):
+        self.conn.execute("DELETE FROM tags WHERE id=?", (tag_id,))
+        self.conn.commit()
+
+    def rules(self):
+        return self.conn.execute(
+            "SELECT r.*, t.name AS tag_name FROM tag_rules r JOIN tags t ON t.id=r.tag_id "
+            "ORDER BY r.priority DESC, length(r.pattern) DESC").fetchall()
+
+    def add_rule(self, pattern: str, tag_id: int, priority: int = 0) -> int:
+        cur = self.conn.execute("INSERT INTO tag_rules(pattern,tag_id,priority) VALUES (?,?,?)",
+                                (pattern.strip(), tag_id, priority))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def delete_rule(self, rule_id: int):
+        self.conn.execute("DELETE FROM tag_rules WHERE id=?", (rule_id,))
+        self.conn.commit()
+
+    def match_tag(self, description: str):
+        text = _norm(description)
+        for r in self.rules():
+            if _norm(r["pattern"]) in text:
+                return r["tag_id"]
+        return None
+
+    def apply_rules_to_untagged(self) -> int:
+        n = 0
+        for row in self.conn.execute(
+                "SELECT id, description FROM transactions WHERE tag_id IS NULL").fetchall():
+            tag_id = self.match_tag(row["description"])
+            if tag_id:
+                self.conn.execute("UPDATE transactions SET tag_id=? WHERE id=?", (tag_id, row["id"]))
+                n += 1
+        self.conn.commit()
+        return n
+
+    # ---------- kişiler ----------
+    def people(self, include_inactive: bool = False):
+        q = "SELECT * FROM people"
+        if not include_inactive:
+            q += " WHERE active=1"
+        return self.conn.execute(q + " ORDER BY name COLLATE NOCASE").fetchall()
+
+    def add_person(self, name: str, color: str = "#22c55e") -> int:
+        cur = self.conn.execute("INSERT INTO people(name,color) VALUES (?,?)", (name.strip(), color))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def rename_person(self, person_id: int, name: str, color: str | None = None):
+        if color:
+            self.conn.execute("UPDATE people SET name=?, color=? WHERE id=?", (name.strip(), color, person_id))
+        else:
+            self.conn.execute("UPDATE people SET name=? WHERE id=?", (name.strip(), person_id))
+        self.conn.commit()
+
+    def archive_person(self, person_id: int, active: bool = False):
+        """Kişi silinmez, arşivlenir; geçmiş kayıtlar korunur."""
+        self.conn.execute("UPDATE people SET active=? WHERE id=?", (1 if active else 0, person_id))
+        self.conn.commit()
+
+    def person_id_by_name(self, name: str):
+        row = self.conn.execute("SELECT id FROM people WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+        return row["id"] if row else None
+
+    def add_person_move(self, person_id: int, date: str, amount_kurus: int, kind: str,
+                        method: str = "nakit", note: str = "", uid: str | None = None) -> int:
+        if kind not in (VERDIM, ALDIM):
+            raise ValueError(kind)
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO person_moves(uid,person_id,date,amount_kurus,kind,method,note) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (uid or new_uid(), person_id, date, abs(amount_kurus), kind, method, note))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def person_moves(self, person_id: int | None = None):
+        q = ("SELECT m.*, p.name AS person_name FROM person_moves m "
+             "JOIN people p ON p.id=m.person_id")
+        args = ()
+        if person_id is not None:
+            q += " WHERE m.person_id=?"
+            args = (person_id,)
+        return self.conn.execute(q + " ORDER BY m.date DESC, m.id DESC", args).fetchall()
+
+    def delete_person_move(self, move_id: int):
+        self.conn.execute("DELETE FROM person_moves WHERE id=?", (move_id,))
+        self.conn.commit()
+
+    # ---------- işlemler ----------
+    def add_transaction(self, date: str, description: str, amount_kurus: int, kind: str = HARCAMA,
+                        card: str | None = None, source: str = "elle", mail_id: str | None = None,
+                        tag_id: int | None = None, person_id: int | None = None,
+                        plan_id: int | None = None, note: str | None = None,
+                        shared_from: str | None = None, uid: str | None = None,
+                        auto_tag: bool = True) -> int | None:
+        """Yeni işlem ekler. Aynı mail veya aynı uid daha önce eklendiyse None döner."""
+        if kind not in TURLER:
+            raise ValueError(kind)
+        if tag_id is None and auto_tag:
+            tag_id = self.match_tag(description)
+        try:
+            cur = self.conn.execute(
+                "INSERT INTO transactions(uid,date,description,amount_kurus,kind,card,source,mail_id,"
+                "tag_id,person_id,plan_id,shared_from,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (uid or new_uid(), date, description.strip(), abs(amount_kurus), kind, card, source,
+                 mail_id, tag_id, person_id, plan_id, shared_from, note))
+        except sqlite3.IntegrityError:
+            return None
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_transaction(self, tx_id: int, **fields):
+        allowed = {"date", "description", "amount_kurus", "kind", "card", "tag_id",
+                   "person_id", "plan_id", "note"}
+        sets = [k for k in fields if k in allowed]
+        if not sets:
+            return
+        self.conn.execute(
+            f"UPDATE transactions SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
+            [fields[k] for k in sets] + [tx_id])
+        self.conn.commit()
+
+    def delete_transaction(self, tx_id: int):
+        self.conn.execute("DELETE FROM transactions WHERE id=?", (tx_id,))
+        self.conn.commit()
+
+    def transactions(self, start: str | None = None, end: str | None = None,
+                     search: str | None = None, tag_id: int | None = None,
+                     person_id: int | None = None, kind: str | None = None):
+        q = ("SELECT t.*, g.name AS tag_name, g.color AS tag_color, p.name AS person_name "
+             "FROM transactions t LEFT JOIN tags g ON g.id=t.tag_id "
+             "LEFT JOIN people p ON p.id=t.person_id WHERE 1=1")
+        args: list = []
+        if start:
+            q += " AND t.date>=?"
+            args.append(start)
+        if end:
+            q += " AND t.date<=?"
+            args.append(end)
+        if tag_id is not None:
+            q += " AND t.tag_id=?"
+            args.append(tag_id)
+        if person_id is not None:
+            q += " AND t.person_id=?"
+            args.append(person_id)
+        if kind:
+            q += " AND t.kind=?"
+            args.append(kind)
+        rows = self.conn.execute(q + " ORDER BY t.date DESC, t.id DESC", args).fetchall()
+        if search:
+            s = _norm(search)
+            rows = [r for r in rows if s in _norm(r["description"]) or s in _norm(r["note"] or "")]
+        return rows
+
+    def get_transaction(self, tx_id: int):
+        return self.conn.execute("SELECT * FROM transactions WHERE id=?", (tx_id,)).fetchone()
+
+    # ---------- taksitler ----------
+    def add_plan(self, description: str, total_kurus: int, count: int, first_date: str,
+                 monthly_kurus: int | None = None, card: str | None = None,
+                 person_id: int | None = None, tag_id: int | None = None, note: str | None = None,
+                 mail_id: str | None = None) -> int | None:
+        if count < 1:
+            raise ValueError("taksit sayısı en az 1")
+        if monthly_kurus is None:
+            monthly_kurus = round(total_kurus / count)
+        if tag_id is None:
+            tag_id = self.match_tag(description)
+        try:
+            cur = self.conn.execute(
+                "INSERT INTO installment_plans(description,total_kurus,count,monthly_kurus,first_date,"
+                "card,person_id,tag_id,note,mail_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (description.strip(), total_kurus, count, monthly_kurus, first_date, card, person_id,
+                 tag_id, note, mail_id))
+        except sqlite3.IntegrityError:
+            return None
+        self.conn.commit()
+        return cur.lastrowid
+
+    def plans(self):
+        return self.conn.execute(
+            "SELECT pl.*, g.name AS tag_name, p.name AS person_name FROM installment_plans pl "
+            "LEFT JOIN tags g ON g.id=pl.tag_id LEFT JOIN people p ON p.id=pl.person_id "
+            "ORDER BY pl.first_date").fetchall()
+
+    def update_plan(self, plan_id: int, **fields):
+        allowed = {"description", "total_kurus", "count", "monthly_kurus", "first_date",
+                   "card", "person_id", "tag_id", "note"}
+        sets = [k for k in fields if k in allowed]
+        if not sets:
+            return
+        self.conn.execute(
+            f"UPDATE installment_plans SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
+            [fields[k] for k in sets] + [plan_id])
+        self.conn.commit()
+
+    def delete_plan(self, plan_id: int):
+        self.conn.execute("DELETE FROM installment_plans WHERE id=?", (plan_id,))
+        self.conn.commit()
+
+    # ---------- krediler ----------
+    def add_loan(self, description: str, monthly_kurus: int, term_count: int, first_date: str,
+                 principal_kurus: int = 0, bank: str = "Garanti BBVA", note: str | None = None) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO loans(bank,description,principal_kurus,monthly_kurus,term_count,first_date,note) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (bank, description.strip(), principal_kurus, monthly_kurus, term_count, first_date, note))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def loans(self):
+        return self.conn.execute("SELECT * FROM loans ORDER BY first_date").fetchall()
+
+    def delete_loan(self, loan_id: int):
+        self.conn.execute("DELETE FROM loans WHERE id=?", (loan_id,))
+        self.conn.commit()
+
+    # ---------- incelenecek mailler ----------
+    def add_review_mail(self, mail_id: str, date: str | None, subject: str, body: str) -> bool:
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO review_mails(mail_id,date,subject,body) VALUES (?,?,?,?)",
+            (mail_id, date, subject, body[:20000]))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def review_mails(self, status: str = "bekliyor"):
+        return self.conn.execute("SELECT * FROM review_mails WHERE status=? ORDER BY date DESC",
+                                 (status,)).fetchall()
+
+    def set_review_status(self, review_id: int, status: str):
+        self.conn.execute("UPDATE review_mails SET status=? WHERE id=?", (status, review_id))
+        self.conn.commit()
+
+    def known_mail_ids(self) -> set[str]:
+        ids = {r[0] for r in self.conn.execute(
+            "SELECT mail_id FROM transactions WHERE mail_id IS NOT NULL")}
+        ids |= {r[0] for r in self.conn.execute("SELECT mail_id FROM review_mails")}
+        ids |= {r[0] for r in self.conn.execute(
+            "SELECT mail_id FROM installment_plans WHERE mail_id IS NOT NULL")}
+        return ids
+
+
+_TR_MAP = str.maketrans("çğıöşüÇĞİÖŞÜâîû", "cgiosuCGIOSUaiu")
+
+
+def _norm(text: str) -> str:
+    """Büyük/küçük harf ve Türkçe karakter farkını yok sayan karşılaştırma için."""
+    return (text or "").translate(_TR_MAP).upper()
