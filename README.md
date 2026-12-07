@@ -2,7 +2,7 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.2.0**
+Sürüm: **0.2.1**
 
 ## Kurulum (Windows)
 
