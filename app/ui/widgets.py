@@ -2,10 +2,10 @@
 
 from datetime import date
 
-from PySide6.QtCore import QDate, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtCore import QDate, QEvent, QRectF, Qt, QTimer
+from PySide6.QtGui import QAction, QColor, QFont, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHeaderView, QLabel, QMessageBox,
-                               QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from app.data.money import fmt_tl
 
@@ -134,8 +134,149 @@ class BarList(QWidget):
                        Qt.AlignVCenter | Qt.AlignRight, fmt_tl(amount))
 
 
+# ---------- tablo düzeni: sütun genişlikleri ve yükseklik (kullanıcı ayarı, kalıcı) ----------
+LAYOUT: dict = {}     # {"Sayfa/başlıklar": {"w": [sütun genişlikleri], "h": yükseklik}}
+_save_timer: QTimer | None = None
+
+
+def bind_layout(data: dict, save):
+    """Ana pencere açılışta çağırır: kayıtlı düzeni yükler, değişince save(LAYOUT) ile yazdırır."""
+    global LAYOUT, _save_timer
+    LAYOUT = data if isinstance(data, dict) else {}
+    _save_timer = QTimer()
+    _save_timer.setSingleShot(True)   # sürükleme boyunca her pikselde diske yazmasın
+    _save_timer.setInterval(400)
+    _save_timer.timeout.connect(lambda: save(LAYOUT))
+
+
+def _key(t: QTableWidget) -> str:
+    w = t
+    while w.parentWidget() is not None and not type(w).__name__.endswith("Page"):
+        w = w.parentWidget()
+    return type(w).__name__ + "/" + "|".join(t.property("heads") or [])
+
+
+def _remember(t: QTableWidget, **values):
+    LAYOUT.setdefault(_key(t), {}).update(values)
+    if _save_timer is not None:
+        _save_timer.start()
+
+
+def _height_target(t: QTableWidget) -> QWidget:
+    """Yan yana bölmedeki (QSplitter) tablolar birlikte uzar; yoksa bölme yüksekliği ezer."""
+    p = t.parentWidget()
+    return p if isinstance(p, QSplitter) else t
+
+
+def _fit_stretch(t: QTableWidget):
+    """Kullanıcı genişlik ayarlamadıysa: sütunlar içerik genişliğinde, boş kalan yer esnek sütunda."""
+    sc, nat = t.property("stretch_col"), t.property("natural")
+    if not nat or len(nat) != t.columnCount() or LAYOUT.get(_key(t), {}).get("w"):
+        return
+    h = t.horizontalHeader()
+    h.setStretchLastSection(False)
+    for c, width in enumerate(nat):
+        if c == sc:
+            width = max(120, t.viewport().width() - (sum(nat) - nat[c]))
+        t.setColumnWidth(c, width)
+    h.setStretchLastSection(True)      # esnek sütun yoksa / yer artarsa boşluğu son sütun kapatır
+
+
+def _autosize(t: QTableWidget):
+    h = t.horizontalHeader()
+    shown = h.isSortIndicatorShown()
+    h.setSortIndicatorShown(False)     # ok işareti ölçüyü değiştirmesin
+    h.setStretchLastSection(False)
+    t.resizeColumnsToContents()
+    h.setSortIndicatorShown(shown)
+    t.setProperty("natural", [t.columnWidth(c) + 18 for c in range(t.columnCount())])  # +18: sıralama oku payı
+    _fit_stretch(t)
+
+
+def _apply_layout(t: QTableWidget):
+    st = LAYOUT.get(_key(t), {})
+    if st.get("h"):
+        _height_target(t).setFixedHeight(st["h"])
+    w = st.get("w")
+    if w and len(w) == t.columnCount():
+        for c, width in enumerate(w):
+            t.setColumnWidth(c, width)
+    else:
+        st.pop("w", None)     # sütun sayısı değişmiş: kayıt geçersiz
+        _autosize(t)
+
+
+def _widths(t: QTableWidget) -> list[int]:
+    return [t.columnWidth(c) for c in range(t.columnCount())]
+
+
+def _reset_columns(t: QTableWidget):
+    LAYOUT.get(_key(t), {}).pop("w", None)
+    _remember(t)
+    _autosize(t)
+
+
+class _HeightGrip(QWidget):
+    """Tablonun alt kenarındaki tutamaç: aşağı çekince uzatır, yukarı çekince kısaltır.
+    Ayrıca başlıktan elle yapılan sütun genişliği değişikliğini yakalayıp saklar."""
+
+    H = 7
+
+    def __init__(self, table: QTableWidget):
+        super().__init__(table)
+        self.t = table
+        self._start = None
+        self.setCursor(Qt.SizeVerCursor)
+        self.setToolTip("Yüksekliği değiştirmek için sürükle")
+        table.installEventFilter(self)
+        table.viewport().installEventFilter(self)
+        self.header = table.horizontalHeader().viewport()
+        self.header.installEventFilter(self)
+        self._widths = None
+
+    def eventFilter(self, obj, ev):
+        if obj is self.header:
+            # Yalnızca kullanıcının başlıktan sürüklemesi kaydedilir (pencere büyüyünce de sütun genişler).
+            if ev.type() == QEvent.MouseButtonPress:
+                self._widths = _widths(self.t)
+            elif ev.type() == QEvent.MouseButtonRelease and self._widths not in (None, _widths(self.t)):
+                _remember(self.t, w=_widths(self.t))
+        elif ev.type() == QEvent.Resize:
+            if obj is self.t:
+                self.setGeometry(0, obj.height() - self.H, obj.width(), self.H)
+                self.raise_()
+            else:   # görünüm alanı değişti (pencere, kaydırma çubuğu): esnek sütunu yeniden oturt
+                _fit_stretch(self.t)
+        return False
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        c = self.palette().text().color()
+        c.setAlpha(90)
+        p.setBrush(c)
+        p.drawRoundedRect(QRectF(self.width() / 2 - 18, 2, 36, 3), 1.5, 1.5)
+
+    def mousePressEvent(self, ev):
+        self._start = (ev.globalPosition().y(), _height_target(self.t).height())
+
+    def mouseMoveEvent(self, ev):
+        if self._start:
+            y0, h0 = self._start
+            _height_target(self.t).setFixedHeight(max(80, int(h0 + ev.globalPosition().y() - y0)))
+
+    def mouseReleaseEvent(self, _ev):
+        if self._start:
+            self._start = None
+            target = _height_target(self.t)
+            for tb in ([self.t] if target is self.t else target.findChildren(QTableWidget)):
+                _remember(tb, h=target.height())
+
+
 def make_table(headers: list[str], stretch_col: int | None = None) -> QTableWidget:
-    """Başlığa tıklayınca sıralanan tablo: 1. tık A→Z / büyükten küçüğe, 2. tık tersi, 3. tık ilk sıra."""
+    """Başlığa tıklayınca sıralanan tablo: 1. tık A→Z / büyükten küçüğe, 2. tık tersi, 3. tık ilk sıra.
+    Sütun kenarından çekilerek genişlik, alt kenardan çekilerek yükseklik ayarlanır; ikisi de saklanır."""
     t = QTableWidget(0, len(headers))
     t.setHorizontalHeaderLabels(headers)
     t.verticalHeader().setVisible(False)
@@ -144,18 +285,23 @@ def make_table(headers: list[str], stretch_col: int | None = None) -> QTableWidg
     t.setAlternatingRowColors(True)
     t.setShowGrid(False)
     t.setWordWrap(False)
+    t.setProperty("heads", list(headers))
+    t.setProperty("stretch_col", stretch_col)
     h = t.horizontalHeader()
-    h.setSectionResizeMode(QHeaderView.ResizeToContents)
-    if stretch_col is not None:
-        h.setSectionResizeMode(stretch_col, QHeaderView.Stretch)
-    else:
-        h.setStretchLastSection(True)
+    # Interactive: genişlik yalnızca biz ya da kullanıcı değiştirince değişir (sıralama oku bozmaz).
+    h.setSectionResizeMode(QHeaderView.Interactive)
+    h.setStretchLastSection(True)
+    h.setMinimumSectionSize(40)
     h.setSectionsClickable(True)
     h.setSortIndicatorShown(False)
-    h.setCursor(Qt.PointingHandCursor)
-    h.setToolTip("Sıralamak için sütun başlığına tıkla (3. tık ilk sıraya döner)")
+    h.setToolTip("Tıkla: sırala (3. tık ilk sıraya döner) · Kenarından çek: genişlik · Sağ tık: genişlikleri sıfırla")
+    reset = QAction("Sütun genişliklerini sıfırla", h)
+    reset.triggered.connect(lambda _c=False, t=t: _reset_columns(t))
+    h.addAction(reset)
+    h.setContextMenuPolicy(Qt.ActionsContextMenu)
     t.setProperty("sort_state", None)
     h.sectionClicked.connect(lambda col, t=t: _header_clicked(t, col))
+    _HeightGrip(t)
     return t
 
 
@@ -232,6 +378,7 @@ def fill_table(t: QTableWidget, rows: list[list], ids: list | None = None,
                     item.setData(ID_ROLE, ids[r])
             t.setItem(r, c, item)
     apply_sort(t)
+    _apply_layout(t)
 
 
 def selected_ids(t: QTableWidget) -> list:

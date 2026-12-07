@@ -125,3 +125,30 @@ def test_benzer_adli_temalar_birbirini_ezmez(tmp_path):
     gallery.save_theme("ab", gallery.STUDIO_BUILTIN["Mor"], g)
     assert len(list(g.glob("*.json"))) == 3
     assert gallery.list_themes(g)["ab"]["bg"] == gallery.STUDIO_BUILTIN["Mor"]["bg"]
+
+
+# ---------------------------------------------------------------- tablo düzeni
+def test_siralama_sutun_genisligini_bozmaz_ve_duzen_saklanir(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from app.ui import widgets
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(widgets, "LAYOUT", {})
+    t = widgets.make_table(["Tarih", "Açıklama", "Tutar"], stretch_col=1)
+    t.resize(600, 300)
+    t.show()
+    rows = [["01.12.2026", "kısa", 100], ["02.12.2026", "çok daha uzun bir açıklama", 99999900]]
+    widgets.fill_table(t, rows, money_cols=(2,))
+    app.processEvents()
+    before = widgets._widths(t)
+    for col in range(3):
+        for _ in range(3):
+            widgets._header_clicked(t, col)
+            assert widgets._widths(t) == before
+    # kullanıcının ayarladığı genişlik ve yükseklik yeniden doldurmada korunur
+    widgets._remember(t, w=[80, 200, 150], h=222)
+    widgets.fill_table(t, rows, money_cols=(2,))
+    assert widgets._widths(t)[:2] == [80, 200] and t.height() == 222
+    widgets._reset_columns(t)
+    assert widgets._widths(t) == before

@@ -161,3 +161,20 @@ def test_kisiye_tasima_yalnizca_havale_ve_nakit():
     assert not calc.can_move_to_person(HARCAMA, "TRENDYOL.COM")
     assert not calc.can_move_to_person(GELIR, "Gelen havale ← Ali")
     assert not calc.can_move_to_person(IADE, "TRENDYOL.COM")
+
+
+def test_kisi_kalemleri_ve_gelecek_ay(db):
+    pid = db.add_person("Beyto")
+    db.add_transaction("2026-12-03", "MARKET", 10000, HARCAMA, person_id=pid)
+    db.add_plan("TELEFON", 30000, 3, "2026-12-10", person_id=pid, card="2518")
+    mv = db.add_person_move(pid, "2026-12-20", 5000, ALDIM, "nakit")
+    es = [e for e in calc.person_entries(db) if e.person_id == pid]
+    assert sorted((e.date, e.kind, e.amount) for e in es) == [
+        ("2026-12-03", "harcama", 10000), ("2026-12-10", "taksit", 10000), ("2026-12-20", "aldim", -5000),
+        ("2027-01-10", "taksit", 10000), ("2027-02-10", "taksit", 10000)]
+    assert next(e for e in es if e.kind == "aldim").move_id == mv
+    b = calc.person_balances(db, 2026, 12)[0]
+    assert (b.kart, b.aldim, b.bu_ay, b.toplam) == (20000, 5000, 15000, 15000)
+    # gelecek ayın taksiti hem kişi kaleminde hem ayın ödemelerinde (kart bilgisiyle) görünür
+    ocak = calc.dues_in_month(db, 2027, 1)
+    assert [(d.card, d.no, d.amount) for d in ocak] == [("2518", 2, 10000)]

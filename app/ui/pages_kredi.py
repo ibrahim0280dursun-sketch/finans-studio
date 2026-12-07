@@ -172,8 +172,19 @@ class CardsPage(Page):
                 total += t["amount_kurus"]
             elif t["kind"] == IADE:
                 total -= t["amount_kurus"]
-        fill_table(self.txs, rows, ids=[t["id"] for t in txs], money_cols=(3,))
-        self.tx_total.setText(f"{len(txs)} işlem · harcama toplamı {fmt_tl(total)}")
+        # Seçili aya düşen taksitler de harcamadır; kimliksiz satır (bölme/atama alttaki taksit tablosundan).
+        dues = [d for d in calc.dues_in_month(self.db, self.year, self.month)
+                if d.kind == "taksit" and d.card == no] if rng == 0 else []
+        for d in dues:
+            rows.append([tr_date(d.due.isoformat()), d.description, f"Taksit {d.no}/{d.count}", d.amount,
+                         shares_text(d.shares, d.amount), d.tag_name or ""])
+            total += d.amount
+        ids = [t["id"] for t in txs] + [None] * len(dues)
+        dates = [t["date"] for t in txs] + [d.due.isoformat() for d in dues]
+        order = sorted(range(len(rows)), key=dates.__getitem__, reverse=True)   # tarihe göre iç içe
+        fill_table(self.txs, [rows[i] for i in order], ids=[ids[i] for i in order], money_cols=(3,))
+        self.tx_total.setText(f"{len(rows)} kayıt · harcama toplamı {fmt_tl(total)}"
+                              + (f" ({len(dues)} taksit dahil)" if dues else ""))
 
         psplits = self.db.all_splits(PAY_TAKSIT)
         statuses = {d.ref_id: d for d in calc.debt_statuses(self.db) if d.kind == "taksit"}
