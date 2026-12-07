@@ -18,6 +18,7 @@ from app.share import excel_export
 from app.theme.themes import CUSTOM, build_qss, palette
 
 from .pages import DashboardPage, DebtsPage, PeoplePage, RecordsPage, SettingsPage, TagsPage
+from .pages_kredi import CardsPage, LoansPage
 from .widgets import error, info
 
 
@@ -51,7 +52,7 @@ class UpdateWorker(QThread):
 
 
 class MainWindow(QMainWindow):
-    MENU = ["Bu Ay", "Borçlar", "Kişiler", "Kayıtlar", "Etiketler", "Ayarlar"]
+    MENU = ["Bu Ay", "Borçlar", "Kredi kartları", "Krediler", "Kişiler", "Kayıtlar", "Etiketler", "Ayarlar"]
 
     def __init__(self, db: Database):
         super().__init__()
@@ -114,7 +115,8 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         name = lambda: self.db.get_setting("kullanici_adi") or "Ben"  # noqa: E731
-        self.pages = [DashboardPage(db), DebtsPage(db), PeoplePage(db, name), RecordsPage(db, name),
+        self.pages = [DashboardPage(db), DebtsPage(db), CardsPage(db), LoansPage(db), PeoplePage(db, name),
+                      RecordsPage(db, name),
                       TagsPage(db), SettingsPage(db, self.secrets)]
         for p in self.pages:
             p.changed.connect(self.refresh_all)
@@ -191,7 +193,7 @@ class MainWindow(QMainWindow):
         if not addr or not pw:
             if not silent:
                 info(self, "Önce Ayarlar'dan Gmail adresini ve uygulama şifresini kaydet.")
-                self.menu.setCurrentRow(5)
+                self.menu.setCurrentRow(len(self.MENU) - 1)
             return
         since = imap_client.default_since(self.db.get_setting("son_mail_cekme"),
                                           int(self.db.get_setting("ilk_cekme_gun", "90")))
