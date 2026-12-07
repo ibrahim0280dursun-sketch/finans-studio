@@ -61,6 +61,15 @@ class Page(QWidget):
         self.changed.emit()
 
 
+def _days_left(iso: str | None, today: date) -> str:
+    if not iso:
+        return ""
+    n = (date.fromisoformat(iso) - today).days
+    if n < 0:
+        return "geçti"
+    return "bugün" if n == 0 else f"{n} gün"
+
+
 # ------------------------------------------------------------------ Bu Ay
 class DashboardPage(Page):
     def __init__(self, db):
@@ -92,6 +101,12 @@ class DashboardPage(Page):
         people_panel.lay.addWidget(self.people_table)
         mid.addWidget(people_panel, 2)
         self.lay.addLayout(mid)
+
+        cards_panel = Panel("Kart ekstreleri (ödenecek)")
+        self.stmt_table = make_table(["Kart", "Dönem borcu", "Asgari", "Son ödeme", "Kalan gün"], stretch_col=0)
+        self.stmt_table.setMaximumHeight(140)
+        cards_panel.lay.addWidget(self.stmt_table)
+        self.lay.addWidget(cards_panel)
 
         bottom = QHBoxLayout()
         dues_panel = Panel("Bu ay düşen taksit ve krediler")
@@ -129,6 +144,11 @@ class DashboardPage(Page):
         fill_table(self.people_table, [[b.name, b.bu_ay, b.toplam] for b in pb], money_cols=(1, 2))
         fill_table(self.dues_table, [[d.due.strftime("%d.%m"), d.description, f"{d.no}/{d.count}", d.amount]
                                      for d in s.dues], money_cols=(3,))
+        today = date.today()
+        sts = self.db.latest_statements()
+        fill_table(self.stmt_table, [[f"**** {r['card']}", r["total_kurus"] or 0, r["min_kurus"] or 0,
+                                      tr_date(r["due_date"]),
+                                      _days_left(r["due_date"], today)] for r in sts], money_cols=(1, 2))
         start, end = month_bounds(self.year, self.month)
         txs = self.db.transactions(start, end)[:15]
         fill_table(self.last_table, [[tr_date(t["date"]), t["description"], t["tag_name"] or "",
@@ -160,6 +180,11 @@ class DebtsPage(Page):
         row.addWidget(sched, 3)
         row.addWidget(self._calculator(), 2)
         self.lay.addLayout(row)
+        st_panel = Panel("Kart ekstreleri geçmişi")
+        self.stmts = make_table(["Kart", "Hesap kesim", "Son ödeme", "Dönem borcu", "Asgari"], stretch_col=0)
+        self.stmts.setMinimumHeight(180)
+        st_panel.lay.addWidget(self.stmts)
+        self.lay.addWidget(st_panel)
         self.lay.addStretch()
 
     def _calculator(self) -> QGroupBox:
@@ -258,6 +283,9 @@ class DebtsPage(Page):
                                  d.remaining_amount, d.next_due.strftime("%d.%m.%Y") if d.next_due else "bitti",
                                  d.end_date.strftime("%d.%m.%Y")] for d in st],
                    ids=[f"{d.kind}:{d.ref_id}" for d in st], money_cols=(3, 4, 6))
+        sts = self.db.statements()
+        fill_table(self.stmts, [[f"**** {r['card']}", tr_date(r["cut_date"]), tr_date(r["due_date"]),
+                                 r["total_kurus"] or 0, r["min_kurus"] or 0] for r in sts], money_cols=(3, 4))
         rows = calc.forward_schedule(self.db, self.year, self.month, 12)
         fill_table(self.sched, [[month_label(y, m), tk, kr, tk + kr] for y, m, tk, kr in rows],
                    money_cols=(1, 2, 3))
@@ -450,6 +478,9 @@ class RecordsPage(Page):
         acts.addWidget(button("Sil", self._delete))
         acts.addWidget(button("Etiket ver", self._bulk_tag))
         acts.addWidget(button("Kişiye ata", self._bulk_person))
+        conv = button("Kişiye verdim yap", self._to_person_move)
+        conv.setToolTip("Seçili havale/nakit kayıtlarını bir kişiye 'para verdim' hareketine çevirir")
+        acts.addWidget(conv)
         acts.addStretch()
         acts.addWidget(button("Seçilenleri paylaş", self._share))
         acts.addWidget(button("İçe aktar (.fstudio)", self._import))
@@ -560,6 +591,26 @@ class RecordsPage(Page):
             for i in ids:
                 self.db.update_transaction(i, person_id=val)
             self._changed()
+
+    def _to_person_move(self):
+        ids = selected_ids(self.table)
+        if not ids:
+            info(self, "Önce bir havale ya da nakit çekim kaydı seç.")
+            return
+        if not self.db.people():
+            info(self, "Önce Kişiler sekmesinden kişi ekle.")
+            return
+        pid = self._pick("Kime verdin?", dialogs.person_combo(self.db, allow_none=False))
+        if pid in ("iptal", None):
+            return
+        for i in ids:
+            t = self.db.get_transaction(i)
+            method = "havale/EFT" if "havale" in t["description"].lower() else "nakit"
+            self.db.add_person_move(pid, t["date"], t["amount_kurus"], VERDIM, method,
+                                    t["description"], uid=f"tx:{t['uid']}")
+            self.db.delete_transaction(i)
+        info(self, f"{len(ids)} kayıt kişiye 'para verdim' olarak taşındı.")
+        self._changed()
 
     def _share(self):
         ids = selected_ids(self.table)
@@ -727,6 +778,7 @@ class SettingsPage(Page):
         hb = QHBoxLayout()
         hb.addWidget(button("Kaydet ve bağlantıyı test et", self._save_mail, primary=True))
         hb.addWidget(button("Mailleri şimdi çek", lambda: self.fetch_requested.emit()))
+        hb.addWidget(button("Baştan çek", self._refetch))
         self.auto_fetch = QCheckBox("Uygulama açılınca mailleri çek")
         self.auto_fetch.setChecked(db.get_setting("acilista_cek", "1") == "1")
         self.auto_fetch.toggled.connect(lambda v: db.set_setting("acilista_cek", "1" if v else "0"))
@@ -811,6 +863,16 @@ class SettingsPage(Page):
             return
         self.pw.clear()
         info(self, "Bağlantı başarılı. Şifre güvenli şekilde kaydedildi.")
+
+    def _refetch(self):
+        if not confirm(self, "Okunamayan mailler silinip son " + str(self.days.value()) +
+                       " günün mailleri yeniden çekilsin mi? Mevcut kayıtların çift olmaz."):
+            return
+        self.db.conn.execute("DELETE FROM review_mails WHERE status='bekliyor'")
+        self.db.conn.execute("DELETE FROM settings WHERE key='son_mail_cekme'")
+        self.db.conn.commit()
+        self.db.set_setting("ilk_cekme_gun", self.days.value())
+        self.fetch_requested.emit()
 
     def _save_income(self):
         t = self.income.text().strip()

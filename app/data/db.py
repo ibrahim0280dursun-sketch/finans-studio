@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 SCHEMA_VERSION = 1
+PARSER_VERSION = 2  # artınca okunamamış mailler yeniden çekilir
 
 # İşlem türleri
 HARCAMA = "harcama"        # kart harcaması
@@ -107,6 +108,18 @@ CREATE TABLE IF NOT EXISTS review_mails (
     body TEXT,
     status TEXT NOT NULL DEFAULT 'bekliyor'
 );
+CREATE TABLE IF NOT EXISTS card_statements (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    card TEXT,
+    card_type TEXT NOT NULL DEFAULT 'kredi',
+    cut_date TEXT,
+    due_date TEXT,
+    total_kurus INTEGER,
+    min_kurus INTEGER,
+    statement_no TEXT,
+    mail_id TEXT
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
@@ -125,6 +138,12 @@ DEFAULT_TAGS = [
     ("Sağlık", "#14b8a6", "harcama"),
     ("Kredi", "#64748b", "odeme"),
     ("Diğer", "#94a3b8", "her_ikisi"),
+    ("Alışveriş", "#f43f5e", "harcama"),
+    ("Abonelik", "#8b5cf6", "harcama"),
+    ("Eğitim", "#0891b2", "harcama"),
+    ("Sigorta", "#78716c", "odeme"),
+    ("Transfer", "#06b6d4", "odeme"),
+    ("Nakit Çekim", "#a3a3a3", "harcama"),
 ]
 
 DEFAULT_RULES = [
@@ -134,8 +153,17 @@ DEFAULT_RULES = [
     ("PETROL OFISI", "Yakıt"), ("BP ", "Yakıt"), ("ISTANBULKART", "Ulaşım"),
     ("UBER", "Ulaşım"), ("TURKCELL", "Fatura"), ("VODAFONE", "Fatura"),
     ("TURK TELEKOM", "Fatura"), ("IGDAS", "Fatura"), ("ISKI", "Fatura"),
-    ("ENERJISA", "Fatura"), ("CK BOGAZICI", "Fatura"), ("NETFLIX", "Eğlence"),
-    ("SPOTIFY", "Eğlence"), ("ECZANE", "Sağlık"),
+    ("ENERJISA", "Fatura"), ("CK BOGAZICI", "Fatura"),
+    ("SPOTIFY", "Abonelik"), ("ECZANE", "Sağlık"),
+    ("NETFLIX", "Abonelik"), ("DISNEY", "Abonelik"), ("YOUTUBE", "Abonelik"),
+    ("AMAZONPRIME", "Abonelik"), ("ANTHROPIC", "Abonelik"), ("GOOGLE", "Abonelik"),
+    ("UBER EATS", "Yemek"), ("TRENDYOL", "Alışveriş"), ("HEPSIBURADA", "Alışveriş"),
+    ("HEPSIPAY", "Alışveriş"), ("AMAZON", "Alışveriş"), ("N11", "Alışveriş"),
+    ("TEMU", "Alışveriş"), ("PETROL", "Yakıt"), ("ISTANBULKART", "Ulaşım"),
+    ("PTT AVM", "Alışveriş"), ("GETMOBIL", "Alışveriş"), ("DENTA", "Sağlık"),
+    ("HASTANE", "Sağlık"), ("AÖF", "Eğitim"), ("KITAP", "Eğitim"), ("EUREKO", "Sigorta"),
+    ("SIGORTA", "Sigorta"), ("MASTERPASS FATUR", "Fatura"), ("HAVALE", "Transfer"),
+    ("NAKIT CEKIM", "Nakit Çekim"), ("GIDA", "Market"), ("MUZE", "Eğlence"),
 ]
 
 
@@ -167,6 +195,30 @@ class Database:
                         "INSERT INTO tag_rules(pattern,tag_id,priority) VALUES (?,?,0)",
                         (pattern, tag_id))
             self.conn.commit()
+        self._migrate()
+
+    def _migrate(self):
+        """Sürüm yükseltmelerinde eksik etiket/kuralları ekler, gerekiyorsa mailleri yeniden çektirir."""
+        for name, color, kind in DEFAULT_TAGS:
+            self.conn.execute("INSERT OR IGNORE INTO tags(name,color,kind) VALUES (?,?,?)", (name, color, kind))
+        existing = {_norm(r["pattern"]) for r in self.conn.execute("SELECT pattern FROM tag_rules")}
+        for pattern, tag in DEFAULT_RULES:
+            if _norm(pattern) not in existing:
+                tag_id = self.tag_id_by_name(tag)
+                if tag_id:
+                    self.conn.execute("INSERT INTO tag_rules(pattern,tag_id,priority) VALUES (?,?,0)",
+                                      (pattern, tag_id))
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(installment_plans)")}
+        if "mail_id" not in cols:
+            self.conn.execute("ALTER TABLE installment_plans ADD COLUMN mail_id TEXT")
+            self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_plan_mail ON installment_plans(mail_id)")
+        if int(self.get_setting("ayristirici_surum", "1") or 1) < PARSER_VERSION:
+            # Eski sürümün okuyamadığı mailler silinir; bir sonraki çekmede yeniden okunur.
+            self.conn.execute("DELETE FROM review_mails WHERE status='bekliyor'")
+            self.conn.execute("DELETE FROM settings WHERE key='son_mail_cekme'")
+            self.conn.execute("INSERT INTO settings(key,value) VALUES('ayristirici_surum',?) "
+                              "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(PARSER_VERSION),))
+        self.conn.commit()
 
     def backup(self, target_dir: Path) -> Path:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -469,6 +521,49 @@ class Database:
     def set_review_status(self, review_id: int, status: str):
         self.conn.execute("UPDATE review_mails SET status=? WHERE id=?", (status, review_id))
         self.conn.commit()
+
+    def mark_mail(self, mail_id: str, status: str, date: str | None = None, subject: str = ""):
+        """İşlenen/yoksayılan maili kaydeder ki bir daha çekilmesin."""
+        self.conn.execute(
+            "INSERT INTO review_mails(mail_id,date,subject,body,status) VALUES (?,?,?,'',?) "
+            "ON CONFLICT(mail_id) DO UPDATE SET status=excluded.status", (mail_id, date, subject, status))
+        self.conn.commit()
+
+    # ---------- kart ekstreleri ----------
+    def statement_exists(self, key: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM card_statements WHERE key=?", (key,)).fetchone() is not None
+
+    def add_statement(self, key: str, card: str | None, card_type: str, cut_date: str | None,
+                      due_date: str | None, total: int | None, min_payment: int | None,
+                      statement_no: str | None, mail_id: str | None) -> int | None:
+        try:
+            cur = self.conn.execute(
+                "INSERT INTO card_statements(key,card,card_type,cut_date,due_date,total_kurus,min_kurus,"
+                "statement_no,mail_id) VALUES (?,?,?,?,?,?,?,?,?)",
+                (key, card, card_type, cut_date, due_date, total, min_payment, statement_no, mail_id))
+        except sqlite3.IntegrityError:
+            return None
+        self.conn.commit()
+        return cur.lastrowid
+
+    def statements(self, card_type: str | None = "kredi"):
+        q = "SELECT * FROM card_statements"
+        args = ()
+        if card_type:
+            q += " WHERE card_type=?"
+            args = (card_type,)
+        return self.conn.execute(q + " ORDER BY cut_date DESC", args).fetchall()
+
+    def latest_statements(self):
+        """Her kartın en son ekstresi."""
+        rows = self.conn.execute(
+            "SELECT s.* FROM card_statements s JOIN (SELECT card, MAX(cut_date) AS mx FROM card_statements "
+            "WHERE card_type='kredi' GROUP BY card) l ON l.card=s.card AND l.mx=s.cut_date "
+            "WHERE s.card_type='kredi' ORDER BY s.due_date").fetchall()
+        return rows
+
+    def plan_by_key(self, key: str):
+        return self.conn.execute("SELECT * FROM installment_plans WHERE mail_id=?", (key,)).fetchone()
 
     def known_mail_ids(self) -> set[str]:
         ids = {r[0] for r in self.conn.execute(

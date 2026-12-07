@@ -10,7 +10,8 @@
 
 - `app/data/` → SQLite (`db.py`), hesaplar (`calc.py`), para/tarih (`money.py`). Tutarlar **kuruş (int)**, tarihler **ISO metin**.
 - `app/mail/` → IMAP (salt okunur) ve maillerin veritabanına işlenmesi (`sync.py`, ağdan bağımsız, test edilebilir).
-- `app/parsers/garanti.py` → mail ayrıştırıcı. Emin değilse `None` döner, mail "incelenecek" listesine düşer.
+- `app/parsers/garanti_ekstre.py` → ekstre PDF'i, Paracard hesap özeti ve para transferi maili. Satır toplamı ekstredeki dönem borcunu tutmalı (testte kontrol ediliyor).
+- `app/parsers/garanti.py` → tek işlem bildirimi ayrıştırıcı (yedek). Emin değilse `None` döner, mail "incelenecek" listesine düşer.
 - `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası.
 - `app/theme/` → paletten QSS üretir. Arayüzden bağımsızdır, RGB Studio ile ortak kullanılabilir.
 - `app/ui/` → PySide6 ekranları. Veri değişince sayfa `changed` sinyali yayar, ana pencere yeniler.
@@ -26,7 +27,7 @@
 
 ## Sıradaki işler
 
-1. Gerçek Garanti mail örnekleriyle ayrıştırıcıyı iyileştirmek.
+1. Ekstre ayrıştırıcı gerçek Garanti ekstresiyle doğrulandı (v0.1.1); başka kart tiplerinin (Shop&Fly, Miles&Smiles) ekstreleri gelirse `tests/fixtures/mails` örneğiyle test et.
 2. PDF özet çıktısı.
 3. Güncellemenin tek tıkla indirilip kurulması.
 4. Yapı Kredi ve Papara ayrıştırıcıları.
