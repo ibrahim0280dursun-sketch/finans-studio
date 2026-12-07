@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 SCHEMA_VERSION = 1
-PARSER_VERSION = 2  # artınca okunamamış mailler yeniden çekilir
+PARSER_VERSION = 3  # artınca okunamamış mailler (3: ekstreler de, limit bilgisi için) yeniden çekilir
 
 # İşlem türleri
 HARCAMA = "harcama"        # kart harcaması
@@ -26,6 +26,16 @@ TURLER = {
     IADE: "İade",
     GELIR: "Gelir",
 }
+
+# Pay (bölme) hedefleri: tutarın kimin ne kadarı olduğu
+PAY_ISLEM = "islem"     # transactions.id; pay = işlemin bu kişiye düşen kısmı
+PAY_TAKSIT = "taksit"   # installment_plans.id; pay = her taksitten düşen aylık kısım
+PAY_KREDI = "kredi"     # loans.id; pay = her kredi taksitinden düşen aylık kısım
+PAY_HEDEFLERI = (PAY_ISLEM, PAY_TAKSIT, PAY_KREDI)
+
+# Avans hesabı hareketleri
+AVANS_KULLANIM = "kullanim"  # borç artar
+AVANS_ODEME = "odeme"        # borç düşer
 
 # Kişi hareketi türleri
 VERDIM = "verdim"   # kişiye para verdim -> borcu artar
@@ -120,6 +130,42 @@ CREATE TABLE IF NOT EXISTS card_statements (
     statement_no TEXT,
     mail_id TEXT
 );
+CREATE TABLE IF NOT EXISTS cards (
+    id INTEGER PRIMARY KEY,
+    card TEXT NOT NULL UNIQUE,
+    name TEXT,
+    card_type TEXT NOT NULL DEFAULT 'kredi',
+    limit_kurus INTEGER,
+    avail_kurus INTEGER,
+    avail_date TEXT,
+    avail_source TEXT,
+    note TEXT
+);
+CREATE TABLE IF NOT EXISTS splits (
+    id INTEGER PRIMARY KEY,
+    target TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    amount_kurus INTEGER NOT NULL,
+    UNIQUE(target, target_id, person_id)
+);
+CREATE TABLE IF NOT EXISTS advance_accounts (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    bank TEXT NOT NULL DEFAULT 'Garanti BBVA',
+    limit_kurus INTEGER NOT NULL DEFAULT 0,
+    monthly_rate REAL,
+    note TEXT
+);
+CREATE TABLE IF NOT EXISTS advance_moves (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES advance_accounts(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount_kurus INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    note TEXT,
+    mail_id TEXT UNIQUE
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
@@ -212,7 +258,17 @@ class Database:
         if "mail_id" not in cols:
             self.conn.execute("ALTER TABLE installment_plans ADD COLUMN mail_id TEXT")
             self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_plan_mail ON installment_plans(mail_id)")
-        if int(self.get_setting("ayristirici_surum", "1") or 1) < PARSER_VERSION:
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(card_statements)")}
+        for col in ("limit_kurus", "avail_kurus"):
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE card_statements ADD COLUMN {col} INTEGER")
+        old_parser = int(self.get_setting("ayristirici_surum", "1") or 1)
+        if old_parser < 3:
+            # Ekstre mailleri bir kez daha okunur: kart limiti ve kullanılabilir limit alınır.
+            # Satırlar ve taksitler anahtarlı olduğundan çift kayıt oluşmaz.
+            self.conn.execute("DELETE FROM review_mails WHERE status='islendi' AND "
+                              "(subject LIKE '%kstre%' OR subject LIKE '%Hesap Özeti%')")
+        if old_parser < PARSER_VERSION:
             # Eski sürümün okuyamadığı mailler silinir; bir sonraki çekmede yeniden okunur.
             self.conn.execute("DELETE FROM review_mails WHERE status='bekliyor'")
             self.conn.execute("DELETE FROM settings WHERE key='son_mail_cekme'")
@@ -406,12 +462,15 @@ class Database:
         sets = [k for k in fields if k in allowed]
         if not sets:
             return
+        if fields.get("person_id") is not None:
+            self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_ISLEM, tx_id))
         self.conn.execute(
             f"UPDATE transactions SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
             [fields[k] for k in sets] + [tx_id])
         self.conn.commit()
 
     def delete_transaction(self, tx_id: int):
+        self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_ISLEM, tx_id))
         self.conn.execute("DELETE FROM transactions WHERE id=?", (tx_id,))
         self.conn.commit()
 
@@ -442,6 +501,9 @@ class Database:
             s = _norm(search)
             rows = [r for r in rows if s in _norm(r["description"]) or s in _norm(r["note"] or "")]
         return rows
+
+    def get_transaction_by_mail(self, mail_id: str):
+        return self.conn.execute("SELECT * FROM transactions WHERE mail_id=?", (mail_id,)).fetchone()
 
     def get_transaction(self, tx_id: int):
         return self.conn.execute("SELECT * FROM transactions WHERE id=?", (tx_id,)).fetchone()
@@ -480,12 +542,15 @@ class Database:
         sets = [k for k in fields if k in allowed]
         if not sets:
             return
+        if fields.get("person_id") is not None:
+            self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_TAKSIT, plan_id))
         self.conn.execute(
             f"UPDATE installment_plans SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
             [fields[k] for k in sets] + [plan_id])
         self.conn.commit()
 
     def delete_plan(self, plan_id: int):
+        self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_TAKSIT, plan_id))
         self.conn.execute("DELETE FROM installment_plans WHERE id=?", (plan_id,))
         self.conn.commit()
 
@@ -499,10 +564,19 @@ class Database:
         self.conn.commit()
         return cur.lastrowid
 
+    def update_loan(self, loan_id: int, **fields):
+        allowed = {"bank", "description", "principal_kurus", "monthly_kurus", "term_count", "first_date", "note"}
+        sets = [k for k in fields if k in allowed]
+        if sets:
+            self.conn.execute(f"UPDATE loans SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
+                              [fields[k] for k in sets] + [loan_id])
+            self.conn.commit()
+
     def loans(self):
         return self.conn.execute("SELECT * FROM loans ORDER BY first_date").fetchall()
 
     def delete_loan(self, loan_id: int):
+        self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_KREDI, loan_id))
         self.conn.execute("DELETE FROM loans WHERE id=?", (loan_id,))
         self.conn.commit()
 
@@ -535,16 +609,23 @@ class Database:
 
     def add_statement(self, key: str, card: str | None, card_type: str, cut_date: str | None,
                       due_date: str | None, total: int | None, min_payment: int | None,
-                      statement_no: str | None, mail_id: str | None) -> int | None:
+                      statement_no: str | None, mail_id: str | None,
+                      limit_kurus: int | None = None, avail_kurus: int | None = None) -> int | None:
         try:
             cur = self.conn.execute(
                 "INSERT INTO card_statements(key,card,card_type,cut_date,due_date,total_kurus,min_kurus,"
-                "statement_no,mail_id) VALUES (?,?,?,?,?,?,?,?,?)",
-                (key, card, card_type, cut_date, due_date, total, min_payment, statement_no, mail_id))
+                "statement_no,mail_id,limit_kurus,avail_kurus) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (key, card, card_type, cut_date, due_date, total, min_payment, statement_no, mail_id,
+                 limit_kurus, avail_kurus))
         except sqlite3.IntegrityError:
             return None
         self.conn.commit()
         return cur.lastrowid
+
+    def set_statement_limits(self, key: str, limit_kurus: int | None, avail_kurus: int | None):
+        self.conn.execute("UPDATE card_statements SET limit_kurus=COALESCE(?,limit_kurus), "
+                          "avail_kurus=COALESCE(?,avail_kurus) WHERE key=?", (limit_kurus, avail_kurus, key))
+        self.conn.commit()
 
     def statements(self, card_type: str | None = "kredi"):
         q = "SELECT * FROM card_statements"
@@ -561,6 +642,120 @@ class Database:
             "WHERE card_type='kredi' GROUP BY card) l ON l.card=s.card AND l.mx=s.cut_date "
             "WHERE s.card_type='kredi' ORDER BY s.due_date").fetchall()
         return rows
+
+    # ---------- kartlar (limit) ----------
+    def cards(self):
+        """Tanımlı kartlar; ekstresi gelmiş ama tanımlanmamış kartlar da kendiliğinden eklenir."""
+        for r in self.conn.execute("SELECT DISTINCT card, card_type FROM card_statements WHERE card IS NOT NULL"):
+            self.conn.execute("INSERT OR IGNORE INTO cards(card,card_type) VALUES (?,?)", (r[0], r[1]))
+        self.conn.commit()
+        return self.conn.execute("SELECT * FROM cards ORDER BY card_type, card").fetchall()
+
+    def card(self, card: str):
+        return self.conn.execute("SELECT * FROM cards WHERE card=?", (card,)).fetchone()
+
+    def upsert_card(self, card: str, **fields):
+        allowed = {"name", "card_type", "limit_kurus", "avail_kurus", "avail_date", "avail_source", "note"}
+        self.conn.execute("INSERT OR IGNORE INTO cards(card) VALUES (?)", (card,))
+        sets = [k for k in fields if k in allowed]
+        if sets:
+            self.conn.execute(f"UPDATE cards SET {', '.join(k + '=?' for k in sets)} WHERE card=?",
+                              [fields[k] for k in sets] + [card])
+        self.conn.commit()
+
+    def set_card_available(self, card: str, avail_kurus: int, as_of: str, source: str,
+                           limit_kurus: int | None = None):
+        """Bankanın bildirdiği kullanılabilir limiti kaydeder (daha eski bir bilgi yenisini ezmez)."""
+        row = self.card(card)
+        if row and row["avail_date"] and row["avail_date"] > as_of:
+            if limit_kurus is not None and row["limit_kurus"] is None:
+                self.upsert_card(card, limit_kurus=limit_kurus)
+            return
+        fields = dict(avail_kurus=avail_kurus, avail_date=as_of, avail_source=source)
+        if limit_kurus is not None:
+            fields["limit_kurus"] = limit_kurus
+        self.upsert_card(card, **fields)
+
+    # ---------- paylar (bölme) ----------
+    def splits(self, target: str, target_id: int):
+        return self.conn.execute(
+            "SELECT s.*, p.name AS person_name FROM splits s JOIN people p ON p.id=s.person_id "
+            "WHERE s.target=? AND s.target_id=? ORDER BY p.name COLLATE NOCASE", (target, target_id)).fetchall()
+
+    def all_splits(self, target: str) -> dict[int, list]:
+        out: dict[int, list] = {}
+        for r in self.conn.execute(
+                "SELECT s.*, p.name AS person_name FROM splits s JOIN people p ON p.id=s.person_id "
+                "WHERE s.target=?", (target,)):
+            out.setdefault(r["target_id"], []).append(r)
+        return out
+
+    def set_splits(self, target: str, target_id: int, shares: dict[int, int]):
+        """shares: {kişi_id: kuruş}. Kalan kısım kullanıcının kendisine aittir.
+
+        Pay verilince kaydın tek kişiye atanması (person_id) kaldırılır; ikisi aynı anda geçerli olmaz.
+        """
+        if target not in PAY_HEDEFLERI:
+            raise ValueError(target)
+        self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (target, target_id))
+        for pid, amt in shares.items():
+            if amt and amt > 0:
+                self.conn.execute("INSERT INTO splits(target,target_id,person_id,amount_kurus) VALUES (?,?,?,?)",
+                                  (target, target_id, pid, int(amt)))
+        if shares and any(a > 0 for a in shares.values()):
+            table = {PAY_ISLEM: "transactions", PAY_TAKSIT: "installment_plans"}.get(target)
+            if table:
+                self.conn.execute(f"UPDATE {table} SET person_id=NULL WHERE id=?", (target_id,))
+        self.conn.commit()
+
+    def clear_splits(self, target: str, target_id: int):
+        self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (target, target_id))
+        self.conn.commit()
+
+    # ---------- avans hesabı ----------
+    def add_advance(self, name: str, limit_kurus: int, bank: str = "Garanti BBVA",
+                    monthly_rate: float | None = None, note: str | None = None) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO advance_accounts(name,bank,limit_kurus,monthly_rate,note) VALUES (?,?,?,?,?)",
+            (name.strip(), bank, limit_kurus, monthly_rate, note))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def update_advance(self, acc_id: int, **fields):
+        allowed = {"name", "bank", "limit_kurus", "monthly_rate", "note"}
+        sets = [k for k in fields if k in allowed]
+        if sets:
+            self.conn.execute(f"UPDATE advance_accounts SET {', '.join(k + '=?' for k in sets)} WHERE id=?",
+                              [fields[k] for k in sets] + [acc_id])
+            self.conn.commit()
+
+    def advances(self):
+        return self.conn.execute("SELECT * FROM advance_accounts ORDER BY name COLLATE NOCASE").fetchall()
+
+    def delete_advance(self, acc_id: int):
+        self.conn.execute("DELETE FROM advance_accounts WHERE id=?", (acc_id,))
+        self.conn.commit()
+
+    def add_advance_move(self, acc_id: int, date: str, amount_kurus: int, kind: str,
+                         note: str | None = None, mail_id: str | None = None) -> int | None:
+        if kind not in (AVANS_KULLANIM, AVANS_ODEME):
+            raise ValueError(kind)
+        try:
+            cur = self.conn.execute(
+                "INSERT INTO advance_moves(account_id,date,amount_kurus,kind,note,mail_id) VALUES (?,?,?,?,?,?)",
+                (acc_id, date, abs(amount_kurus), kind, note, mail_id))
+        except sqlite3.IntegrityError:
+            return None
+        self.conn.commit()
+        return cur.lastrowid
+
+    def advance_moves(self, acc_id: int):
+        return self.conn.execute("SELECT * FROM advance_moves WHERE account_id=? ORDER BY date DESC, id DESC",
+                                 (acc_id,)).fetchall()
+
+    def delete_advance_move(self, move_id: int):
+        self.conn.execute("DELETE FROM advance_moves WHERE id=?", (move_id,))
+        self.conn.commit()
 
     def plan_by_key(self, key: str):
         return self.conn.execute("SELECT * FROM installment_plans WHERE mail_id=?", (key,)).fetchone()

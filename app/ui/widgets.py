@@ -243,6 +243,25 @@ def selected_ids(t: QTableWidget) -> list:
     return out
 
 
+def select_id(t: QTableWidget, row_id) -> bool:
+    """Kimliği row_id olan satırı seçer (tablo sıralanmış olabilir); yoksa ilk satırı seçer."""
+    for r in range(t.rowCount()):
+        it = t.item(r, 0)
+        if it is not None and it.data(ID_ROLE) == row_id:
+            t.selectRow(r)
+            return True
+    if t.rowCount():
+        t.selectRow(0)
+    return False
+
+
+def current_id(t: QTableWidget):
+    """Seçili (ya da imleçteki) satırın kimliği; tablo sıralanmış olsa da doğru satırı verir."""
+    r = t.currentRow()
+    it = t.item(r, 0) if r >= 0 else None
+    return it.data(ID_ROLE) if it is not None else None
+
+
 def info(parent, text: str, title: str = "Finans Studio"):
     QMessageBox.information(parent, title, text)
 

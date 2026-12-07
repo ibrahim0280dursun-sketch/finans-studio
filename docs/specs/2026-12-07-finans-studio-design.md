@@ -98,6 +98,8 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 └──────────────────────────────────────────────────────────────┘
 ```
 2. **Borçlar:** Taksitler ve krediler. Her kalem için toplam, kalan, aylık tutar ve bitiş tarihi. Altında önümüzdeki 12 ayın aylık yük tablosu (Excel benzeri). Ayrıca "bilinmeyen tarih ya da tutar" hesaplayıcısı: taksit sayısı ve aylık tutardan toplamı ya da ilk tarihi bulur.
+2b. **Kredi kartları** (Borçlar ile Kişiler arasında): Her kartın limiti, kullanılan ve kullanılabilir limiti, son ekstre borcu. Kullanılabilir limit, bankanın son bildirdiği değerden (ekstre PDF'indeki "kullanılabilir limitiniz", bildirim mailindeki limit ya da elle girilen değer) sonraki harcamalar düşülerek hesaplanır; taksitli alışverişin tamamı limitten düşer, iade ve kart ödemesi geri ekler. Böylece uygulama ile banka karşılaştırılabilir. Altta seçili kartın işlemleri ve taksitleri; her biri bir kişiye atanabilir ya da kişilere bölünebilir.
+2c. **Krediler:** Her kredinin aylık taksiti, ödenen/kalan taksit sayısı, kalan borcu, ödeme planı ve kime ne kadar düştüğü. Aynı ekranda **açık avans hesabı** (ek hesap/KMH): limit, borç, kalan ve tahmini aylık faiz; "Kullandım / Ödedim" hareketleriyle borç güncellenir.
 3. **Kişiler:** Kişi listesi (ekle, sil, yeniden adlandır). Her kişi için o kişiye atanan harcamalar, yapılan geri ödemeler ve net borç. Buradan "Paylaş" butonu.
 4. **Kayıtlar:** Tüm hareketlerin tablo görünümü. Filtre, sıralama, arama, toplu etiketleme. Elle kayıt ekleme ve düzenleme de burada.
 5. **Etiketler:** Etiket listesi (isim, renk, tür: harcama/ödeme/her ikisi). Otomatik etiket kuralları ("açıklama MIGROS içeriyorsa → Market").
@@ -108,6 +110,9 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 - **islem (transaction):** id, tarih, açıklama, tutar, tür (harcama / ödeme / iade / gelir), kart (son 4 hane), kaynak (mail / elle / içe aktarma), mail_id (aynı mail iki kez işlenmesin diye), etiket_id, kişi_id (boş olabilir), taksit_plan_id (boş olabilir), not.
 - **taksit_plan:** id, açıklama, toplam tutar, taksit sayısı, aylık tutar, ilk taksit tarihi, kart. Taksitler bu plandan ileriye doğru hesaplanır.
 - **kredi:** id, banka, açıklama, ana para, aylık taksit, vade sayısı, ilk ödeme tarihi, ödenen taksit sayısı.
+- **kart (cards):** son 4 hane, ad, tür, limit, bankanın bildirdiği kullanılabilir limit ve tarihi, kaynağı (ekstre / mail / elle).
+- **pay (splits):** hedef (işlem / taksit / kredi), hedef_id, kişi_id, tutar. Bir kaydın tutar bazında kişilere bölünmesi. Taksit ve kredide tutar **aylıktır**. Kalan kısım kullanıcının kendisine aittir. Pay varsa kaydın tek kişiye atanması (kişi_id) kaldırılır; ikisi aynı anda geçerli olmaz. Örnek: 17.500 ₺ kredi taksiti → Beyti 6.000, Mirac 6.000, ben 5.500.
+- **avans hesabı:** ad, banka, limit, aylık faiz; **avans hareketi:** tarih, tutar, tür (kullanım / ödeme). Borç = kullanımlar − ödemeler.
 - **kişi:** id, ad, renk, aktif mi. Silinen kişinin geçmiş kayıtları kaybolmaz, kişi "arşivlenir".
 - **kişi_hareketi:** id, kişi_id, tarih, tutar, tür (para verdim → borç artar / geri aldım → borç düşer), yöntem (nakit / havale / diğer), not. Bir kişinin net borcu = ona atanan kart harcamaları + "para verdim" kayıtları − "geri aldım" kayıtları.
 - **etiket:** id, ad, renk, tür.
@@ -119,6 +124,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 - IMAP ile `imap.gmail.com` adresine bağlanılır, **salt okunur** modda (`readonly=True`). Mailler okundu yapılmaz, taşınmaz, silinmez.
 - Yalnızca Garanti BBVA'nın gönderen adreslerinden gelen ve son çekmeden sonraki mailler aranır.
 - Her mail tipi için ayrı bir **ayrıştırıcı (parser)** yazılır: kart harcama bildirimi, taksitli harcama, ekstre bildirimi, ödeme/tahsilat bildirimi, kredi taksit bildirimi. Ayrıştırıcılar `parsers/garanti/` altında modüler durur. Başka banka eklemek, yeni bir klasör eklemek kadar kolay olur.
+- **Anlık işlem ve günlük bilgilendirme mailleri (2026-12-07):** İbrahim Garanti'de her harcamada ve günlük mail gelecek şekilde tanım yaptı. Anlık harcama maili tek işlem olarak kaydedilir (taksitliyse taksit planı). Aynı harcama ay sonunda ekstrede de geldiği için ekstre satırı; aynı kart, aynı tür, aynı tutar ve ±3 gün içindeki mail kaydıyla eşleşirse yeniden eklenmez (mail kaydı ve kişi/pay ayarları korunur). Taksitler de kart, taksit sayısı, toplam ve alışveriş tarihiyle eşleştirilir. Günlük özet mailleri işlem olarak sayılmaz; içindeki kullanılabilir limit varsa kart limitini günceller, yoksa "İncelenecek" listesine düşer. Kredi taksiti tahsilat maili, kredi Krediler'de tanımlıysa ayrıca gider olarak eklenmez. Gerçek örnekler gelince ayrıştırıcı bunlara göre sıkılaştırılacak.
 - Tanınmayan banka maili "İncelenecek" listesine düşer. Kullanıcı elle işleyebilir, böylece hiçbir şey sessizce kaybolmaz.
 - `mail_id` ile tekrar kontrolü yapılır, aynı mail iki kez kayıt olmaz.
 - Çekme işlemi uygulama açılınca ve "Mailleri Çek" butonuyla yapılır. Arka planda zamanlanmış çekme v1'de yok.

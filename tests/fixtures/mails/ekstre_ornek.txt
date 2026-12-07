@@ -1,5 +1,8 @@
 Bonus Trink Bilgileriniz
 Kart Numarası 5549 60** **** 1111
+Müşteri Limiti 50.000,00 TL
+Kart Limiti 50.000,00 TL
+Nakit Avans Limiti 10.000,00 TL
 Hesap Kesim Tarihi 04 Aralık 2026
 Son Ödeme Tarihi 14 Aralık 2026
 Dönem Borcunuz 7.363,24 TL
@@ -32,3 +35,5 @@ YURT DIŞI HARCAMALARINIZ
 01 Aralık 2026 NETFLIX.COM 499,99 TL 499,99
 bosluk
 Toplam 3,00 7.363,24
+EKSTRE ÖZETİ Bir sonraki hesap kesiminiz 03 Ocak 2027 Pazar ve son ödemeniz 13 Ocak 2027 Çarşamba 'dir.
+Hesap kesim tarihinizde kullanılabilir limitiniz 21.250,40 TL ,kullanılabilir nakit limitiniz 10.000,00 TL'dir.

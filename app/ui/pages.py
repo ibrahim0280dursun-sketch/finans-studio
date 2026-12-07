@@ -19,7 +19,7 @@ from app.theme.themes import ALIASES, CUSTOM, THEMES, palette, theme_names
 
 from . import dialogs
 from .widgets import (ID_ROLE, BarList, Card, Panel, confirm, error, fill_table, info, label, make_table,
-                      pydate, selected_ids, tr_date)
+                      current_id, pydate, select_id, selected_ids, tr_date)
 
 
 DANGER_WORDS = ("Sil", "Hareketi sil", "Yoksay")
@@ -183,12 +183,31 @@ class DebtsPage(Page):
 
         row = QHBoxLayout()
         sched = Panel("Önümüzdeki 12 ay")
+        sched.lay.addWidget(label("Kişi sütunları o aya düşen taksit/kredi paylarıdır. Bir aya tıkla, "
+                                  "o ay ödenecekleri aşağıda gör.", "muted", wrap=True))
         self.sched = make_table(["Ay", "Taksitler", "Krediler", "Toplam"], stretch_col=0)
         self.sched.setMinimumHeight(330)
+        self.sched.itemSelectionChanged.connect(self._show_month)
         sched.lay.addWidget(self.sched)
         row.addWidget(sched, 3)
         row.addWidget(self._calculator(), 2)
         self.lay.addLayout(row)
+
+        month_panel = Panel()
+        mh = QHBoxLayout()
+        self.month_title = label("Ayın ödemeleri", "sectionTitle")
+        mh.addWidget(self.month_title)
+        mh.addStretch()
+        mh.addWidget(button("Kişilere böl (aylık)", self._split_due, primary=True))
+        month_panel.lay.addLayout(mh)
+        self.month_dues = make_table(["Tarih", "Tür", "Açıklama", "Taksit", "Tutar", "Kimin"], stretch_col=2)
+        self.month_dues.setMinimumHeight(220)
+        self.month_dues.doubleClicked.connect(self._split_due)
+        month_panel.lay.addWidget(self.month_dues)
+        self.month_sum = label("", "muted", wrap=True)
+        month_panel.lay.addWidget(self.month_sum)
+        self.lay.addWidget(month_panel)
+        self.plan_rows: list = []
         st_panel = Panel("Kart ekstreleri geçmişi")
         self.stmts = make_table(["Kart", "Hesap kesim", "Son ödeme", "Dönem borcu", "Asgari"], stretch_col=0)
         self.stmts.setMinimumHeight(180)
@@ -250,6 +269,56 @@ class DebtsPage(Page):
         lines.append(f"Son taksit: {last.strftime('%d.%m.%Y')}")
         self.k_out.setText("\n".join(lines))
 
+    def _who(self, d) -> str:
+        from app.data.db import PAY_KREDI, PAY_TAKSIT
+        sp = self.db.splits(PAY_TAKSIT if d.kind == "taksit" else PAY_KREDI, d.ref_id)
+        if sp:
+            return ", ".join(s["person_name"] for s in sp) + " (bölünmüş)"
+        return d.person_name or ""
+
+    def _show_month(self):
+        r = current_id(self.sched)  # satır kimliği = plan_rows sırası (tablo sıralanmış olabilir)
+        if r is None or not (0 <= r < len(self.plan_rows)):
+            self.month_title.setText("Ayın ödemeleri")
+            fill_table(self.month_dues, [])
+            self.month_sum.setText("")
+            return
+        mp = self.plan_rows[r]
+        self.month_title.setText(f"{month_label(mp.year, mp.month)} ödemeleri")
+        from .pages_kredi import shares_text
+        fill_table(self.month_dues, [[d.due.strftime("%d.%m.%Y"), "Taksit" if d.kind == "taksit" else "Kredi",
+                                      d.description, f"{d.no}/{d.count}", d.amount, shares_text(d.shares, d.amount)]
+                                     for d in mp.dues],
+                   ids=[f"{d.kind}:{d.ref_id}" for d in mp.dues], money_cols=(4,))
+        names = {p["id"]: p["name"] for p in self.db.people(include_inactive=True)}
+        parts = [f"{names.get(pid, '?')} {fmt_tl(a)}" for pid, a in mp.by_person.items() if a]
+        self.month_sum.setText(f"Toplam {fmt_tl(mp.total)}" + (" · " + " · ".join(parts) if parts else "")
+                               + f" · Ben {fmt_tl(mp.ben)}")
+
+    def _split_due(self, *_):
+        ids = selected_ids(self.month_dues)
+        if not ids:
+            info(self, "Önce listeden bir ödeme seç.")
+            return
+        if not self.db.people():
+            info(self, "Önce Kişiler sekmesinden kişi ekle.")
+            return
+        from app.data.db import PAY_KREDI, PAY_TAKSIT
+
+        from .dialogs_kredi import SplitDialog
+        kind, ref = ids[0].split(":")
+        ref = int(ref)
+        if kind == "taksit":
+            pl = next(p for p in self.db.plans() if p["id"] == ref)
+            dlg = SplitDialog(self.db, PAY_TAKSIT, ref, pl["monthly_kurus"],
+                              f"{pl['description']} ({pl['count']} taksit)", per_month=True, parent=self)
+        else:
+            ln = next(x for x in self.db.loans() if x["id"] == ref)
+            dlg = SplitDialog(self.db, PAY_KREDI, ref, ln["monthly_kurus"], f"{ln['bank']} - {ln['description']}",
+                              per_month=True, parent=self)
+        if dlg.exec():
+            self._changed()
+
     def _add_plan(self):
         if dialogs.PlanDialog(self.db, parent=self).exec():
             self._changed()
@@ -272,7 +341,9 @@ class DebtsPage(Page):
             if plan and dialogs.PlanDialog(self.db, plan, parent=self).exec():
                 self._changed()
         else:
-            info(self, "Krediyi düzenlemek için silip yeniden ekle (v0.1).")
+            loan = next((x for x in self.db.loans() if x["id"] == int(ref)), None)
+            if loan and dialogs.LoanDialog(self.db, loan, parent=self).exec():
+                self._changed()
 
     def _delete(self):
         sel = self._selected()
@@ -288,16 +359,27 @@ class DebtsPage(Page):
     def refresh(self):
         st = calc.debt_statuses(self.db)
         fill_table(self.table, [["Taksit" if d.kind == "taksit" else "Kredi", d.description,
-                                 d.person_name or "", d.total, d.monthly, f"{d.paid_count}/{d.count}",
+                                 self._who(d), d.total, d.monthly, f"{d.paid_count}/{d.count}",
                                  d.remaining_amount, d.next_due.strftime("%d.%m.%Y") if d.next_due else "bitti",
                                  d.end_date.strftime("%d.%m.%Y")] for d in st],
                    ids=[f"{d.kind}:{d.ref_id}" for d in st], money_cols=(3, 4, 6))
         sts = self.db.statements()
         fill_table(self.stmts, [[f"**** {r['card']}", tr_date(r["cut_date"]), tr_date(r["due_date"]),
                                  r["total_kurus"] or 0, r["min_kurus"] or 0] for r in sts], money_cols=(3, 4))
-        rows = calc.forward_schedule(self.db, self.year, self.month, 12)
-        fill_table(self.sched, [[month_label(y, m), tk, kr, tk + kr] for y, m, tk, kr in rows],
-                   money_cols=(1, 2, 3))
+        cur = current_id(self.sched)
+        self.plan_rows = calc.forward_plan(self.db, self.year, self.month, 12)
+        people = self.db.people()
+        heads = ["Ay", "Taksitler", "Krediler", "Toplam"] + [p["name"] for p in people] + ["Ben"]
+        self.sched.setColumnCount(len(heads))
+        self.sched.setHorizontalHeaderLabels(heads)
+        rows = [[month_label(mp.year, mp.month), mp.taksit, mp.kredi, mp.total]
+                + [mp.by_person.get(p["id"], 0) for p in people] + [mp.ben] for mp in self.plan_rows]
+        if self.plan_rows:
+            rows.append(["12 ay toplam", sum(r[1] for r in rows), sum(r[2] for r in rows), sum(r[3] for r in rows)]
+                        + [sum(r[4 + i] for r in rows) for i in range(len(people))] + [sum(r[-1] for r in rows)])
+        fill_table(self.sched, rows, ids=list(range(len(rows))), money_cols=tuple(range(1, len(heads))))
+        select_id(self.sched, cur if cur is not None and 0 <= cur < len(self.plan_rows) else 0)
+        self._show_month()
 
 
 # ------------------------------------------------------------------ Kişiler
@@ -386,7 +468,9 @@ class PeoplePage(Page):
         if b:
             self.summary.setText(
                 f"{month_label(self.year, self.month)}: kart {fmt_tl(b.kart)} + verdim {fmt_tl(b.verdim)}"
-                f" − geri aldım {fmt_tl(b.aldim)} = {fmt_tl(b.bu_ay)}\nToplam borcu: {fmt_tl(b.toplam)}")
+                f" − geri aldım {fmt_tl(b.aldim)} = {fmt_tl(b.bu_ay)}\nToplam borcu: {fmt_tl(b.toplam)}"
+                f"\nİleriye dönük (sonraki aylarda düşecek taksit/kredi payı): "
+                f"{fmt_tl(calc.person_future_debt(self.db, self.year, self.month).get(pid, 0))}")
         mv = self.db.person_moves(pid)
         fill_table(self.moves, [[tr_date(m["date"]), "Para verdim" if m["kind"] == VERDIM else "Geri aldım",
                                  m["amount_kurus"], m["method"], m["note"] or ""] for m in mv],
