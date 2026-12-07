@@ -1,19 +1,25 @@
-# "v0.1.0" gibi bir etiket gönderildiğinde Windows .exe paketini hazırlar ve GitHub Release'e yükler.
-# Uygulamanın güncelleme kontrolü bu Release'lere bakar.
+# main'e her birleştirmede (uygulama kodu değiştiyse) sürümü kendiliğinden yükseltir, "vX.Y.Z" etiketi atar,
+# Windows .exe paketini hazırlar ve GitHub Release'e yükler. Uygulamanın güncelleme kontrolü bu Release'lere bakar.
 name: Sürüm yayınla
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["app/**", "run.py", "requirements.txt", ".github/workflows/release.yml"]
+  workflow_dispatch:   # Actions sekmesinden elle de çalıştırılabilir
 
 permissions:
   contents: write
+
+concurrency: release   # iki birleştirme aynı sürüm numarasını almasın
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # etiketler gerekli
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -21,14 +27,28 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pytest
+      - name: Sürümü yükselt
+        id: ver
+        shell: bash
+        run: echo "tag=v$(python tools/surum_yukselt.py)" >> "$GITHUB_OUTPUT"
       - name: Testler
         run: python -m pytest -q
+      - name: Sürümü işle ve etiketle
+        shell: bash
+        # GITHUB_TOKEN ile yapılan push yeni iş akışı tetiklemez; döngü olmaz.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Sürüm ${{ steps.ver.outputs.tag }}" || echo "sürüm zaten güncel"
+          git tag "${{ steps.ver.outputs.tag }}"
+          git push origin HEAD:main "${{ steps.ver.outputs.tag }}"
       - name: Exe paketle
         run: >
           pyinstaller --noconfirm --windowed --name FinansStudio
           --collect-submodules keyring --hidden-import win32ctypes.core run.py
       - name: Zip
-        run: Compress-Archive -Path dist\FinansStudio\* -DestinationPath FinansStudio-${{ github.ref_name }}-windows.zip
+        run: Compress-Archive -Path dist\FinansStudio\* -DestinationPath FinansStudio-${{ steps.ver.outputs.tag }}-windows.zip
       - uses: softprops/action-gh-release@v2
         with:
-          files: FinansStudio-${{ github.ref_name }}-windows.zip
+          tag_name: ${{ steps.ver.outputs.tag }}
+          files: FinansStudio-${{ steps.ver.outputs.tag }}-windows.zip
