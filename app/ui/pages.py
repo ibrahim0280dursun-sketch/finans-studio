@@ -600,16 +600,25 @@ class RecordsPage(Page):
         if not self.db.people():
             info(self, "Önce Kişiler sekmesinden kişi ekle.")
             return
+        rows = [self.db.get_transaction(i) for i in ids]
+        rows = [t for t in rows if t and calc.can_move_to_person(t["kind"], t["description"])]
+        skipped = len(ids) - len(rows)
+        if not rows:
+            info(self, "Yalnızca giden havale ya da nakit çekim kayıtları kişiye taşınabilir.")
+            return
         pid = self._pick("Kime verdin?", dialogs.person_combo(self.db, allow_none=False))
         if pid in ("iptal", None):
             return
-        for i in ids:
-            t = self.db.get_transaction(i)
+        for t in rows:
+            i = t["id"]
             method = "havale/EFT" if "havale" in t["description"].lower() else "nakit"
             self.db.add_person_move(pid, t["date"], t["amount_kurus"], VERDIM, method,
                                     t["description"], uid=f"tx:{t['uid']}")
             self.db.delete_transaction(i)
-        info(self, f"{len(ids)} kayıt kişiye 'para verdim' olarak taşındı.")
+        msg = f"{len(rows)} kayıt kişiye 'para verdim' olarak taşındı."
+        if skipped:
+            msg += f" {skipped} kayıt havale/nakit çekim olmadığı için atlandı."
+        info(self, msg)
         self._changed()
 
     def _share(self):

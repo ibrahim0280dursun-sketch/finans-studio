@@ -258,3 +258,13 @@ def calc_first_from_remaining(next_due: date, remaining: int, count: int) -> dat
     """Kalan taksit sayısı ve bir sonraki taksit tarihinden ilk taksit tarihini bulur."""
     paid = count - remaining
     return add_months(next_due, -paid)
+
+
+def can_move_to_person(kind: str, description: str) -> bool:
+    """'Kişiye verdim yap' yalnızca giden havale/ödeme ya da nakit çekim kaydına uygulanır.
+
+    Kart harcaması, iade ya da gelen havale kişiye verilmiş borca dönüştürülmez.
+    """
+    if kind == ODEME:
+        return True
+    return kind == HARCAMA and (description or "").lower().startswith("nakit çekim")
