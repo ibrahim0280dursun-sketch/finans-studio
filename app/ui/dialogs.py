@@ -204,18 +204,18 @@ class PlanDialog(_Base):
 
 
 class LoanDialog(_Base):
-    def __init__(self, db: Database, parent=None):
-        super().__init__("Yeni kredi", parent)
-        self.db = db
-        self.bank = QLineEdit("Garanti BBVA")
-        self.desc = QLineEdit()
+    def __init__(self, db: Database, loan=None, parent=None):
+        super().__init__("Krediyi düzenle" if loan else "Yeni kredi", parent)
+        self.db, self.loan = db, loan
+        self.bank = QLineEdit(loan["bank"] if loan else "Garanti BBVA")
+        self.desc = QLineEdit(loan["description"] if loan else "")
         self.desc.setPlaceholderText("ör. İhtiyaç kredisi")
-        self.monthly = QLineEdit()
+        self.monthly = QLineEdit(amount_text(loan["monthly_kurus"]) if loan else "")
         self.count = QSpinBox()
         self.count.setRange(1, 240)
-        self.count.setValue(12)
-        self.first = date_edit()
-        self.principal = QLineEdit()
+        self.count.setValue(loan["term_count"] if loan else 12)
+        self.first = date_edit(loan["first_date"] if loan else None)
+        self.principal = QLineEdit(amount_text(loan["principal_kurus"]) if loan else "")
         self.principal.setPlaceholderText("isteğe bağlı")
         self.form.addRow("Banka", self.bank)
         self.form.addRow("Açıklama", self.desc)
@@ -234,8 +234,13 @@ class LoanDialog(_Base):
         pr = read_amount(self, self.principal, required=False)
         if pr is None:
             return False
-        self.db.add_loan(self.desc.text(), m, self.count.value(), pydate(self.first.date()).isoformat(),
-                         pr, self.bank.text().strip() or "Banka")
+        vals = dict(description=self.desc.text().strip(), monthly_kurus=m, term_count=self.count.value(),
+                    first_date=pydate(self.first.date()).isoformat(), principal_kurus=pr,
+                    bank=self.bank.text().strip() or "Banka")
+        if self.loan:
+            self.db.update_loan(self.loan["id"], **vals)
+        else:
+            self.db.add_loan(vals["description"], m, vals["term_count"], vals["first_date"], pr, vals["bank"])
         return True
 
 

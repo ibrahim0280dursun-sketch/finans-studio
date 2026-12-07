@@ -87,13 +87,51 @@ def classify(subject: str, text: str) -> str | None:
     return None
 
 
+def _strip_limits(text: str) -> str:
+    """Limit cümlelerini çıkarır; işlem tutarı yerine limit tutarı okunmasın."""
+    return re.sub(r"[^.\n]*limit[^.\n]*", " ", text, flags=re.I)
+
+
 def find_amount(text: str) -> int | None:
-    # "tutarı" kelimesine en yakın tutarı tercih et
+    text = _strip_limits(text)
+    # "1.250,00 TL tutarında" / "İşlem tutarı: 1.250,00 TL" kalıplarını tercih et
+    m = re.search(_AMOUNT + r"\s*(?:tutar[ıi]nda|tutarl[ıi])", text, re.I)
+    if m:
+        return parse_tl(m.group(1))
     m = re.search(r"tutar[ıi]?\s*[:\-]?\s*" + _AMOUNT, text, re.I)
     if m:
         return parse_tl(m.group(1))
     m = _AMOUNT_RE.search(text)
     return parse_tl(m.group(1)) if m else None
+
+
+@dataclass
+class LimitInfo:
+    card: str | None
+    available: int
+    limit: int | None = None
+
+
+_AVAIL_RE = re.compile(r"(?:kullan[ıi]labilir|kalan)\s+(?:kart\s+)?limit(?:iniz|i)?\s*[:\-]?\s*" + _AMOUNT, re.I)
+_LIMIT_RE = re.compile(r"(?<!kullanılabilir )(?<!kalan )kart\s+limit(?:iniz|i)\s*[:\-]?\s*" + _AMOUNT, re.I)
+
+
+def parse_limit(text: str) -> LimitInfo | None:
+    """Mailde 'kullanılabilir limitiniz 12.345,67 TL' gibi bir bilgi varsa döner."""
+    text = html_to_text(text) if "<" in text and ">" in text else text
+    flat = re.sub(r"\s+", " ", text)
+    m = _AVAIL_RE.search(flat)
+    if not m:
+        return None
+    lm = _LIMIT_RE.search(flat)
+    return LimitInfo(find_card(flat), parse_tl(m.group(1)), parse_tl(lm.group(1)) if lm else None)
+
+
+def is_summary_mail(subject: str, text: str) -> bool:
+    """Günlük/dönemsel özet maili mi? (Tek işlem gibi okunmamalı; işlemler ayrı maillerle geliyor.)"""
+    t = _low((subject or "") + "\n" + (text or "")[:600])
+    return any(k in t for k in ("günlük", "gunluk", "gün sonu", "gun sonu", "haftalık", "haftalik",
+                                "hesap hareketleri", "özet bilgi", "ozet bilgi"))
 
 
 def find_date(text: str, fallback: date | None) -> str | None:

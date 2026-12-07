@@ -65,6 +65,8 @@ class Statement:
     total: int | None = None         # dönem borcu (kuruş)
     min_payment: int | None = None
     statement_no: str | None = None
+    limit: int | None = None         # kart limiti
+    available: int | None = None     # hesap kesim tarihindeki kullanılabilir limit
     lines: list[StatementLine] = field(default_factory=list)
 
     @property
@@ -114,6 +116,12 @@ def parse_statement_text(text: str) -> Statement:
     m = re.search(r"Ekstre No\s*:\s*([\d-]+)", text)
     if m:
         st.statement_no = m.group(1)
+    m = re.search(r"Kart Limiti\s+(" + _AMT + ")", text)
+    if m:
+        st.limit = _kurus(m.group(1))
+    m = re.search(r"kullanılabilir limitiniz\s+(" + _AMT + ")", text, re.I)
+    if m:
+        st.available = _kurus(m.group(1))
 
     in_cash = False
     for raw in text.splitlines():
