@@ -6,6 +6,7 @@ Kurallar:
 - Kalan = Gelir - Harcama - Ödeme - (kişilere verilen - kişilerden geri alınan)
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -258,3 +259,15 @@ def calc_first_from_remaining(next_due: date, remaining: int, count: int) -> dat
     """Kalan taksit sayısı ve bir sonraki taksit tarihinden ilk taksit tarihini bulur."""
     paid = count - remaining
     return add_months(next_due, -paid)
+
+
+def can_move_to_person(kind: str, description: str) -> bool:
+    """'Kişiye verdim yap' yalnızca giden havale/ödeme ya da nakit çekim kaydına uygulanır.
+
+    Kart harcaması, iade ya da gelen havale kişiye verilmiş borca dönüştürülmez.
+    """
+    d = (description or "").lower()
+    if kind == ODEME:
+        # fatura/kira gibi ödemeler değil, yalnızca havale/EFT
+        return "havale" in d or re.search(r"\beft\b", d) is not None
+    return kind == HARCAMA and d.startswith("nakit çekim")

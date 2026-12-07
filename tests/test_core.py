@@ -148,3 +148,16 @@ def test_archive_person_keeps_history(db):
     assert len(db.transactions(person_id=pid)) == 1
     db.rename_person(pid, "Sefa K.")
     assert db.people(include_inactive=True)[0]["name"] == "Sefa K."
+
+
+def test_kisiye_tasima_yalnizca_havale_ve_nakit():
+    from app.data import calc
+    from app.data.db import GELIR, HARCAMA, IADE, ODEME
+    assert calc.can_move_to_person(ODEME, "Havale → Ali")
+    assert calc.can_move_to_person(HARCAMA, "Nakit çekim - ATM")
+    assert calc.can_move_to_person(ODEME, "Giden havale")
+    assert not calc.can_move_to_person(ODEME, "Kira")
+    assert not calc.can_move_to_person(ODEME, "IGDAS fatura")
+    assert not calc.can_move_to_person(HARCAMA, "TRENDYOL.COM")
+    assert not calc.can_move_to_person(GELIR, "Gelen havale ← Ali")
+    assert not calc.can_move_to_person(IADE, "TRENDYOL.COM")
