@@ -63,21 +63,41 @@ def _record_card_limits(db: Database, st: ek.Statement):
             db.upsert_card(st.card, limit_kurus=st.limit)
 
 
-def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount: int, used: set) -> int | None:
+_GENERIC = {"KART", "KREDI", "HARCAMA", "BILDIRIMI", "BILDIRIM", "BILGILENDIRME", "BILGILENDIRMESI",
+            "GARANTI", "BBVA", "ISLEM", "ISLEMI", "BONUS", "ALISVERIS", "ODEME", "TL"}
+
+
+def _tokens(text: str) -> set[str]:
+    return {t for t in re.split(r"[^0-9A-Z]+", _norm(text)) if len(t) >= 3}
+
+
+def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount: int, desc: str,
+                     used: set) -> int | None:
     """Ekstre satırı, daha önce anlık bildirim mailinden eklenmiş bir işlemle aynı mı?
 
     Garanti artık her harcamada mail atıyor; aynı harcama ay sonunda ekstrede de gelir.
-    Kart, tutar ve tarih (±3 gün) tutarsa ekstre satırı yeniden eklenmez.
+    Kart, tür, tutar ve tarih (±3 gün) tutmalı; ayrıca işyeri adında ortak bir kelime olmalı.
+    Mailden işyeri okunamamışsa (açıklama yalnızca genel kelimeler) tarih/tutar eşleşmesi yeter.
+    Böylece aynı tutarlı iki farklı alışveriş birbirine karışmaz.
     """
     lo, hi = (d - timedelta(days=3)).isoformat(), (d + timedelta(days=3)).isoformat()
+    line_tokens = _tokens(desc)
+    fallback = None
     for r in db.conn.execute(
-            "SELECT id FROM transactions WHERE source='mail' AND kind=? AND amount_kurus=? "
+            "SELECT id, description FROM transactions WHERE source='mail' AND kind=? AND amount_kurus=? "
             "AND date BETWEEN ? AND ? AND (card=? OR card IS NULL) ORDER BY abs(julianday(date)-julianday(?))",
             (kind, amount, lo, hi, card, d.isoformat())):
-        if r["id"] not in used:
+        if r["id"] in used:
+            continue
+        mail_tokens = _tokens(r["description"]) - _GENERIC
+        if mail_tokens & line_tokens:
             used.add(r["id"])
             return r["id"]
-    return None
+        if not mail_tokens and fallback is None:
+            fallback = r["id"]
+    if fallback is not None:
+        used.add(fallback)
+    return fallback
 
 
 def _same_as_mail_plan(db: Database, card: str | None, ln: ek.StatementLine) -> bool:
@@ -151,7 +171,7 @@ def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResu
             kind, tag = HARCAMA, None
         desc = ("Nakit çekim - " + ln.description) if ln.cash else ln.description
         if db.get_transaction_by_mail(line_id) is None:
-            mtx = _same_as_mail_tx(db, st.card, kind, ln.date, ln.amount, used_mail_tx)
+            mtx = _same_as_mail_tx(db, st.card, kind, ln.date, ln.amount, ln.description, used_mail_tx)
             if mtx is not None:
                 # anlık maildeki kayıt kalır (kişi/pay ayarları korunur); kartı ve açıklaması tamamlanır
                 db.update_transaction(mtx, card=st.card)

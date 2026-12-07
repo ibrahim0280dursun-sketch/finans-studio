@@ -146,6 +146,18 @@ def test_instant_mail_then_statement_not_double_counted(db, monkeypatch):
     assert db.card("1111")["avail_kurus"] == 2125040
 
 
+def test_same_amount_different_merchant_not_merged(db, monkeypatch):
+    """Aynı tutar ve tarihteki başka bir alışveriş (mailde farklı işyeri) ekstre satırını yutmaz."""
+    monkeypatch.setattr(ek, "pdf_to_text", lambda data: data.decode("utf-8"))
+    body = ANLIK.replace("06.12.2026", "25.11.2026").replace("MIGROS KADIKOY", "KAHVE DUNYASI") \
+                .replace("1.250,50", "500,00")
+    import_mails(db, [RawMail("<a1>", SENDER, "Kart Harcama Bildirimi", date(2026, 11, 25), body)])
+    import_mails(db, [RawMail("<e1>", SENDER, "Bonus Ekstresi", date(2026, 12, 5), "",
+                              [("a.pdf", SAMPLE.encode("utf-8"))])])
+    assert len(db.transactions(search="UBER")) == 1
+    assert len(db.transactions(search="KAHVE")) == 1
+
+
 def test_instant_installment_mail_then_statement(db, monkeypatch):
     monkeypatch.setattr(ek, "pdf_to_text", lambda data: data.decode("utf-8"))
     body = ("5549********1111 numaralı kartınız ile 19.11.2026 tarihinde IYZICO/BKMKİTAP.COM işyerinde "
