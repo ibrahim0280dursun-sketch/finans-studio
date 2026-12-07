@@ -148,8 +148,8 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 
 ## 11c. v0.1 kapsamı (ilk sürüm)
 
-v0.1'de olanlar: 6 ekran, mail çekme ve Garanti ayrıştırıcı, etiket kuralları, kişiler ve para verdim/geri aldım, taksit ve kredi takvimi, hesaplayıcı, temalar (özel tema dahil), Excel'e aktarma, `.fstudio` paylaşım dosyası (dışa ve içe aktarma), güncelleme kontrolü (yeni sürüm varsa indirme sayfasını açar).
-Sonraki sürümlere kalanlar: PDF özet, güncellemenin tek tıkla indirilip kurulması, gerçek mail örnekleriyle ayrıştırıcının iyileştirilmesi.
+v0.1'de olanlar: 6 ekran, mail çekme ve Garanti ayrıştırıcı, etiket kuralları, kişiler ve para verdim/geri aldım, taksit ve kredi takvimi, hesaplayıcı, temalar (özel tema dahil), Excel'e aktarma, `.fstudio` paylaşım dosyası (dışa ve içe aktarma), güncelleme (yeni sürüm varsa onayla indirip kendini kurar ve yeniden başlar; RGB Studio ile aynı yöntem).
+Sonraki sürümlere kalanlar: PDF özet, gerçek mail örnekleriyle ayrıştırıcının iyileştirilmesi.
 
 ## 12. Temalar
 

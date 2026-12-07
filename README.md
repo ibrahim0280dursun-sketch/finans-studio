@@ -11,7 +11,6 @@ Sürüm: **0.2.1**
 2. Bu klasörü istediğin yere çıkar (ör. `Masaüstü\Claude\finans-studio`).
 3. **`kur.bat`** dosyasına çift tıkla. Paketleri kurar, masaüstüne **"Finans Studio"** kısayolunu ekler ve uygulamayı açar.
 
-Python kurulu olmayan biri için: `exe_yap.bat` çalıştırılınca `dist\FinansStudio-windows.zip` oluşur. İçindeki `FinansStudio.exe` Python'suz çalışır.
 
 ## İlk ayarlar
 
@@ -67,9 +66,9 @@ Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
 
 ## Güncelleme ve sürüm yayınlama
 
-Uygulama açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun GitHub Releases sayfasına bakar. Yeni sürüm varsa önce yedek alır, sonra indirme sayfasını açar.
+Uygulama kendini günceller (RGB Studio ile aynı yöntem): açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun GitHub Releases sayfasına bakar. Yeni sürüm varsa sorar; onaylarsan veritabanını yedekler, güncelleme paketini indirip program klasörünün üstüne açar ve yeniden başlar. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
 
-Sürüm kendiliğinden yayınlanır: `main`'e bir PR birleştirilince (uygulama kodu değiştiyse) GitHub Actions yama numarasını bir artırır (0.2.0 → 0.2.1), `vX.Y.Z` etiketini atar, Windows `.exe` paketini hazırlayıp Release'e ekler (`.github/workflows/release.yml`, `tools/surum_yukselt.py`). Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini elle yükselt (ör. `0.3.0`); o numara kullanılır.
+Sürüm kendiliğinden yayınlanır: `main`'e bir PR birleştirilince (uygulama kodu değiştiyse) GitHub Actions yama numarasını bir artırır (0.2.0 → 0.2.1), `vX.Y.Z` etiketini atar ve güncelleme paketini (kaynak zip) Release'e ekler (`.github/workflows/release.yml`, `tools/surum_yukselt.py`). Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini elle yükselt (ör. `0.3.0`); o numara kullanılır.
 
 ## Geliştirme
 
