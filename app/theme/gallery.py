@@ -169,9 +169,31 @@ def save_theme(name: str, colors: dict, folder: Path | None = None) -> Path:
     """Temayı galeriye yazar; aynı adlı tema varsa üzerine yazılır."""
     folder = folder or gallery_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / _safe_filename(name)
+    path = _file_for(name, folder)
     path.write_text(json.dumps(_file_data(name, colors), ensure_ascii=False, indent=2), encoding="utf-8")
     return path
+
+
+def _theme_name_in(path: Path) -> str | None:
+    try:
+        return theme_from_text(path.read_text(encoding="utf-8"))[0]
+    except (OSError, ValueError):
+        return None
+
+
+def _file_for(name: str, folder: Path) -> Path:
+    """Temanın dosyası: aynı adlı tema varsa onun dosyası; yoksa başka bir temanın dosyasıyla
+    çakışmayan yeni bir ad ("a/b" ile "ab" ya da Windows'ta "Tema" ile "tema" aynı dosyaya düşmesin)."""
+    for f in folder.glob("*.json"):
+        if _theme_name_in(f) == name:
+            return f
+    taken = {f.name.casefold() for f in folder.glob("*.json")}
+    base = _safe_filename(name)[:-5]
+    cand, i = base + ".json", 2
+    while cand.casefold() in taken:
+        cand = f"{base} ({i}).json"
+        i += 1
+    return folder / cand
 
 
 def delete_theme(name: str, folder: Path | None = None) -> bool:

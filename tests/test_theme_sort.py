@@ -110,3 +110,18 @@ def test_galeri_klasoru(tmp_path, monkeypatch):
     assert "Benim: tema/1" not in gallery.list_themes()
     gallery.seed_gallery()  # galeri boş değilse tekrar doldurmaz
     assert len(list((tmp_path / "galeri").glob("*.json"))) == 3
+
+
+def test_benzer_adli_temalar_birbirini_ezmez(tmp_path):
+    g = tmp_path / "g"
+    gallery.save_theme("a/b", gallery.STUDIO_BUILTIN["Mor"], g)
+    gallery.save_theme("ab", gallery.STUDIO_BUILTIN["Aydınlık"], g)
+    gallery.save_theme("AB", gallery.STUDIO_BUILTIN["Karanlık"], g)
+    themes = gallery.list_themes(g)
+    assert themes["a/b"]["bg"] == gallery.STUDIO_BUILTIN["Mor"]["bg"]
+    assert themes["ab"]["bg"] == gallery.STUDIO_BUILTIN["Aydınlık"]["bg"]
+    assert themes["AB"]["bg"] == gallery.STUDIO_BUILTIN["Karanlık"]["bg"]
+    # aynı ad yeniden kaydedilince kendi dosyasının üzerine yazılır
+    gallery.save_theme("ab", gallery.STUDIO_BUILTIN["Mor"], g)
+    assert len(list(g.glob("*.json"))) == 3
+    assert gallery.list_themes(g)["ab"]["bg"] == gallery.STUDIO_BUILTIN["Mor"]["bg"]
