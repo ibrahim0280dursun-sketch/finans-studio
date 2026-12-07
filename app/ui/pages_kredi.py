@@ -11,7 +11,8 @@ from app.data.money import fmt_tl, month_bounds
 
 from . import dialogs, dialogs_kredi
 from .pages import Page, button
-from .widgets import Panel, confirm, fill_table, info, label, make_table, selected_ids, tr_date
+from .widgets import (Panel, confirm, fill_table, info, label, make_table, select_id, selected_ids,
+                      tr_date)
 
 
 def shares_text(shares, total: int | None = None) -> str:
@@ -127,9 +128,7 @@ class CardsPage(Page):
                          c.statement_total if c.statement_total is not None else "", tr_date(c.due_date)])
             ids.append(c.card)
         fill_table(self.cards, rows, ids=ids, money_cols=(2, 3, 4, 6))
-        sel_row = ids.index(cur) if cur in ids else (0 if ids else -1)
-        if sel_row >= 0:
-            self.cards.selectRow(sel_row)
+        select_id(self.cards, cur)  # tablo sıralanmış olabilir: kimliğe göre seç
         self._show_card()
 
     def _show_card(self):
@@ -348,7 +347,7 @@ class LoansPage(Page):
         self.totals.setText(f"Toplam kalan kredi borcu {fmt_tl(total_left)} · aylık {fmt_tl(monthly)}"
                             if ids else "Henüz kredi yok. '+ Kredi' ile ekle.")
         if ids:
-            self.table.selectRow(ids.index(cur) if cur in ids else 0)
+            select_id(self.table, cur)
         self._show()
         self._adv_refresh()
 
@@ -404,7 +403,7 @@ class LoansPage(Page):
                    ids=[a.acc_id for a in sts], money_cols=(2, 3, 4, 5))
         ids = [a.acc_id for a in sts]
         if ids:
-            self.advs.selectRow(ids.index(cur) if cur in ids else 0)
+            select_id(self.advs, cur)
         self._adv_show()
 
     def _adv_show(self):

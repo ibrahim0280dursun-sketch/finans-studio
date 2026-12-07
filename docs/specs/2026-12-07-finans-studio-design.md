@@ -151,9 +151,12 @@ Sonraki sürümlere kalanlar: PDF özet, güncellemenin tek tıkla indirilip kur
 
 ## 12. Temalar
 
-- Hazır temalar: Aydınlık, Karanlık. Bir de RGB Studio ile uyumlu mor tema.
+- Hazır temalar: Aydınlık, Karanlık. Bir de RGB Studio'nun mor teması ("RGB Studio"): renkleri ve düğme görünümü (dolu vurgu düğmesi, açık renkli çerçeve, üzerine gelince açılma, tıklayınca koyulaşma) RGB Studio ile aynı.
 - Özel tema: Kullanıcı ana renk, arka plan ve vurgu rengini seçer, tema bir JSON dosyası olarak kaydedilir.
 - Tema motoru (QSS üretimi), RGB Studio ile ortak kullanılabilecek şekilde ayrı bir modül olarak yazılır.
+- **Ortak tema galerisi:** Temalar uygulamadan bağımsız bir klasörde durur (Windows'ta `%APPDATA%\StudioTemalari\`, her tema bir `.json` dosyası). Finans Studio, RGB Studio ve ileride yazılacak uygulamalar aynı klasörü okur; bir uygulamada kaydedilen tema ötekinde de seçilebilir. Dosya biçimi RGB Studio'nun tema biçimidir (8 renk: bg, card, surface, line, accent, text, danger, success + düğme ayarları hover, press, outline, anim_ms). Temalar `RGBSTUDIO-TEMA:` ile başlayan tek satırlık kodla da paylaşılabilir.
+- **Düğme türleri (her uygulamada aynı):** ana düğme (vurgu rengi), ikincil düğme (yüzey rengi), sil / vazgeç (danger), kaydet / onayla (success).
+- **Tablolar:** Her tabloda sütun başlığına tıklayınca sıralanır. 1. tık: yazıda A→Z, sayı ve tarihte büyükten küçüğe; 2. tık: tersi; 3. tık: ilk sıraya döner. Türkçe harf sırası (ç, ğ, ı, ö, ş, ü) dikkate alınır.
 
 ## 13. Sürüm güncelleme
 

@@ -4,7 +4,7 @@ import webbrowser
 from datetime import date
 
 from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QMainWindow, QPushButton,
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QListWidget, QMainWindow, QPushButton,
                                QStackedWidget, QStatusBar, QVBoxLayout, QWidget)
 
 from app import APP_NAME, VERSION, updater
@@ -15,6 +15,7 @@ from app.mail.sync import import_mails
 from app.paths import backup_dir, export_dir
 from app.secrets_store import Secrets
 from app.share import excel_export
+from app.theme import gallery
 from app.theme.themes import CUSTOM, build_qss, palette
 
 from .pages import DashboardPage, DebtsPage, PeoplePage, RecordsPage, SettingsPage, TagsPage
@@ -53,6 +54,7 @@ class UpdateWorker(QThread):
 
 class MainWindow(QMainWindow):
     MENU = ["Bu Ay", "Borçlar", "Kredi kartları", "Krediler", "Kişiler", "Kayıtlar", "Etiketler", "Ayarlar"]
+    HEADER_H = 56
 
     def __init__(self, db: Database):
         super().__init__()
@@ -72,9 +74,16 @@ class MainWindow(QMainWindow):
 
         side = QVBoxLayout()
         side.setContentsMargins(0, 0, 0, 0)
-        brand = QLabel(f"  {APP_NAME}")
-        brand.setObjectName("pageTitle")
-        brand.setMinimumHeight(56)
+        side.setSpacing(0)
+        # Başlık şeridi: soldaki marka ile sağdaki üst çubuk aynı yükseklikte ve aynı zeminde
+        brand = QFrame()
+        brand.setObjectName("brandBar")
+        brand.setFixedHeight(self.HEADER_H)
+        bl = QHBoxLayout(brand)
+        bl.setContentsMargins(18, 0, 8, 0)
+        name_lbl = QLabel(APP_NAME)
+        name_lbl.setObjectName("brand")
+        bl.addWidget(name_lbl)
         self.menu = QListWidget()
         self.menu.setObjectName("sidebar")
         self.menu.addItems(self.MENU)
@@ -87,8 +96,12 @@ class MainWindow(QMainWindow):
 
         right = QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
-        top = QHBoxLayout()
-        top.setContentsMargins(22, 12, 22, 0)
+        right.setSpacing(0)
+        top_bar = QFrame()
+        top_bar.setObjectName("topBar")
+        top_bar.setFixedHeight(self.HEADER_H)
+        top = QHBoxLayout(top_bar)
+        top.setContentsMargins(22, 0, 22, 0)
         prev_b = QPushButton("◀")
         prev_b.setObjectName("flat")
         prev_b.clicked.connect(lambda: self._shift_month(-1))
@@ -111,7 +124,7 @@ class MainWindow(QMainWindow):
         xl.clicked.connect(self.export_excel)
         top.addWidget(xl)
         top.addWidget(self.fetch_btn)
-        right.addLayout(top)
+        right.addWidget(top_bar)
 
         self.stack = QStackedWidget()
         name = lambda: self.db.get_setting("kullanici_adi") or "Ben"  # noqa: E731
@@ -180,7 +193,11 @@ class MainWindow(QMainWindow):
     # ---------- tema ----------
     def apply_theme(self):
         name = self.db.get_setting("tema", "Karanlık")
-        p = palette(name, self.db.get_json("ozel_tema", {}) if name == CUSTOM else None)
+        try:
+            gal = gallery.list_themes()
+        except OSError:
+            gal = {}
+        p = palette(name, self.db.get_json("ozel_tema", {}) if name == CUSTOM else None, gal)
         self.setStyleSheet(build_qss(p))
         self.pages[0].set_bar_colors(p["text"], p["surface2"])
 

@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
                                QGroupBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter,
+                               QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
 
 from app import VERSION
@@ -14,17 +14,24 @@ from app.data import calc
 from app.data.db import ALDIM, TURLER, VERDIM, Database
 from app.data.money import fmt_tl, month_bounds, month_label, parse_tl
 from app.share import share_file
-from app.theme.themes import CUSTOM, THEMES
+from app.theme import gallery
+from app.theme.themes import ALIASES, CUSTOM, THEMES, palette, theme_names
 
 from . import dialogs
-from .widgets import (BarList, Card, Panel, confirm, error, fill_table, info, label, make_table,
-                      pydate, selected_ids, tr_date)
+from .widgets import (ID_ROLE, BarList, Card, Panel, confirm, error, fill_table, info, label, make_table,
+                      current_id, pydate, select_id, selected_ids, tr_date)
 
 
-def button(text: str, slot=None, primary: bool = False) -> QPushButton:
+DANGER_WORDS = ("Sil", "Hareketi sil", "Yoksay")
+
+
+def button(text: str, slot=None, primary: bool = False, kind: str | None = None) -> QPushButton:
+    """Ortak düğme türleri (RGB Studio ile aynı): primary = vurgu, danger = sil / vazgeç,
+    success = kaydet / onayla, boş = ikincil. Silme düğmeleri kendiliğinden danger olur."""
     b = QPushButton(text)
-    if primary:
-        b.setObjectName("primary")
+    kind = kind or ("primary" if primary else ("danger" if text in DANGER_WORDS else None))
+    if kind:
+        b.setObjectName(kind)
     if slot:
         b.clicked.connect(slot)
     return b
@@ -47,7 +54,9 @@ class Page(QWidget):
         self.lay = QVBoxLayout(inner)
         self.lay.setContentsMargins(22, 18, 22, 18)
         self.lay.setSpacing(14)
-        self.lay.addWidget(label(title, "pageTitle"))
+        title_lbl = label(title, "pageTitle")
+        title_lbl.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)  # boş alanı başlık kapmasın
+        self.lay.addWidget(title_lbl)
         scroll.setWidget(inner)
         outer.addWidget(scroll)
 
@@ -268,8 +277,8 @@ class DebtsPage(Page):
         return d.person_name or ""
 
     def _show_month(self):
-        r = self.sched.currentRow()
-        if not (0 <= r < len(self.plan_rows)):
+        r = current_id(self.sched)  # satır kimliği = plan_rows sırası (tablo sıralanmış olabilir)
+        if r is None or not (0 <= r < len(self.plan_rows)):
             self.month_title.setText("Ayın ödemeleri")
             fill_table(self.month_dues, [])
             self.month_sum.setText("")
@@ -357,7 +366,7 @@ class DebtsPage(Page):
         sts = self.db.statements()
         fill_table(self.stmts, [[f"**** {r['card']}", tr_date(r["cut_date"]), tr_date(r["due_date"]),
                                  r["total_kurus"] or 0, r["min_kurus"] or 0] for r in sts], money_cols=(3, 4))
-        cur = self.sched.currentRow()
+        cur = current_id(self.sched)
         self.plan_rows = calc.forward_plan(self.db, self.year, self.month, 12)
         people = self.db.people()
         heads = ["Ay", "Taksitler", "Krediler", "Toplam"] + [p["name"] for p in people] + ["Ben"]
@@ -369,7 +378,7 @@ class DebtsPage(Page):
             rows.append(["12 ay toplam", sum(r[1] for r in rows), sum(r[2] for r in rows), sum(r[3] for r in rows)]
                         + [sum(r[4 + i] for r in rows) for i in range(len(people))] + [sum(r[-1] for r in rows)])
         fill_table(self.sched, rows, ids=list(range(len(rows))), money_cols=tuple(range(1, len(heads))))
-        self.sched.selectRow(cur if 0 <= cur < len(self.plan_rows) else 0)
+        select_id(self.sched, cur if cur is not None and 0 <= cur < len(self.plan_rows) else 0)
         self._show_month()
 
 
@@ -416,7 +425,7 @@ class PeoplePage(Page):
         right.lay.addWidget(self.txs)
         split.addWidget(right)
         split.setSizes([260, 700])
-        self.lay.addWidget(split)
+        self.lay.addWidget(split, 1)
 
     def _current_id(self):
         item = self.list.currentItem()
@@ -796,10 +805,13 @@ class TagsPage(Page):
         tags = self.db.tags()
         fill_table(self.tags, [[t["name"], kinds.get(t["kind"], t["kind"]), amounts.get(t["name"], 0)]
                                for t in tags], ids=[t["id"] for t in tags], money_cols=(2,))
-        for r, t in enumerate(tags):
+        by_id = {t["id"]: t for t in tags}
+        for r in range(self.tags.rowCount()):  # satırlar sıralanmış olabilir: kimliğe göre bul
             item = self.tags.item(r, 0)
-            item.setText("●  " + t["name"])
-            item.setForeground(QColor(t["color"]))
+            t = by_id.get(item.data(ID_ROLE))
+            if t:
+                item.setText("●  " + t["name"])
+                item.setForeground(QColor(t["color"]))
         rules = self.db.rules()
         fill_table(self.rules, [[r["pattern"], r["tag_name"]] for r in rules], ids=[r["id"] for r in rules])
 
@@ -893,14 +905,26 @@ class SettingsPage(Page):
         self.lay.addWidget(g)
 
         g = QGroupBox("Tema")
-        f = QHBoxLayout(g)
+        tv = QVBoxLayout(g)
+        f = QHBoxLayout()
         self.theme = QComboBox()
-        self.theme.addItems(list(THEMES) + [CUSTOM])
-        self.theme.setCurrentText(db.get_setting("tema", "Karanlık"))
+        self.theme.setMinimumWidth(220)
+        self._fill_themes(db.get_setting("tema", "Karanlık"))
         self.theme.currentTextChanged.connect(self._theme)
         f.addWidget(self.theme)
         f.addWidget(button("Özel temayı düzenle", self._custom_theme))
         f.addStretch()
+        tv.addLayout(f)
+        tv.addWidget(label("Tema galerisi RGB Studio ve diğer uygulamalarla ortaktır: buraya kaydettiğin tema "
+                           "orada da seçilebilir. Arkadaşına tema kodunu gönderebilirsin.", "muted", wrap=True))
+        f = QHBoxLayout()
+        f.addWidget(button("Galeriye kaydet", self._gallery_save, kind="success"))
+        f.addWidget(button("Tema kodunu kopyala", self._theme_copy_code))
+        f.addWidget(button("Kod / dosyadan ekle", self._theme_import))
+        f.addWidget(button("Galeriden sil", self._gallery_delete, kind="danger"))
+        f.addWidget(button("Galeri klasörünü aç", self._gallery_open))
+        f.addStretch()
+        tv.addLayout(f)
         self.lay.addWidget(g)
 
         g = QGroupBox("Excel")
@@ -977,13 +1001,109 @@ class SettingsPage(Page):
         self.db.set_setting("aylik_gelir", v)
         self._changed()
 
+    # ---------- tema ve ortak galeri ----------
+    def _gallery(self) -> dict:
+        try:
+            gallery.seed_gallery()
+            return gallery.list_themes()
+        except OSError:
+            return {}
+
+    def _fill_themes(self, current: str):
+        self.theme.blockSignals(True)
+        self.theme.clear()
+        self.theme.addItems(theme_names(self._gallery()) + [CUSTOM])
+        current = ALIASES.get(current, current)
+        if self.theme.findText(current) < 0:
+            current = "Karanlık"
+        self.theme.setCurrentText(current)
+        self.theme.blockSignals(False)
+
+    def _current_palette(self) -> dict:
+        name = self.theme.currentText()
+        return palette(name, self.db.get_json("ozel_tema", {}) if name == CUSTOM else None, self._gallery())
+
     def _theme(self, name):
+        if not name:
+            return
         self.db.set_setting("tema", name)
         self.theme_changed.emit()
 
+    def _gallery_save(self):
+        from PySide6.QtWidgets import QInputDialog
+        cur = self.theme.currentText()
+        name, ok = QInputDialog.getText(self, "Galeriye kaydet", "Temanın adı:",
+                                        text="" if cur == CUSTOM else cur)
+        name = name.strip()
+        if not ok or not name:
+            return
+        if name in THEMES or name == CUSTOM:
+            error(self, "Bu ad hazır bir temaya ait. Başka bir ad yaz.")
+            return
+        if name in self._gallery() and not confirm(self, f"'{name}' galeride var. Üzerine yazılsın mı?"):
+            return
+        try:
+            path = gallery.save_theme(name, gallery.from_app_palette(self._current_palette()))
+        except OSError as e:
+            error(self, f"Tema kaydedilemedi: {e}")
+            return
+        self._fill_themes(name)
+        self._theme(name)
+        info(self, f"Tema galeriye kaydedildi:\n{path}")
+
+    def _theme_copy_code(self):
+        from PySide6.QtWidgets import QApplication
+        name = self.theme.currentText()
+        code = gallery.theme_to_code(name, gallery.from_app_palette(self._current_palette()))
+        QApplication.clipboard().setText(code)
+        info(self, "Tema kodu panoya kopyalandı. RGB Studio'ya ya da bir arkadaşına yapıştırabilirsin.")
+
+    def _theme_import(self):
+        from PySide6.QtWidgets import QInputDialog
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Tema ekle", "Tema kodunu yapıştır (boş bırakırsan dosya seçersin):")
+        if not ok:
+            return
+        if not text.strip():
+            path, _ = QFileDialog.getOpenFileName(self, "Tema dosyası seç", "", "Tema (*.json)")
+            if not path:
+                return
+            try:
+                from pathlib import Path
+                text = Path(path).read_text(encoding="utf-8")
+            except OSError as e:
+                error(self, f"Dosya okunamadı: {e}")
+                return
+        try:
+            name, cols = gallery.theme_from_text(text)
+        except ValueError as e:
+            error(self, str(e))
+            return
+        if name in THEMES or name == CUSTOM:
+            name += " (paylaşılan)"
+        gallery.save_theme(name, cols)
+        self._fill_themes(name)
+        self._theme(name)
+        info(self, f"'{name}' galeriye eklendi ve seçildi.")
+
+    def _gallery_delete(self):
+        name = self.theme.currentText()
+        if name not in self._gallery() or name in THEMES:
+            info(self, "Yalnızca galeriden gelen temalar silinebilir. Önce listeden o temayı seç.")
+            return
+        if not confirm(self, f"'{name}' galeriden silinsin mi? Diğer uygulamalardan da kalkar."):
+            return
+        gallery.delete_theme(name)
+        self._fill_themes("Karanlık")
+        self._theme("Karanlık")
+
+    def _gallery_open(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(gallery.gallery_dir())))
+
     def _custom_theme(self):
-        from app.theme.themes import palette
-        cur = palette(CUSTOM, self.db.get_json("ozel_tema", {}))
+        cur = self._current_palette()
         d = dialogs.ThemeDialog(cur, self)
         if d.exec():
             self.db.set_json("ozel_tema", d.result_palette)

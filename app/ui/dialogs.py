@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QDateEdit, QDialog, QDia
 
 from app.data.db import TURLER, VERDIM, Database
 from app.data.money import fmt_tl, parse_tl
-from app.theme.themes import PALETTE_KEYS
+from app.theme.themes import BUTTON_DEFAULTS, PALETTE_KEYS
 
 from .widgets import error, pydate, qdate
 
@@ -341,8 +341,23 @@ class ThemeDialog(_Base):
             b = ColorButton(current.get(key, "#000000"))
             self.buttons_by_key[key] = b
             self.form.addRow(title, b)
+        # Düğme görünümü (RGB Studio'daki tema düzenleyiciyle aynı ayarlar)
+        self.spins = {}
+        for key, title, lo, hi in BUTTON_OPTS:
+            sp = QSpinBox()
+            sp.setRange(lo, hi)
+            sp.setValue(int(current.get(key, BUTTON_DEFAULTS[key])))
+            self.spins[key] = sp
+            self.form.addRow(title, sp)
         self.result_palette: dict = {}
 
     def save(self) -> bool:
         self.result_palette = {k: b.color for k, b in self.buttons_by_key.items()}
+        self.result_palette.update({k: sp.value() for k, sp in self.spins.items()})
         return True
+
+
+BUTTON_OPTS = (("hover", "Düğme: üzerine gelince açılma (%)", 0, 60),
+               ("press", "Düğme: tıklayınca koyulaşma (%)", 0, 60),
+               ("outline", "Düğme çerçevesi (px)", 0, 6),
+               ("radius", "Köşe yuvarlaklığı (px)", 0, 16))
