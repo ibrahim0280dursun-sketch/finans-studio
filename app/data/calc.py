@@ -52,6 +52,7 @@ class DueItem:
     person_id: int | None = None
     person_name: str | None = None
     shares: list = field(default_factory=list)   # [(kişi_id, ad, kuruş)]; benim payım hariç
+    card: str | None = None
 
     @property
     def my_share(self) -> int:
@@ -106,7 +107,7 @@ def dues_in_month(db: Database, year: int, month: int) -> list[DueItem]:
                 out.append(DueItem("taksit", pl["id"], pl["description"], plan_amount_for(pl, i), d,
                                    i + 1, pl["count"], pl["tag_name"], tag_colors.get(pl["tag_id"]),
                                    pl["person_id"], pl["person_name"],
-                                   plan_share_amounts(pl, plan_splits.get(pl["id"]), i)))
+                                   plan_share_amounts(pl, plan_splits.get(pl["id"]), i), pl["card"]))
     for ln in db.loans():
         for i, d in enumerate(plan_dates(ln["first_date"], ln["term_count"])):
             if month_key(d) == key:
@@ -196,31 +197,31 @@ class PersonBalance:
     aldim: int = 0
 
 
-def person_balances(db: Database, year: int, month: int, include_inactive: bool = False) -> list[PersonBalance]:
-    start, end = month_bounds(year, month)
-    people = db.people(include_inactive)
-    by_id = {p["id"]: PersonBalance(p["id"], p["name"], p["color"], 0, 0) for p in people}
+@dataclass
+class PersonEntry:
+    """Bir kişinin borcunu değiştiren tek kalem."""
+    person_id: int
+    date: str
+    kind: str           # harcama | iade | taksit | kredi | verdim | aldim
+    description: str
+    amount: int         # borcu artırıyorsa +, azaltıyorsa -
+    move_id: int | None = None
 
-    def add(pid, amt, ds):
-        b = by_id.get(pid)
-        if b is None or ds > end:
-            return
-        b.toplam += amt
-        if ds >= start:
-            b.kart += amt
 
-    # Kart harcamaları ve iadeler (tek kişiye atanmış ya da paylara bölünmüş)
+def person_entries(db: Database) -> list[PersonEntry]:
+    """Tüm kişilerin borç kalemleri (geçmiş ve gelecek): kart harcaması/iade payları,
+    taksit ve kredi payları (vade tarihiyle), para verdim / geri aldım."""
+    out: list[PersonEntry] = []
     tx_splits = db.all_splits(PAY_ISLEM)
-    for t in db.transactions(end=end):
+    for t in db.transactions():
         if t["kind"] == HARCAMA and t["plan_id"] is None:
-            sign = 1
+            kind, sign = "harcama", 1
         elif t["kind"] == IADE:
-            sign = -1
+            kind, sign = "iade", -1
         else:
             continue
         for pid, _n, amt in tx_share_amounts(t, tx_splits.get(t["id"])):
-            add(pid, sign * amt, t["date"])
-    # Taksitler
+            out.append(PersonEntry(pid, t["date"], kind, t["description"], sign * amt))
     plan_splits = db.all_splits(PAY_TAKSIT)
     for pl in db.plans():
         sp = plan_splits.get(pl["id"])
@@ -228,35 +229,42 @@ def person_balances(db: Database, year: int, month: int, include_inactive: bool 
             continue
         for i, d in enumerate(plan_dates(pl["first_date"], pl["count"])):
             for pid, _n, amt in plan_share_amounts(pl, sp, i):
-                add(pid, amt, d.isoformat())
-    # Krediler
+                out.append(PersonEntry(pid, d.isoformat(), "taksit",
+                                       f'{pl["description"]} ({i + 1}/{pl["count"]})', amt))
     loan_splits = db.all_splits(PAY_KREDI)
     for ln in db.loans():
-        sp = loan_splits.get(ln["id"])
-        if not sp:
-            continue
-        shares = loan_share_amounts(ln, sp)
-        for d in plan_dates(ln["first_date"], ln["term_count"]):
+        shares = loan_share_amounts(ln, loan_splits.get(ln["id"]))
+        for i, d in enumerate(plan_dates(ln["first_date"], ln["term_count"]) if shares else ()):
             for pid, _n, amt in shares:
-                add(pid, amt, d.isoformat())
-    # Para verdim / geri aldım
+                out.append(PersonEntry(pid, d.isoformat(), "kredi",
+                                       f'{ln["bank"]} - {ln["description"]} ({i + 1}/{ln["term_count"]})', amt))
     for m in db.person_moves():
-        b = by_id.get(m["person_id"])
-        if b is None or m["date"] > end:
-            continue
-        sign = 1 if m["kind"] == VERDIM else -1
-        b.toplam += sign * m["amount_kurus"]
-        if m["date"] >= start:
-            if m["kind"] == VERDIM:
-                b.verdim += m["amount_kurus"]
-            else:
-                b.aldim += m["amount_kurus"]
-    out = []
-    for p in people:
-        b = by_id[p["id"]]
-        b.bu_ay = b.kart + b.verdim - b.aldim
-        out.append(b)
+        verdim = m["kind"] == VERDIM
+        out.append(PersonEntry(m["person_id"], m["date"], "verdim" if verdim else "aldim",
+                               m["note"] or m["method"] or "", m["amount_kurus"] if verdim else -m["amount_kurus"],
+                               m["id"]))
     return out
+
+
+def person_balances(db: Database, year: int, month: int, include_inactive: bool = False) -> list[PersonBalance]:
+    start, end = month_bounds(year, month)
+    people = db.people(include_inactive)
+    by_id = {p["id"]: PersonBalance(p["id"], p["name"], p["color"], 0, 0) for p in people}
+    for e in person_entries(db):
+        b = by_id.get(e.person_id)
+        if b is None or e.date > end:
+            continue
+        b.toplam += e.amount
+        if e.date >= start:
+            if e.kind == "verdim":
+                b.verdim += e.amount
+            elif e.kind == "aldim":
+                b.aldim -= e.amount
+            else:
+                b.kart += e.amount
+    for b in by_id.values():
+        b.bu_ay = b.kart + b.verdim - b.aldim
+    return [by_id[p["id"]] for p in people]
 
 
 @dataclass

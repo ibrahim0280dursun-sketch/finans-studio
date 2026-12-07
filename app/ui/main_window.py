@@ -20,6 +20,7 @@ from app.theme.themes import CUSTOM, build_qss, palette
 
 from .pages import DashboardPage, DebtsPage, PeoplePage, RecordsPage, SettingsPage, TagsPage
 from .pages_kredi import CardsPage, LoansPage
+from . import widgets
 from .widgets import error, info
 
 
@@ -127,6 +128,7 @@ class MainWindow(QMainWindow):
         right.addWidget(top_bar)
 
         self.stack = QStackedWidget()
+        widgets.bind_layout(db.get_json("tablo_duzeni", {}), lambda d: db.set_json("tablo_duzeni", d))
         name = lambda: self.db.get_setting("kullanici_adi") or "Ben"  # noqa: E731
         self.pages = [DashboardPage(db), DebtsPage(db), CardsPage(db), LoansPage(db), PeoplePage(db, name),
                       RecordsPage(db, name),
@@ -277,6 +279,7 @@ class MainWindow(QMainWindow):
             info(self, f"En güncel sürümü kullanıyorsun ({VERSION}).")
 
     def closeEvent(self, ev):
+        self.db.set_json("tablo_duzeni", widgets.LAYOUT)
         for w in (self.worker, self.upd_worker):
             if w and w.isRunning():
                 w.wait(3000)

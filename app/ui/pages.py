@@ -4,8 +4,8 @@ from datetime import date
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
-                               QGroupBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
+                               QGroupBox, QHBoxLayout, QLineEdit,
                                QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -384,100 +384,106 @@ class DebtsPage(Page):
 
 # ------------------------------------------------------------------ Kişiler
 class PeoplePage(Page):
+    PERIODS = ["Seçili ay", "Gelecek ay", "Tümü"]
+    KINDS = {"harcama": "Harcama", "iade": "İade", "taksit": "Taksit", "kredi": "Kredi payı",
+             "verdim": "Para verdim", "aldim": "Ödeme (geri aldım)"}
+
     def __init__(self, db, sender_name_getter):
         super().__init__(db, "Kişiler")
         self.sender_name = sender_name_getter
-        split = QSplitter(Qt.Horizontal)
-        left = Panel("Kişi listesi")
-        self.list = QListWidget()
-        self.list.currentRowChanged.connect(lambda _r: self._show())
-        left.lay.addWidget(self.list)
-        self.show_archived = QCheckBox("Arşivlenenleri göster")
-        self.show_archived.toggled.connect(lambda _v: self.refresh())
-        left.lay.addWidget(self.show_archived)
-        btns = QGridLayout()
-        btns.addWidget(button("+ Kişi", self._add, primary=True), 0, 0)
-        btns.addWidget(button("Düzenle", self._edit), 0, 1)
-        self.archive_btn = button("Arşivle", self._archive)
-        btns.addWidget(self.archive_btn, 1, 0, 1, 2)
-        left.lay.addLayout(btns)
-        split.addWidget(left)
-
-        right = Panel()
-        self.title = label("", "sectionTitle")
-        right.lay.addWidget(self.title)
-        self.summary = label("", "muted", wrap=True)
-        right.lay.addWidget(self.summary)
+        box = Panel()
         acts = QHBoxLayout()
+        acts.addWidget(button("+ Kişi", self._add, primary=True))
+        acts.addWidget(button("Düzenle", self._edit))
+        self.archive_btn = button("Arşivle", self._archive)
+        acts.addWidget(self.archive_btn)
+        acts.addSpacing(16)
         acts.addWidget(button("+ Para verdim", lambda: self._move(VERDIM), primary=True))
         acts.addWidget(button("+ Geri aldım", lambda: self._move(ALDIM)))
-        acts.addWidget(button("Hareketi sil", self._del_move))
         acts.addStretch()
+        self.show_archived = QCheckBox("Arşivlenenleri göster")
+        self.show_archived.toggled.connect(lambda _v: self.refresh())
+        acts.addWidget(self.show_archived)
         acts.addWidget(button("Paylaş (.fstudio)", self._share))
-        right.lay.addLayout(acts)
-        right.lay.addWidget(label("Para hareketleri", "muted"))
-        self.moves = make_table(["Tarih", "Tür", "Tutar", "Yöntem", "Not"], stretch_col=4)
-        self.moves.setMinimumHeight(160)
-        right.lay.addWidget(self.moves)
-        right.lay.addWidget(label("Kartımdan yaptığı harcamalar", "muted"))
-        self.txs = make_table(["Tarih", "Açıklama", "Etiket", "Tutar"], stretch_col=1)
-        self.txs.setMinimumHeight(200)
-        right.lay.addWidget(self.txs)
-        split.addWidget(right)
-        split.setSizes([260, 700])
-        self.lay.addWidget(split, 1)
+        box.lay.addLayout(acts)
+        self.people = make_table(["Kişi", "Harcama", "Verdim", "Ödedi", "Bu ay net", "Gelecek ay",
+                                  "İleriye dönük", "Toplam borç"], stretch_col=0)
+        self.people.setMinimumHeight(170)
+        self.people.itemSelectionChanged.connect(self._show)
+        self.people.doubleClicked.connect(lambda *_a: self._edit())
+        box.lay.addWidget(self.people)
+        box.lay.addWidget(label("Harcama: kartımdan yaptığı harcama ile o aya düşen taksit/kredi payı. "
+                                "Gelecek ay: bir sonraki aya düşecek paylar. İleriye dönük: seçili aydan "
+                                "sonraki tüm paylar.", "muted", wrap=True))
+        head = QHBoxLayout()
+        self.title = label("", "sectionTitle")
+        head.addWidget(self.title)
+        head.addStretch()
+        self.period = QComboBox()
+        self.period.addItems(self.PERIODS)
+        self.period.currentIndexChanged.connect(lambda _i: self._show())
+        head.addWidget(self.period)
+        head.addWidget(button("Hareketi sil", self._del_move))
+        box.lay.addLayout(head)
+        self.entries = make_table(["Tarih", "Tür", "Açıklama", "Tutar"], stretch_col=2)
+        self.entries.setMinimumHeight(300)
+        box.lay.addWidget(self.entries)
+        self.summary = label("", "muted", wrap=True)
+        box.lay.addWidget(self.summary)
+        self.lay.addWidget(box)
+        self.lay.addStretch()
+        self._entries: list = []
 
     def _current_id(self):
-        item = self.list.currentItem()
-        return item.data(Qt.UserRole) if item else None
+        return current_id(self.people)
+
+    def _next_month(self) -> tuple[str, str]:
+        return month_bounds(self.year + self.month // 12, self.month % 12 + 1)
 
     def refresh(self):
         cur = self._current_id()
-        self.list.blockSignals(True)
-        self.list.clear()
-        balances = {b.person_id: b for b in calc.person_balances(
-            self.db, self.year, self.month, include_inactive=True)}
-        for p in self.db.people(include_inactive=self.show_archived.isChecked()):
-            b = balances.get(p["id"])
-            txt = p["name"] + ("" if p["active"] else " (arşiv)")
-            if b:
-                txt += f"   {fmt_tl(b.toplam)}"
-            it = QListWidgetItem(txt)
-            it.setData(Qt.UserRole, p["id"])
-            self.list.addItem(it)
-            if p["id"] == cur:
-                self.list.setCurrentItem(it)
-        self.list.blockSignals(False)
-        if self.list.currentRow() < 0 and self.list.count():
-            self.list.setCurrentRow(0)
+        self._entries = calc.person_entries(self.db)
+        n_start, n_end = self._next_month()
+        nxt: dict[int, int] = {}
+        for e in self._entries:
+            if n_start <= e.date <= n_end:
+                nxt[e.person_id] = nxt.get(e.person_id, 0) + e.amount
+        future = calc.person_future_debt(self.db, self.year, self.month)
+        people = self.db.people(include_inactive=self.show_archived.isChecked())
+        bal = {b.person_id: b for b in calc.person_balances(self.db, self.year, self.month, include_inactive=True)}
+        rows = []
+        for p in people:
+            b = bal[p["id"]]
+            rows.append([p["name"] + ("" if p["active"] else " (arşiv)"), b.kart, b.verdim, b.aldim, b.bu_ay,
+                         nxt.get(p["id"], 0), future.get(p["id"], 0), b.toplam])
+        self.people.blockSignals(True)
+        fill_table(self.people, rows, ids=[p["id"] for p in people], money_cols=tuple(range(1, 8)))
+        select_id(self.people, cur)
+        self.people.blockSignals(False)
         self._show()
 
     def _show(self):
         pid = self._current_id()
-        if pid is None:
+        person = next((p for p in self.db.people(include_inactive=True) if p["id"] == pid), None)
+        if person is None:
             self.title.setText("Henüz kişi yok")
-            self.summary.setText("Sol alttan '+ Kişi' ile ekle. İsimler istediğin zaman değiştirilebilir.")
-            fill_table(self.moves, [])
-            fill_table(self.txs, [])
+            self.summary.setText("'+ Kişi' ile ekle. İsimler istediğin zaman değiştirilebilir.")
+            fill_table(self.entries, [])
             return
-        person = next(p for p in self.db.people(include_inactive=True) if p["id"] == pid)
         self.archive_btn.setText("Arşivden çıkar" if not person["active"] else "Arşivle")
-        b = next((x for x in calc.person_balances(self.db, self.year, self.month, include_inactive=True)
-                  if x.person_id == pid), None)
-        self.title.setText(person["name"])
-        if b:
-            self.summary.setText(
-                f"{month_label(self.year, self.month)}: kart {fmt_tl(b.kart)} + verdim {fmt_tl(b.verdim)}"
-                f" − geri aldım {fmt_tl(b.aldim)} = {fmt_tl(b.bu_ay)}\nToplam borcu: {fmt_tl(b.toplam)}"
-                f"\nİleriye dönük (sonraki aylarda düşecek taksit/kredi payı): "
-                f"{fmt_tl(calc.person_future_debt(self.db, self.year, self.month).get(pid, 0))}")
-        mv = self.db.person_moves(pid)
-        fill_table(self.moves, [[tr_date(m["date"]), "Para verdim" if m["kind"] == VERDIM else "Geri aldım",
-                                 m["amount_kurus"], m["method"], m["note"] or ""] for m in mv],
-                   ids=[m["id"] for m in mv], money_cols=(2,))
-        txs = self.db.transactions(person_id=pid)
-        fill_table(self.txs, [[tr_date(t["date"]), t["description"], t["tag_name"] or "", t["amount_kurus"]]
-                              for t in txs], money_cols=(3,))
+        period = self.period.currentIndex()
+        start, end = (month_bounds(self.year, self.month) if period == 0 else
+                      self._next_month() if period == 1 else ("", "9999"))
+        rows = sorted((e for e in self._entries if e.person_id == pid and start <= e.date <= end),
+                      key=lambda e: e.date, reverse=True)
+        fill_table(self.entries, [[tr_date(e.date), self.KINDS[e.kind], e.description, e.amount] for e in rows],
+                   ids=[e.move_id for e in rows], money_cols=(3,))
+        spent = sum(e.amount for e in rows if e.kind not in ("verdim", "aldim"))
+        given = sum(e.amount for e in rows if e.kind == "verdim")
+        paid = -sum(e.amount for e in rows if e.kind == "aldim")
+        self.title.setText(f"{person['name']} · ödeme ve harcamalar")
+        self.summary.setText(f"{self.PERIODS[period]}: harcama {fmt_tl(spent)} + verdim {fmt_tl(given)} − "
+                             f"ödedi {fmt_tl(paid)} = {fmt_tl(spent + given - paid)}")
 
     def _add(self):
         if dialogs.PersonDialog(self.db, parent=self).exec():
@@ -632,15 +638,37 @@ class RecordsPage(Page):
         txs = self.db.transactions(start, end, search=self.search.text() or None,
                                    tag_id=self.f_tag.currentData(), person_id=self.f_person.currentData(),
                                    kind=self.f_kind.currentData())
-        fill_table(self.table, [[tr_date(t["date"]), t["description"], TURLER.get(t["kind"], t["kind"]),
-                                 t["amount_kurus"], t["tag_name"] or "", t["person_name"] or "",
-                                 t["card"] or "", t["source"]] for t in txs],
-                   ids=[t["id"] for t in txs], money_cols=(3,))
-        self.total.setText(f"{len(txs)} kayıt · toplam {fmt_tl(sum(t['amount_kurus'] for t in txs))}")
+        rows = [[tr_date(t["date"]), t["description"], TURLER.get(t["kind"], t["kind"]),
+                 t["amount_kurus"], t["tag_name"] or "", t["person_name"] or "",
+                 t["card"] or "", t["source"]] for t in txs]
+        dues = self._dues() if self.only_month.isChecked() else []
+        rows += [[tr_date(d.due.isoformat()), d.description,
+                  f"{'Taksit' if d.kind == 'taksit' else 'Kredi'} {d.no}/{d.count}", d.amount, d.tag_name or "",
+                  ", ".join(n for _p, n, a in d.shares if a), d.card or "", "plan"] for d in dues]
+        # Taksit/kredi satırlarının kimliği yok: düzenleme Borçlar'dan yapılır, buradaki düğmeler onları atlar.
+        ids = [t["id"] for t in txs] + [None] * len(dues)
+        dates = [t["date"] for t in txs] + [d.due.isoformat() for d in dues]
+        order = sorted(range(len(rows)), key=dates.__getitem__, reverse=True)   # tarihe göre iç içe
+        fill_table(self.table, [rows[i] for i in order], ids=[ids[i] for i in order], money_cols=(3,))
+        total = sum(t["amount_kurus"] for t in txs) + sum(d.amount for d in dues)
+        self.total.setText(f"{len(rows)} kayıt · toplam {fmt_tl(total)}"
+                           + (f" · {len(dues)} tanesi bu aya düşen taksit/kredi" if dues else ""))
         rv = self.db.review_mails()
         fill_table(self.review, [[tr_date(m["date"]), m["subject"]] for m in rv], ids=[m["id"] for m in rv])
         self.tabs.setTabText(1, f"İncelenecek mailler ({len(rv)})" if rv else "İncelenecek mailler")
         self.review_body.clear()
+
+    def _dues(self) -> list:
+        """Seçili aya düşen taksit/kredi kalemleri; ekrandaki süzgeçlere uyanlar."""
+        from app.data.db import HARCAMA, ODEME, _norm
+        search = _norm(self.search.text())
+        tag = self.f_tag.currentText() if self.f_tag.currentData() is not None else None
+        pid, kind = self.f_person.currentData(), self.f_kind.currentData()
+        return [d for d in calc.dues_in_month(self.db, self.year, self.month)
+                if search in _norm(d.description)
+                and (tag is None or d.tag_name == tag)
+                and (pid is None or any(p == pid and a for p, _n, a in d.shares))
+                and kind in (None, HARCAMA if d.kind == "taksit" else ODEME)]
 
     def _add(self):
         if dialogs.TransactionDialog(self.db, parent=self).exec():
