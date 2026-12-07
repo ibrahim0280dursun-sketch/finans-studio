@@ -45,10 +45,16 @@ Python kurulu olmayan biri için: `exe_yap.bat` çalıştırılınca `dist\Finan
 
 ## Mail okuma hakkında
 
+Garanti her harcama için ayrı mail atmıyor; harcamalar aylık **ekstre mailinin ekindeki PDF'te**. Uygulama:
+- **Kredi kartı ekstresi** PDF'ini satır satır okur: harcamalar, iadeler, kart borcu ödemeleri ve taksitler (`611,29x9=5.500,00 3.Taksit` → 9 aylık taksit planı, ileriye dönük takvime eklenir). Ekstredeki dönem borcu, asgari tutar ve son ödeme tarihi "Kart ekstreleri" panelinde görünür.
+- **Paracard hesap özeti** PDF'inden alışveriş ve nakit çekimleri okur.
+- **Para Transferi Bilgilendirmesi** maillerinden giden ve gelen havaleleri okur. Bir havale aslında birine verdiğin borçsa: Kayıtlar → seç → **Kişiye verdim yap**.
+- Dekont, faiz bilgilendirmesi, poliçe gibi işlem içermeyen mailleri sessizce geçer.
+
 - Uygulama Gmail'de **hiçbir şeyi değiştirmez**: okundu yapmaz, taşımaz, silmez.
 - Yalnızca `garantibbva.com.tr` ve `garanti.com.tr` adreslerinden gelen mailleri okur.
 - Okuyamadığı bir mail olursa **Kayıtlar → İncelenecek mailler** listesine düşer. Oradan tek tıkla işleme çevrilebilir.
-- ⚠️ Ayrıştırıcı ilk sürümde gerçek Garanti mail örnekleri görülmeden yazıldı. İlk çekmeden sonra İncelenecek listesine düşen mailleri (kişisel bilgileri silerek) paylaşırsan kurallar iyileştirilir.
+- Aynı ekstre ya da mail ikinci kez işlenmez; sonraki ayın ekstresindeki aynı taksit yeni plan açmaz.
 
 ## Veriler nerede?
 

@@ -7,7 +7,7 @@
 import email
 import email.message
 import imaplib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from email.header import decode_header, make_header
 from email.utils import parsedate_to_datetime
@@ -24,6 +24,7 @@ class RawMail:
     subject: str
     date: date | None
     body: str
+    attachments: list = field(default_factory=list)  # [(dosya_adı, bytes)] yalnızca PDF'ler
 
 
 class MailError(Exception):
@@ -60,6 +61,20 @@ def _body(msg: email.message.Message) -> str:
         elif ctype == "text/html" and htmlpart is None:
             htmlpart = text
     return plain if plain and plain.strip() else (htmlpart or "")
+
+
+def _pdf_attachments(msg: email.message.Message) -> list[tuple[str, bytes]]:
+    out = []
+    for part in msg.walk():
+        name = part.get_filename()
+        if name:
+            name = _decode(name)
+        ctype = part.get_content_type()
+        if (name and name.lower().endswith(".pdf")) or ctype == "application/pdf":
+            data = part.get_payload(decode=True)
+            if data:
+                out.append((name or "ek.pdf", data))
+    return out
 
 
 def test_login(address: str, app_password: str) -> None:
@@ -106,7 +121,7 @@ def fetch_bank_mails(address: str, app_password: str, since: date,
                 except (TypeError, ValueError):
                     d = None
                 out.append(RawMail(mail_id, _decode(msg.get("From")), _decode(msg.get("Subject")),
-                                   d, _body(msg)))
+                                   d, _body(msg), _pdf_attachments(msg)))
     except imaplib.IMAP4.error as e:
         raise MailError(f"Gmail hatası: {e}") from e
     except OSError as e:
