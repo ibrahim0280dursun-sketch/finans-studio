@@ -24,7 +24,7 @@
 - Şifreler `keyring` ile saklanır, asla diske ya da log'a yazılmaz.
 - Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle.
 - Gerçek mail örnekleri `tests/fixtures/mails/` altına **anonimleştirilmiş** olarak konur (isim, kart numarası, hesap bilgisi silinmiş).
-- Sürüm yükseltirken `app/__init__.py` içindeki `VERSION` değerini değiştir ve `vX.Y.Z` etiketi at.
+- Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
 
 ## Sıradaki işler
 

@@ -178,3 +178,10 @@ def test_kisi_kalemleri_ve_gelecek_ay(db):
     # gelecek ayın taksiti hem kişi kaleminde hem ayın ödemelerinde (kart bilgisiyle) görünür
     ocak = calc.dues_in_month(db, 2027, 1)
     assert [(d.card, d.no, d.amount) for d in ocak] == [("2518", 2, 10000)]
+
+
+def test_surum_yukseltme():
+    from tools.surum_yukselt import next_version
+    assert next_version("0.2.0", ["v0.1.1", "v0.2.0"]) == "0.2.1"      # birleştirmede yama artar
+    assert next_version("0.2.0", ["v0.2.9", "v0.2.10"]) == "0.2.11"    # sayısal karşılaştırma
+    assert next_version("0.3.0", ["v0.2.5", "eski"]) == "0.3.0"        # elle yükseltilen sürüm korunur

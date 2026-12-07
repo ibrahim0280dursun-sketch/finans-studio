@@ -69,14 +69,7 @@ Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
 
 Uygulama açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun GitHub Releases sayfasına bakar. Yeni sürüm varsa önce yedek alır, sonra indirme sayfasını açar.
 
-Yeni sürüm yayınlamak için:
-
-```
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-GitHub Actions, Windows `.exe` paketini otomatik hazırlayıp Release'e ekler (`.github/workflows/release.yml`). Sürüm numarası `app/__init__.py` içindeki `VERSION` değeridir.
+Sürüm kendiliğinden yayınlanır: `main`'e bir PR birleştirilince (uygulama kodu değiştiyse) GitHub Actions yama numarasını bir artırır (0.2.0 → 0.2.1), `vX.Y.Z` etiketini atar, Windows `.exe` paketini hazırlayıp Release'e ekler (`.github/workflows/release.yml`, `tools/surum_yukselt.py`). Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini elle yükselt (ör. `0.3.0`); o numara kullanılır.
 
 ## Geliştirme
 
