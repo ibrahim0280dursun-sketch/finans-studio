@@ -6,6 +6,7 @@ Kurallar:
 - Kalan = Gelir - Harcama - Ödeme - (kişilere verilen - kişilerden geri alınan)
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -265,6 +266,8 @@ def can_move_to_person(kind: str, description: str) -> bool:
 
     Kart harcaması, iade ya da gelen havale kişiye verilmiş borca dönüştürülmez.
     """
+    d = (description or "").lower()
     if kind == ODEME:
-        return True
-    return kind == HARCAMA and (description or "").lower().startswith("nakit çekim")
+        # fatura/kira gibi ödemeler değil, yalnızca havale/EFT
+        return "havale" in d or re.search(r"\beft\b", d) is not None
+    return kind == HARCAMA and d.startswith("nakit çekim")
