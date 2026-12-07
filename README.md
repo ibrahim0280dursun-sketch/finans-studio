@@ -2,7 +2,7 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.1.1**
+Sürüm: **0.2.0**
 
 ## Kurulum (Windows)
 
@@ -72,8 +72,8 @@ Uygulama açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun GitHub 
 Yeni sürüm yayınlamak için:
 
 ```
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 GitHub Actions, Windows `.exe` paketini otomatik hazırlayıp Release'e ekler (`.github/workflows/release.yml`). Sürüm numarası `app/__init__.py` içindeki `VERSION` değeridir.
