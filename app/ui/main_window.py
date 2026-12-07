@@ -53,6 +53,22 @@ class UpdateWorker(QThread):
         self.done.emit(updater.check_latest(self.repo))
 
 
+class InstallWorker(QThread):
+    done = Signal()
+    failed = Signal(str)
+
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+
+    def run(self):
+        try:
+            updater.install(self.url)
+            self.done.emit()
+        except Exception as e:
+            self.failed.emit(str(e))
+
+
 class MainWindow(QMainWindow):
     MENU = ["Bu Ay", "Borçlar", "Kredi kartları", "Krediler", "Kişiler", "Kayıtlar", "Etiketler", "Ayarlar"]
     HEADER_H = 56
@@ -63,6 +79,7 @@ class MainWindow(QMainWindow):
         self.secrets = Secrets()
         self.worker = None
         self.upd_worker = None
+        self.inst_worker = None
         today = date.today()
         self.year, self.month = today.year, today.month
         self.setWindowTitle(f"{APP_NAME} {VERSION}")
@@ -268,19 +285,31 @@ class MainWindow(QMainWindow):
             if not silent:
                 info(self, "Güncelleme bilgisine ulaşılamadı ya da henüz yayınlanmış sürüm yok.")
             return
-        tag, page = result
+        tag, zip_url, page = result
         if updater.is_newer(tag, VERSION):
             from .widgets import confirm
-            if confirm(self, f"Yeni sürüm var: {tag} (sende {VERSION}).\nVerilerin yedeklenip indirme "
-                             "sayfası açılsın mı?", "Güncelleme"):
-                self.db.backup(backup_dir())
+            if not confirm(self, f"Yeni sürüm var: {tag} (sende {VERSION}).\nVerilerin yedeklenip güncelleme "
+                                 "kurulsun mu? Uygulama kendiliğinden yeniden açılır.", "Güncelleme"):
+                return
+            self.db.backup(backup_dir())
+            if not zip_url:      # eski tip sürüm (paket yok): elle indirilir
                 webbrowser.open(page)
+                return
+            self.statusBar().showMessage(f"{tag} indiriliyor ve kuruluyor…")
+            self.inst_worker = InstallWorker(zip_url)
+            self.inst_worker.done.connect(self._update_installed)
+            self.inst_worker.failed.connect(lambda msg: error(self, f"Güncelleme kurulamadı: {msg}"))
+            self.inst_worker.start()
         elif not silent:
             info(self, f"En güncel sürümü kullanıyorsun ({VERSION}).")
 
+    def _update_installed(self):
+        updater.restart()
+        self.close()
+
     def closeEvent(self, ev):
         self.db.set_json("tablo_duzeni", widgets.LAYOUT)
-        for w in (self.worker, self.upd_worker):
+        for w in (self.worker, self.upd_worker, self.inst_worker):
             if w and w.isRunning():
                 w.wait(3000)
         super().closeEvent(ev)

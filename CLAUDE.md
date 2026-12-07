@@ -24,11 +24,10 @@
 - Şifreler `keyring` ile saklanır, asla diske ya da log'a yazılmaz.
 - Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle.
 - Gerçek mail örnekleri `tests/fixtures/mails/` altına **anonimleştirilmiş** olarak konur (isim, kart numarası, hesap bilgisi silinmiş).
-- Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
+- Uygulama kendini Release'teki kaynak zip'inden günceller (`app/updater.py`, RGB Studio ile aynı yöntem); exe paketi yok. Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
 
 ## Sıradaki işler
 
 1. Ekstre ayrıştırıcı gerçek Garanti ekstresiyle doğrulandı (v0.1.1); başka kart tiplerinin (Shop&Fly, Miles&Smiles) ekstreleri gelirse `tests/fixtures/mails` örneğiyle test et.
 2. PDF özet çıktısı.
-3. Güncellemenin tek tıkla indirilip kurulması.
-4. Yapı Kredi ve Papara ayrıştırıcıları.
+3. Yapı Kredi ve Papara ayrıştırıcıları.

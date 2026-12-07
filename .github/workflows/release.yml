@@ -1,5 +1,5 @@
 # main'e her birleştirmede (uygulama kodu değiştiyse) sürümü kendiliğinden yükseltir, "vX.Y.Z" etiketi atar,
-# Windows .exe paketini hazırlar ve GitHub Release'e yükler. Uygulamanın güncelleme kontrolü bu Release'lere bakar.
+# güncelleme paketini (kaynak zip) GitHub Release'e yükler. Uygulama açılışta buradan kendini günceller.
 name: Sürüm yayınla
 
 on:
@@ -26,7 +26,7 @@ jobs:
       - name: Paketleri kur
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pytest
+          pip install -r requirements.txt pytest
       - name: Sürümü yükselt
         id: ver
         shell: bash
@@ -42,13 +42,13 @@ jobs:
           git commit -am "Sürüm ${{ steps.ver.outputs.tag }}" || echo "sürüm zaten güncel"
           git tag "${{ steps.ver.outputs.tag }}"
           git push origin HEAD:main "${{ steps.ver.outputs.tag }}"
-      - name: Exe paketle
+      - name: Güncelleme paketini hazırla
+        # Uygulama bu zip'i indirip kendi klasörünün üstüne açar (app/updater.py); içinde run.py olmalı.
         run: >
-          pyinstaller --noconfirm --windowed --name FinansStudio
-          --collect-submodules keyring --hidden-import win32ctypes.core run.py
-      - name: Zip
-        run: Compress-Archive -Path dist\FinansStudio\* -DestinationPath FinansStudio-${{ steps.ver.outputs.tag }}-windows.zip
+          git archive --format=zip --prefix="Finans Studio/"
+          -o FinansStudio-${{ steps.ver.outputs.tag }}.zip HEAD
+          app run.py requirements.txt kur.bat baslat.bat README.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          files: FinansStudio-${{ steps.ver.outputs.tag }}-windows.zip
+          files: FinansStudio-${{ steps.ver.outputs.tag }}.zip
