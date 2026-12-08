@@ -85,7 +85,9 @@ def install(repo: str, tag: str, app_dir: Path = APP_DIR) -> int:
             if f.is_file() and "__pycache__" not in rel and rel not in files:
                 f.unlink()
         if req.exists() and req.read_text(encoding="utf-8").split() != old_req:
-            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(req)], check=True,
+            py = app_dir / ".venv" / "Scripts" / "python.exe"     # Finans Studio.exe ile pip .venv'e kurmaz
+            subprocess.run([str(py) if py.is_file() else sys.executable, "-m", "pip", "install", "-q", "-r", str(req)],
+                           check=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

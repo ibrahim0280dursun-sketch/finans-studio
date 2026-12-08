@@ -120,3 +120,11 @@ def test_gelistirme_klasoru_silinmez(tmp_path, monkeypatch):
     assert kaldirma.folder_to_delete() == str(tmp_path)
     (tmp_path / ".git").mkdir()
     assert kaldirma.folder_to_delete() is None
+
+
+def test_sutun_genisligi_hatirlanir(k):
+    assert k.durum()["sutunlar"] == {}
+    k.sutun("buay:islemler", [120, 5, 99999])
+    assert k.durum()["sutunlar"] == {"buay:islemler": [120, 40, 2000]}
+    k.sutun("buay:islemler", None)
+    assert k.durum()["sutunlar"] == {}

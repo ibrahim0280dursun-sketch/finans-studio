@@ -9,6 +9,7 @@ pywebview her çağrıyı ayrı iş parçacığında yapar: bütün yöntemler t
 """
 
 import functools
+import json
 import os
 import threading
 import traceback
@@ -154,8 +155,23 @@ class Kopru:
     def durum(self):
         db = self._db
         return {"surum": VERSION, "tema": self._tema(), "sayfalar": [list(s) for s in SAYFALAR],
-                "bugun": date.today().isoformat(),
+                "bugun": date.today().isoformat(), "sutunlar": self._sutunlar(),
                 "acilista_cek": db.get_setting("acilista_cek", "1") == "1" and bool(db.get_setting("gmail_adres"))}
+
+    def _sutunlar(self) -> dict:
+        try:
+            return json.loads(self._db.get_setting("sutunlar", "") or "{}")
+        except ValueError:
+            return {}
+
+    def sutun(self, tablo, genislikler):
+        """Bir tablonun sütun genişliklerini hatırlar; None: ilk haline döner."""
+        s = self._sutunlar()
+        if genislikler:
+            s[str(tablo)] = [max(40, min(2000, int(g))) for g in genislikler][:40]
+        else:
+            s.pop(str(tablo), None)
+        self._db.set_setting("sutunlar", json.dumps(s))
 
     def acilis(self):
         """Açılış işleri: geçen ayın Excel'i (ayar açıksa, ayda bir kez)."""
