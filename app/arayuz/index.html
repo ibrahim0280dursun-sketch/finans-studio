@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Finans Studio'nun kabuğu: sol menü, üstte ay seçici, sayfa alanı. Görünüm stil.css'te,
+     ortak parçalar kopru.js'te, ekranların içi sayfalar.js'te. Python tarafı: app/kopru.py. -->
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>Finans Studio</title>
+  <link rel="stylesheet" href="stil.css">
+</head>
+<body>
+  <nav id="menu" aria-label="Ekranlar">
+    <div class="logo"><span class="simge" aria-hidden="true">₺</span><span class="ad">Finans Studio</span></div>
+    <div id="menu-liste"></div>
+    <div id="durum" class="durum" role="status"></div>
+    <div id="surum" class="surum"></div>
+    <button id="cek" class="dugme ana">↻ Mailleri çek</button>
+  </nav>
+  <div id="govde">
+    <header id="ust">
+      <button id="geri" class="dugme kucuk" aria-label="Önceki ay">◀</button>
+      <span id="ay" class="buyuk"></span>
+      <button id="ileri" class="dugme kucuk" aria-label="Sonraki ay">▶</button>
+      <button id="bugun" class="dugme kucuk">Bugün</button>
+      <span class="esnek"></span>
+      <button id="excel" class="dugme kucuk">Excel'e aktar</button>
+    </header>
+    <main id="sayfa"></main>
+  </div>
+  <div id="bildirimler" popover="manual" aria-live="polite"></div>
+  <script src="kopru.js"></script>
+  <script src="sayfalar.js"></script>
+</body>
+</html>

@@ -1,37 +1,38 @@
-"""Uygulamayı başlatır."""
+"""Uygulamayı başlatır: pywebview (WebView2) penceresinde app/arayuz/index.html'i açar."""
 
-import sys
 import traceback
+from pathlib import Path
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
-
-from app import APP_NAME
+from app import APP_NAME, VERSION
 from app.data.db import Database
+from app.kopru import Kopru
 from app.paths import data_dir, db_path
-from app.ui.main_window import MainWindow
 
-
-def _excepthook(exc_type, exc, tb):
-    text = "".join(traceback.format_exception(exc_type, exc, tb))
-    try:
-        (data_dir() / "hata.log").open("a", encoding="utf-8").write(text + "\n")
-    except Exception:
-        pass
-    QMessageBox.critical(None, APP_NAME, f"Beklenmeyen bir hata oldu:\n{exc}\n\nAyrıntı: {data_dir() / 'hata.log'}")
+UI = Path(__file__).resolve().parent / "arayuz" / "index.html"
 
 
 def main():
-    app = QApplication(sys.argv)
-    app.setApplicationName(APP_NAME)
-    sys.excepthook = _excepthook
-    db = Database(db_path())
-    win = MainWindow(db)
-    win.show()
-    QTimer.singleShot(400, win.startup)
-    code = app.exec()
-    db.close()
-    sys.exit(code)
+    try:
+        import webview
+        db = Database(db_path())
+        api = Kopru(db)
+        api._pencere = webview.create_window(f"{APP_NAME} {VERSION}", url=str(UI), js_api=api, width=1320,
+                                             height=860, min_size=(1000, 640),
+                                             background_color=api._tema()["--zemin"])
+        # private_mode (varsayılan) açık kalmalı: kapalıyken pywebview sabit 42001 portunu kullanır ve aynı
+        # anda açık RGB Studio'nun sayfası yüklenir. Kalıcı tarayıcı verisi gerekmiyor, her şey veritabanında.
+        webview.start()
+        db.close()
+    except Exception as e:      # pencere açılamadı: sessizce kapanmasın
+        text = traceback.format_exc()
+        try:
+            (data_dir() / "hata.log").open("a", encoding="utf-8").write(text + "\n")
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, f"Uygulama açılamadı:\n{e}\n\nAyrıntı: {data_dir() / 'hata.log'}",
+                                             APP_NAME, 0x10)
+        except Exception:
+            pass
+        raise
 
 
 if __name__ == "__main__":

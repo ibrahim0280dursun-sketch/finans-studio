@@ -1,11 +1,13 @@
-# main'e her birleştirmede (uygulama kodu değiştiyse) sürümü kendiliğinden yükseltir, "vX.Y.Z" etiketi atar,
-# güncelleme paketini (kaynak zip) GitHub Release'e yükler. Uygulama açılışta buradan kendini günceller.
+# main'e her birleştirmede (uygulama kodu değiştiyse) sürümü kendiliğinden yükseltir, "vX.Y.Z" etiketi atar ve
+# GitHub Release'i yayınlar. Release'e zip EKLENMEZ: uygulama açılışta en yeni sürüm etiketine bakar ve değişen
+# dosyaları doğrudan depodan çeker (app/updater.py).
 name: Sürüm yayınla
 
 on:
   push:
     branches: [main]
-    paths: ["app/**", "run.py", "requirements.txt", ".github/workflows/release.yml"]
+    paths: ["app/**", "run.py", "requirements.txt", "Kurulum.bat", "Kaldir.bat", "kurulum.py", "kaldirma.py",
+            ".github/workflows/release.yml"]
   workflow_dispatch:   # Actions sekmesinden elle de çalıştırılabilir
 
 permissions:
@@ -42,13 +44,7 @@ jobs:
           git commit -am "Sürüm ${{ steps.ver.outputs.tag }}" || echo "sürüm zaten güncel"
           git tag "${{ steps.ver.outputs.tag }}"
           git push origin HEAD:main "${{ steps.ver.outputs.tag }}"
-      - name: Güncelleme paketini hazırla
-        # Uygulama bu zip'i indirip kendi klasörünün üstüne açar (app/updater.py); içinde run.py olmalı.
-        run: >
-          git archive --format=zip --prefix="Finans Studio/"
-          -o FinansStudio-${{ steps.ver.outputs.tag }}.zip HEAD
-          app run.py requirements.txt kur.bat baslat.bat README.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          files: FinansStudio-${{ steps.ver.outputs.tag }}.zip
+          generate_release_notes: true   # uygulama bu notları "yeni sürüm var" penceresinde gösterir

@@ -1,0 +1,122 @@
+"""HTML arayüzün Python tarafı (köprü), zip'siz güncelleme ve kaldırma koruması."""
+
+import hashlib
+import json
+
+import pytest
+
+import kaldirma
+from app import updater
+from app.data.db import PAY_ISLEM, Database
+from app.kopru import SAYFALAR, Kopru
+
+
+@pytest.fixture
+def k(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
+    db = Database(tmp_path / "t.db")
+    db.add_person("Beyto")
+    db.add_person("Miraç")
+    db.upsert_card("1234")
+    db.add_transaction("2026-12-08", "MIGROS", 125050, card="1234")
+    db.add_plan("TELEFON", 5400000, 9, "2026-12-08", card="1234")
+    db.add_loan("İhtiyaç", 1750000, 24, "2026-12-08", 30000000)
+    yield Kopru(db)
+    db.close()
+
+
+def test_butun_sayfalar_json_doner(k):
+    for ad, _ in SAYFALAR:
+        v = k.sayfa(ad, 2026, 12, {})
+        assert "hata" not in v, (ad, v)
+        json.dumps(v)        # pywebview yalnızca JSON taşır
+    assert k.sayfa("yok", 2026, 12)["hata"]
+
+
+def test_form_kaydet_ve_dogrulama(k):
+    bos = {"date": "2026-12-09", "description": "", "amount": "10", "kind": "harcama"}
+    assert k.kaydet("islem", None, bos)["hata"] == "Açıklama yaz."
+    assert "hata" in k.kaydet("islem", None, {**bos, "description": "x", "amount": "on lira"})
+    assert k.kaydet("islem", None, {**bos, "description": "BIM", "amount": "1.234,56"}) == {}
+    satirlar = k.sayfa("kayitlar", 2026, 12, {"ara": "bim"})["kayitlar"]["s"]
+    assert [(r[1], r[3]) for r in satirlar] == [("BIM", 123456)]
+    assert k.form("yok")["hata"]
+
+
+def test_kisilere_bolme_tutari_asamaz(k):
+    f = k.form("bol", 1, {"hedef": PAY_ISLEM})
+    assert f["toplam"] == 125050 and [a["etiket"] for a in f["alanlar"]] == ["Beyto", "Miraç"]
+    assert "hata" in k.kaydet("bol", 1, {"1": "1.000", "2": "500"}, {"hedef": PAY_ISLEM})
+    assert k.kaydet("bol", 1, {"1": "400", "2": ""}, {"hedef": PAY_ISLEM}) == {}
+    kimin = k.sayfa("kartlar", 2026, 12, {})["islemler"]["s"][0][4]
+    assert kimin == "Beyto 400 ₺ · Ben 850,50 ₺"
+    k.ata(PAY_ISLEM, [1], None)        # bana al: bölme silinir
+    assert k.sayfa("kartlar", 2026, 12, {})["islemler"]["s"][0][4] == "Ben"
+
+
+def test_silme_ve_borc_kimligi(k):
+    assert len(k.sayfa("borclar", 2026, 12, {})["borclar"]["s"]) == 2
+    k.sil("borc", ["taksit:1", None])
+    assert [r[0] for r in k.sayfa("borclar", 2026, 12, {})["borclar"]["s"]] == ["Kredi"]
+
+
+def test_tema_css_degiskenleri(k):
+    assert k.tema_sec("Aydınlık")["tema"]["--zemin"] == "#f4f5f8"
+    assert "hata" in k.ayar("olmayan_ayar", 1)
+    assert k.ayar("aylik_gelir", "45.000") is None and k.sayfa("ayarlar", 2026, 12)["gelir"] == "45.000,00"
+
+
+# ---------------------------------------------------------------- güncelleme
+def _depo(monkeypatch, dosyalar, bozuk=()):
+    """Sahte GitHub: dosyalar = {yol: içerik}. İndirilen yolları döndürür."""
+    indirilen = []
+    agac = {"tree": [{"path": p, "type": "blob", "sha": updater.blob_sha(d)} for p, d in dosyalar.items()]}
+
+    def get(url, timeout=15):
+        if "/git/trees/" in url:
+            return json.dumps(agac).encode()
+        yol = url.split("/v9.9.9/", 1)[1]
+        indirilen.append(yol)
+        return b"bozuk" if yol in bozuk else dosyalar[yol]
+    monkeypatch.setattr(updater, "_get", get)
+    return indirilen
+
+
+def test_blob_ozeti_git_ile_ayni():
+    assert updater.blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"      # git hash-object
+    assert updater.blob_sha(b"") == hashlib.sha1(b"blob 0\0").hexdigest()
+
+
+def test_yalnizca_degisen_dosyalar_iner(tmp_path, monkeypatch):
+    yeni = {"run.py": b"yeni", "app/__init__.py": b"ayni", "app/arayuz/stil.css": b"css",
+            "requirements.txt": b"pywebview\n", "tests/test_x.py": b"inmez", ".github/x.yml": b"inmez"}
+    (tmp_path / "app" / "ui").mkdir(parents=True)
+    (tmp_path / "app" / "__init__.py").write_bytes(b"ayni")
+    (tmp_path / "app" / "ui" / "eski.py").write_bytes(b"artik yok")
+    (tmp_path / "run.py").write_bytes(b"eski")
+    (tmp_path / "requirements.txt").write_bytes(b"pywebview\r\n")       # satır sonu farkı: pip çalışmaz
+    (tmp_path / "kurulum_kaydi.json").write_bytes(b"{}")
+    indirilen = _depo(monkeypatch, yeni)
+    assert updater.install("a/b", "v9.9.9", tmp_path) == 3
+    assert sorted(indirilen) == ["app/arayuz/stil.css", "requirements.txt", "run.py"]
+    assert (tmp_path / "run.py").read_bytes() == b"yeni"
+    assert (tmp_path / "app" / "arayuz" / "stil.css").read_bytes() == b"css"
+    assert not (tmp_path / "app" / "ui" / "eski.py").exists()       # yeni sürümde olmayan program dosyası silinir
+    assert (tmp_path / "kurulum_kaydi.json").exists() and not (tmp_path / "tests").exists()
+
+
+def test_bozuk_inen_dosya_hicbir_seyi_degistirmez(tmp_path, monkeypatch):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "run.py").write_bytes(b"eski")
+    _depo(monkeypatch, {"run.py": b"yeni", "app/__init__.py": b"x", "app/kopru.py": b"y"}, bozuk={"app/kopru.py"})
+    with pytest.raises(RuntimeError, match="bozuk"):
+        updater.install("a/b", "v9.9.9", tmp_path)
+    assert (tmp_path / "run.py").read_bytes() == b"eski" and not (tmp_path / "app" / "__init__.py").exists()
+
+
+# ---------------------------------------------------------------- kaldırma
+def test_gelistirme_klasoru_silinmez(tmp_path, monkeypatch):
+    monkeypatch.setattr(kaldirma, "APP_DIR", str(tmp_path))
+    assert kaldirma.folder_to_delete() == str(tmp_path)
+    (tmp_path / ".git").mkdir()
+    assert kaldirma.folder_to_delete() is None
