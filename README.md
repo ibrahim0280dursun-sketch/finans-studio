@@ -7,7 +7,9 @@ Sürüm: **0.3.0**
 ## Kurulum (Windows)
 
 1. GitHub'daki **Releases** sayfasından en yeni sürümün **Source code (zip)** dosyasını indirip istediğin yere aç.
-2. **`Kurulum.bat`** dosyasına çift tıkla. Python yoksa kendisi kurar, paketleri program klasöründeki `.venv` içine yükler, klasöre ve (sorarak) masaüstüne **"Finans Studio"** kısayolunu koyar ve uygulamayı açar.
+2. **`Kurulum.bat`** dosyasına çift tıkla. Python yoksa kendisi kurar, paketleri program klasöründeki `.venv` içine yükler, klasöre ve (sorarak) masaüstüne **"Finans Studio"** kısayolunu koyar ve uygulamayı açar. Kurulum, adı ve simgesi Finans Studio olan bir çalıştırıcı da hazırlar (`.venv/calistir/Finans Studio.exe`): görev çubuğunda ve Görev Yöneticisi'nde uygulama kendi adıyla görünür. 0.3.0'ı kurduysan ya da Python'u güncellediysen simge / çalıştırıcı için `Kurulum.bat`'ı bir kez daha çalıştır.
+
+Tablolarda sütun genişliği, başlığın sağ kenarı sürüklenerek ayarlanır ve hatırlanır; kenara çift tıklamak ilk haline döndürür.
 
 Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Programı kaldır**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
 

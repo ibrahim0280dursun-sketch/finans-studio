@@ -7,6 +7,7 @@ const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
 const SAYFA = {};           // sayfalar.js doldurur
 const secim = {};           // sayfa -> seçim / süzgeç durumu (Python'a gider, düzeltilmiş hali geri gelir)
 const siralar = {};         // "sayfa:tablo" -> [sütun, ters mi]
+const genislik = {};        // "sayfa:tablo" -> sütun genişlikleri (px); veritabanında saklanır
 const isaretler = {};       // "sayfa:tablo" -> seçili satır kimlikleri
 let D = null, acik = "buay", yil = 0, ay = 0, sayac = 0;
 const $ = id => document.getElementById(id);
@@ -79,6 +80,7 @@ function kiyas(a, b) {
 // Tablo. v: Python'daki _t(...) çıktısı. o.ad: tablonun adı (sıralama ve seçim bununla hatırlanır).
 // o.sec: ana tablo: tıklanan satırın kimliği seçim[o.sec] olur ve sayfa yenilenir (tek seçim).
 // Yoksa çoklu seçim (Ctrl / Shift). o.cift(kimlik): çift tıklama / Enter. o.renk: satır başına renkli nokta.
+// Sütun genişliği: başlığın sağ kenarı sürüklenir, hatırlanır; kenara çift tıklama ilk haline döndürür.
 // Dönen öğede .secili() seçili kimlikleri verir. Kimliği olmayan satır (ör. plan taksiti) seçilemez.
 function tablo(v, o = {}) {
   const anahtar = acik + ":" + o.ad, S = secim[acik];
@@ -95,8 +97,35 @@ function tablo(v, o = {}) {
       siralar[anahtar] = !st || st[0] !== c ? [c, false] : st[1] ? null : [c, true];
       yenile();
     });
+    const tut = el("span", "tutamak");
+    tut.addEventListener("click", e => e.stopPropagation());      // sıralamayı tetiklemesin
+    tut.addEventListener("dblclick", e => {
+      e.stopPropagation();
+      delete genislik[anahtar];
+      py("sutun", anahtar, null).catch(() => {});
+      yenile();
+    });
+    tut.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      tut.setPointerCapture(e.pointerId);
+      const w = [...bas.children].map(x => x.offsetWidth), x0 = e.clientX, w0 = w[c];
+      tut.onpointermove = m => { w[c] = Math.max(40, w0 + m.clientX - x0); enVer(w); };
+      tut.onpointerup = () => {
+        tut.onpointermove = tut.onpointerup = null;
+        genislik[anahtar] = w;
+        py("sutun", anahtar, w).catch(() => {});
+      };
+    });
+    th.append(tut);
     bas.append(th);
   });
+  const enVer = w => {
+    t.classList.add("sabit-en");
+    t.style.width = w.reduce((a, b) => a + b, 0) + "px";
+    [...bas.children].forEach((th, c) => { th.style.width = w[c] + "px"; });
+  };
+  const g = genislik[anahtar];
+  if (g && g.length === v.b.length) enVer(g);      // sütun sayısı değiştiyse (ör. kişi eklendi) eskisi uygulanmaz
   let son = null;
   const boya = () => govde.querySelectorAll("tr").forEach(tr => tr.classList.toggle("secili",
     o.sec ? S[o.sec] === tr.kimlik && tr.kimlik != null : secili.has(tr.kimlik)));
@@ -349,6 +378,7 @@ async function guncellemeBak(sessiz) {
 async function basla() {
   D = await py("durum");
   temaUygula(D.tema);
+  Object.assign(genislik, D.sutunlar);
   $("surum").textContent = "Sürüm " + D.surum;
   for (const [id, ad] of D.sayfalar) {
     const b = el("button", "menu-oge", ad);

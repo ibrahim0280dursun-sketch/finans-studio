@@ -157,6 +157,10 @@ table.tablo { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
   position: sticky; top: 0; z-index: 1; text-align: left; font-weight: 600; padding: 8px 10px; white-space: nowrap; cursor: pointer;
   background: var(--yuzey); border-bottom: 1px solid var(--cam-cizgi);
 }
+.tablo .tutamak { position: absolute; top: 0; right: 0; width: 7px; height: 100%; cursor: col-resize; touch-action: none; }
+.tablo .tutamak:hover { background: var(--vurgu); }
+table.tablo.sabit-en { table-layout: fixed; }
+.tablo.sabit-en th, .tablo.sabit-en td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tablo th:hover { filter: brightness(var(--ustune)); }
 .tablo td { padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--cizgi) 45%, transparent); }
 .tablo tr:last-child td { border-bottom: 0; }
