@@ -9,3 +9,5 @@ dist/
 *.fstudio
 .pytest_cache/
 .ruff_cache/
+kurulum_kaydi.json
+*.lnk

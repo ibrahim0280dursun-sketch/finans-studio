@@ -2,15 +2,14 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.2.2**
+Sürüm: **0.3.0**
 
 ## Kurulum (Windows)
 
-1. Bilgisayarında Python 3.11 veya üstü yoksa kur: https://www.python.org/downloads/
-   Kurulumda **"Add python.exe to PATH"** kutusunu işaretle.
-2. Bu klasörü istediğin yere çıkar (ör. `Masaüstü\Claude\finans-studio`).
-3. **`kur.bat`** dosyasına çift tıkla. Paketleri kurar, masaüstüne **"Finans Studio"** kısayolunu ekler ve uygulamayı açar.
+1. GitHub'daki **Releases** sayfasından en yeni sürümün **Source code (zip)** dosyasını indirip istediğin yere aç.
+2. **`Kurulum.bat`** dosyasına çift tıkla. Python yoksa kendisi kurar, paketleri program klasöründeki `.venv` içine yükler, klasöre ve (sorarak) masaüstüne **"Finans Studio"** kısayolunu koyar ve uygulamayı açar.
 
+Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Programı kaldır**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
 
 ## İlk ayarlar
 
@@ -32,7 +31,7 @@ Sürüm: **0.2.2**
 | **Kişiler** | Kişi listesi, para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
 | **Kayıtlar** | Tüm işlemler, filtre ve arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma, **İncelenecek mailler** |
 | **Etiketler** | Etiketler ve otomatik kurallar (ör. "MIGROS" geçerse → Market) |
-| **Ayarlar** | Gmail, gelir, tema (Karanlık / Aydınlık / Mor / Özel), Excel, güncelleme, yedek |
+| **Ayarlar** | Gmail, gelir, tema (Karanlık / Aydınlık / RGB Studio / Özel), Excel, güncelleme, yedek, programı kaldır |
 
 ## Hesap mantığı
 
@@ -66,9 +65,11 @@ Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
 
 ## Güncelleme ve sürüm yayınlama
 
-Uygulama kendini günceller (RGB Studio ile aynı yöntem): açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun GitHub Releases sayfasına bakar. Yeni sürüm varsa sorar; onaylarsan veritabanını yedekler, güncelleme paketini indirip program klasörünün üstüne açar ve yeniden başlar. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
+Uygulama kendini günceller, **zip indirmez**: açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun en yeni sürümüne bakar. Yeni sürüm varsa sürüm notlarıyla sorar; onaylarsan veritabanını yedekler, o sürümde **değişen dosyaları doğrudan depodan** indirir (her dosya özetiyle doğrulanır, hepsi inmeden hiçbir şey değişmez), gerekiyorsa yeni paketleri kurar ve yeniden başlar. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
 
-Sürüm kendiliğinden yayınlanır: `main`'e bir PR birleştirilince (uygulama kodu değiştiyse) GitHub Actions yama numarasını bir artırır (0.2.0 → 0.2.1), `vX.Y.Z` etiketini atar ve güncelleme paketini (kaynak zip) Release'e ekler (`.github/workflows/release.yml`, `tools/surum_yukselt.py`). Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini elle yükselt (ör. `0.3.0`); o numara kullanılır.
+0.2.2 ve öncesi (PySide6 arayüzlü) kurulumlar bu sürüme kendiliğinden geçemez: yeni sürümü bir kez indirip `Kurulum.bat`'ı çalıştır. Veriler yerinde kalır.
+
+Sürüm kendiliğinden yayınlanır: `main`'e bir PR birleştirilince (uygulama kodu değiştiyse) GitHub Actions yama numarasını bir artırır (0.3.0 → 0.3.1), `vX.Y.Z` etiketini atar ve Release'i yayınlar (`.github/workflows/release.yml`, `tools/surum_yukselt.py`). Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini elle yükselt (ör. `0.4.0`); o numara kullanılır.
 
 ## Geliştirme
 
@@ -76,4 +77,5 @@ Sürüm kendiliğinden yayınlanır: `main`'e bir PR birleştirilince (uygulama 
 pip install -r requirements.txt pytest
 python -m pytest -q
 python run.py
+python tools/arayuz_dene.py     # arayüzü örnek veriyle tarayıcıda dener: http://127.0.0.1:8765/index.html?dev
 ```

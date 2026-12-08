@@ -1,0 +1,2 @@
+# .bat dosyalari CRLF kalmali: guncelleme dosyayi depodan bayt bayt indirir, LF ile etiketler (goto) bozulur
+*.bat -text

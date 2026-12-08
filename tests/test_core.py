@@ -185,33 +185,3 @@ def test_surum_yukseltme():
     assert next_version("0.2.0", ["v0.1.1", "v0.2.0"]) == "0.2.1"      # birleştirmede yama artar
     assert next_version("0.2.0", ["v0.2.9", "v0.2.10"]) == "0.2.11"    # sayısal karşılaştırma
     assert next_version("0.3.0", ["v0.2.5", "eski"]) == "0.3.0"        # elle yükseltilen sürüm korunur
-
-
-def test_guncelleme_paketi_program_klasorune_acilir(tmp_path, monkeypatch):
-    """CI'daki gibi 'git archive' ile üretilen zip kurulur; zip'te olmayan dosyalara dokunulmaz."""
-    import subprocess
-    from pathlib import Path
-
-    from app import updater
-    repo = Path(__file__).resolve().parents[1]
-    z = tmp_path / "paket.zip"
-    subprocess.run(["git", "archive", "--format=zip", "--prefix=Finans Studio/", "-o", str(z), "HEAD",
-                    "app", "run.py", "requirements.txt", "kur.bat", "baslat.bat", "README.md"], cwd=repo, check=True)
-    app_dir = tmp_path / "kurulu"
-    (app_dir / "app").mkdir(parents=True)
-    (app_dir / "app" / "__init__.py").write_text('VERSION = "0.0.1"', encoding="utf-8")
-    (app_dir / "requirements.txt").write_bytes((repo / "requirements.txt").read_bytes())   # aynı: pip çalışmaz
-    (app_dir / ".venv").mkdir()
-    (app_dir / ".venv" / "kalir.txt").write_text("x")
-    monkeypatch.setattr(updater, "_get", lambda url, timeout: open(url, "rb"))
-    updater.install(str(z), app_dir)
-    assert (app_dir / "run.py").is_file() and (app_dir / "app" / "ui" / "pages.py").is_file()
-    assert 'VERSION = "0.0.1"' not in (app_dir / "app" / "__init__.py").read_text(encoding="utf-8")
-    assert (app_dir / ".venv" / "kalir.txt").read_text() == "x"
-    # yanlış paket (ör. eski exe zip'i) hiçbir şeyi değiştirmeden reddedilir
-    import zipfile
-    bad = tmp_path / "exe.zip"
-    with zipfile.ZipFile(bad, "w") as f:
-        f.writestr("FinansStudio.exe", "x")
-    with pytest.raises(RuntimeError):
-        updater.install(str(bad), app_dir)

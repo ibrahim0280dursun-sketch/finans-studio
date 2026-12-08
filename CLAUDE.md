@@ -1,6 +1,6 @@
 # CLAUDE.md — Finans Studio
 
-İbrahim'in kişisel finans masaüstü uygulaması. Python 3.11+ ve PySide6 ile yazılıyor, Windows'ta çalışıyor. Kullanıcı Türkçe konuşur; arayüz metinleri ve commit mesajları Türkçe.
+İbrahim'in kişisel finans masaüstü uygulaması. Python 3.11+ ile yazılıyor; arayüz HTML/CSS/JS, pywebview (WebView2) penceresinde açılıyor (RGB Studio ile aynı yöntem), Windows'ta çalışıyor. Kullanıcı Türkçe konuşur; arayüz metinleri ve commit mesajları Türkçe.
 
 ## Tasarım
 
@@ -13,18 +13,22 @@
 - `app/parsers/garanti_ekstre.py` → ekstre PDF'i, Paracard hesap özeti ve para transferi maili. Satır toplamı ekstredeki dönem borcunu tutmalı (testte kontrol ediliyor).
 - `app/parsers/garanti.py` → anlık işlem bildirimi ayrıştırıcı ve maildeki kullanılabilir limit (`parse_limit`). Emin değilse `None` döner, mail "incelenecek" listesine düşer. Günlük özet mailleri işlem olarak sayılmaz. Ekstre satırı, anlık mailden eklenmiş aynı işlemi çiftlemez (`sync.py`).
 - `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası.
-- `app/theme/` → paletten QSS üretir. Arayüzden bağımsızdır, RGB Studio ile ortak kullanılabilir.
-- `app/ui/` → PySide6 ekranları. Veri değişince sayfa `changed` sinyali yayar, ana pencere yeniler. Kredi kartları ve Krediler (avans hesabı dahil) `pages_kredi.py`, bölme/limit pencereleri `dialogs_kredi.py`.
+- `app/theme/` → hazır temalar ve RGB Studio ile ortak tema galerisi. Palet `Kopru._tema` içinde CSS değişkenlerine çevrilir.
+- `app/kopru.py` → arayüzün Python tarafı (pywebview `js_api`). Üç genel kapı: `sayfa(ad, yıl, ay, seçim)` → `_s_<ad>` ekranın bütün verisini döndürür; `form(ad, kimlik, ek)` → `_f_<ad>` pencerenin alanlarını; `kaydet(...)` → `_k_<ad>` doğrular ve yazar. Gerisi tek tek eylemler (`sil`, `ata`, `mail_cek`, `guncelle`...). Yalnızca JSON alır/döndürür; kullanıcıya gösterilecek hata `raise Hata(...)` ile verilir ve `{"hata": ...}` olarak döner. Alt çizgisiz her yöntem sayfaya açıktır; nesne alanları `_` ile başlamalı.
+- `app/arayuz/` → `index.html` (kabuk), `stil.css` (en üstte değişkenler), `kopru.js` (ortak parçalar: `py`, `yap`, `tablo`, `formAc`, `onay`, `bildir`, `yenile`), `sayfalar.js` (ekranlar: `SAYFA.<ad> = (veri, seçim) => [öğeler]`). Sayfaya yazı `el()` / `textContent` ile yazılır (mail konusu HTML sayılmaz). Para kuruş, tarih ISO gider; biçimi ve sıralamayı sayfa yapar. Yeni ekran / pencere: `kopru.py`'ye `_s_` / `_f_` + `_k_`, `sayfalar.js`'e çizim.
+- `tools/arayuz_dene.py` → arayüzü örnek veriyle tarayıcıda dener (gerçek veriye dokunmaz). JS tarafı pytest'te görünmez: arayüz değişikliğini bununla dene.
+- `Kurulum.bat` + `kurulum.py`, `Kaldir.bat` + `kaldirma.py` → RGB Studio'nun kurulum / kaldırma düzeni; paketler `.venv` içinde. Kurulanlar `kurulum_kaydi.json`'a yazılır. `.git` olan klasör kaldırmada silinmez.
 - Kişilere bölme `splits` tablosundadır (işlem / taksit / kredi). Taksit ve kredide pay aylıktır; kalan kısım kullanıcınındır. Kişi borcu, 12 aylık plan ve ileriye dönük borç `calc.py` içinde paylardan hesaplanır.
 
 ## Kurallar
 
 - Gmail'de **asla** yazma işlemi yapma (readonly select + `BODY.PEEK`). Banka maillerine dokunulmaz.
-- SQLite bağlantısı yalnızca ana iş parçacığında kullanılır. Ağ işleri `QThread` içinde yapılır, sonuç sinyalle döner.
+- pywebview her JS çağrısını ayrı iş parçacığında yapar: tek SQLite bağlantısı `Kopru._kilit` ile sıraya girer (dosyanın sonundaki `_kilitli`). Ağ işleri (`mail_cek`, `guncelle`) kilidi yalnızca veritabanına dokunurken alır.
+- `webview.start()` özel modda kalmalı: `private_mode=False` sabit 42001 portunu kullanır ve açık RGB Studio ile çakışır.
 - Şifreler `keyring` ile saklanır, asla diske ya da log'a yazılmaz.
 - Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle.
 - Gerçek mail örnekleri `tests/fixtures/mails/` altına **anonimleştirilmiş** olarak konur (isim, kart numarası, hesap bilgisi silinmiş).
-- Uygulama kendini Release'teki kaynak zip'inden günceller (`app/updater.py`, RGB Studio ile aynı yöntem); exe paketi yok. Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
+- Güncelleme zip'siz (`app/updater.py`): en yeni sürüm etiketinin dosya listesi okunur, yerelde farklı olan dosyalar doğrudan depodan indirilir (git özetiyle doğrulanır). Yalnızca `updater.SYNC` içindeki yollar güncellenir; kullanıcıya gitmesi gereken yeni bir kök dosya eklersen oraya da ekle. `.bat` dosyaları depoda CRLF kalır (`.gitattributes`). Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
 
 ## Sıradaki işler
 

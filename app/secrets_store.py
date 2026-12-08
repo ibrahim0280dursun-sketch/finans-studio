@@ -17,7 +17,7 @@ class Secrets:
 
     def set(self, account: str, password: str):
         if not self._kr:
-            raise RuntimeError("'keyring' paketi kurulu değil (kur.bat'ı yeniden çalıştır).")
+            raise RuntimeError("'keyring' paketi kurulu değil (Kurulum.bat'ı yeniden çalıştır).")
         self._kr.set_password(SERVICE, account, password)
 
     def get(self, account: str) -> str | None:

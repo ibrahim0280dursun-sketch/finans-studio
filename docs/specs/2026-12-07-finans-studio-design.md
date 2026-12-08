@@ -206,3 +206,13 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 7. **Paylaşım dosyası + PDF özet** ikilisi.
 8. **Mail çekme açılışta ve butonla** yapılır, arka plan zamanlayıcı yok.
 9. **İlk iş:** Gerçek Garanti maillerinden anonimleştirilmiş örnekler toplanır, ayrıştırıcılar bunlarla test edilir.
+
+---
+
+## Ek (2026-12-08, v0.3.0): HTML arayüz, zip'siz güncelleme, RGB Studio kurulum düzeni
+
+İbrahim'in isteğiyle üç karar değişti; bu ek, yukarıdaki ilgili bölümlerin yerine geçer.
+
+- **Arayüz:** PySide6 kaldırıldı. Arayüz HTML/CSS/JS; RGB Studio'daki gibi pywebview (WebView2) penceresinde açılır ve onun görsel dilini kullanır (cam kartlar, aynı CSS değişken adları, ortak tema galerisi). Veri, hesap, mail ve ayrıştırıcı kodu değişmedi. Ekranlar ve özellikler aynı; tablo sütun genişliklerinin saklanması bırakıldı (HTML tablo kendisi sığdırır).
+- **Güncelleme:** Release'e zip konmaz. Uygulama yeni sürümün dosya listesini okur, yalnızca değişen dosyaları doğrudan depodan indirir ve doğrular.
+- **Kurulum / kaldırma:** RGB Studio düzeni (`Kurulum.bat` + `kurulum.py`, `Kaldir.bat` + `kaldirma.py`, `kurulum_kaydi.json`). Fark: paketler bilgisayardaki Python'a değil program klasöründeki `.venv`'e kurulur; RGB Studio'daki adı ve simgesi değiştirilmiş exe hazırlanmaz.
