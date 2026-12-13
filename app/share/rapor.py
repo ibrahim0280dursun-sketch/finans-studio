@@ -6,7 +6,7 @@ from io import BytesIO, StringIO
 
 from openpyxl import Workbook
 
-from app.data import analiz
+from app.data import analiz, tahmin, takip
 from app.data.db import Database
 from app.data.money import fmt_tl, month_label
 from app.share.excel_export import TL_FMT, _header, _widths
@@ -21,6 +21,7 @@ def bolumler(db: Database, y: int, m: int) -> list[tuple[str, list[str], list[li
     o, s, mk = analiz.ay_ozeti(db, y, m), analiz.saglik_puani(db, y, m), analiz.maas_yeterliligi(db, y, m)
     kar, va = analiz.harcama_karsilastirma(db, y, m), analiz.varliklar(db)
     hs, kes = analiz.hesap_ozeti(db), analiz.kesintiler(db, y)
+    ns = tahmin.net_servet(db)
     return [
         ("Özet", ["Kalem", "Tutar"],
          [["Gelir", o["gelir"]], ["Harcama", o["degisken"]], ["Fatura ve ödeme", o["fatura"]],
@@ -40,6 +41,14 @@ def bolumler(db: Database, y: int, m: int) -> list[tuple[str, list[str], list[li
         ("Hesaplar", ["Hesap", "Tür", "Bakiye"], [r[:3] for r in hs["satirlar"]] + [["Net", "", hs["toplam"]]]),
         (f"Kesintiler {y}", ["Tarih", "Açıklama", "Tür", "Tutar"],
          [["", "Maaş kesintisi (aylık, brüt - net)", "MAAŞ", kes["maas"]], *kes["satirlar"]]),
+        ("Yorumlar", ["Yorum"], [[x] for x in takip.yorumlar(db, y, m)]),
+        ("Net servet", ["Kalem", "Tutar"], [*ns["satirlar"], ["Net", ns["net"]]]),
+        ("Nakit akışı", ["Ay", "Gelir", "Kişilerden", "Taksit ve kredi", "Abonelik", "Tahmini harcama", "Elde kalan"],
+         [[s[a] for a in ("ay", "gelir", "kisiler", "taksit_kredi", "abonelik", "harcama", "bakiye")] for s in tahmin.nakit_akisi(db)["satirlar"]]),
+        ("Bütçeler", ["Etiket", "Aylık sınır", "Kullanılan", "Durum"],
+         [[b["ad"], b["tutar"], b["kullanilan"], b["durum"]] for b in takip.butceler(db, y, m)]),
+        ("Abonelikler", ["Abonelik", "Tutar", "Yıllık", "Sonraki ödeme"],
+         [[a["ad"], a["guncel"], a["yillik"], a["sonraki"].isoformat()] for a in takip.abonelikler(db)]),
     ]
 
 

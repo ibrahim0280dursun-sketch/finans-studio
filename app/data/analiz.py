@@ -12,7 +12,8 @@ from app.data.db import GELIR, IADE, KART_ODEMESI, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
 BIRIMLER = {"USD": "Dolar", "EUR": "Euro", "XAU": "Gram altın"}
-LISTELER = {"hedef": "hedefler", "varlik": "varliklar", "hesap": "hesaplar"}   # silme / düzenleme anahtarı -> ayar
+LISTELER = {"hedef": "hedefler", "varlik": "varliklar", "hesap": "hesaplar",
+            "butce": "butceler", "abonelik": "abonelikler", "iade": "iadeler", "beklenen": "beklenenler"}   # silme / düzenleme anahtarı -> ayar
 # tek başına işletmeyi anlatmayan başlangıçlar: bunlardan kural öğrenilmez
 GENEL = ("HAVALE", "EFT", "FAST", "PARA", "ODEME", "NAKIT", "ATM", "TRANSFER", "GELEN", "GIDEN")
 KESINTI_ANAHTAR = ("BSMV", "KKDF", "VERGI", "STOPAJ", "DAMGA", "FAIZ", "KOMISYON")
@@ -186,7 +187,7 @@ def hesap_ozeti(db: Database) -> dict:
     for a in calc.advance_statuses(db):
         otomatik.append([a.name, "Avans", -a.debt, ""])
     elle = db.get_json("hesaplar", [])
-    satirlar = otomatik + [[h["ad"], h["tur"], h["bakiye"], ""] for h in elle]
+    satirlar = otomatik + [[h["ad"], h["tur"], -h["bakiye"] if h["tur"] == "Diğer borç" else h["bakiye"], ""] for h in elle]
     kimlik = [None] * len(otomatik) + list(range(len(elle)))
     return {"satirlar": satirlar, "kimlik": kimlik, "toplam": sum(r[2] for r in satirlar)}
 

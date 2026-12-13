@@ -2,7 +2,7 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.3.1**
+Sürüm: **0.4.0**
 
 ## Kurulum (Windows)
 
@@ -29,7 +29,9 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 | Ekran | Ne var |
 |---|---|
 | **Bu Ay** | Gelir / Harcama / Ödeme / Kalan, etiket dağılımı, kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**, bu ay düşen taksitler |
-| **Analiz** | Sağlık puanı, maaş yeterliliği, aylık karşılaştırma, hedefler, döviz ve altın, hesaplar, kesintiler, kategori öğrenme, rapor |
+| **Plan** | 6 aylık nakit akışı tahmini, finansal takvim, "bunu alırsam?" senaryosu, kredi erken kapatma, beklenen gelirler |
+| **Takip** | Kategori bütçeleri, abonelikler ve zamlar, beklenen iadeler, alışılmadık ve mükerrer olabilecek kayıtlar |
+| **Analiz** | Yorumlar, net servet, sağlık puanı, maaş yeterliliği, aylık karşılaştırma, hedefler, döviz ve altın, hesaplar, kesintiler, kategori öğrenme, rapor |
 | **Borçlar** | Taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, bilinmeyen tarih/tutar hesaplayıcısı |
 | **Kişiler** | Kişi listesi, para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
 | **Kayıtlar** | Tüm işlemler, filtre ve arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma, **İncelenecek mailler** |

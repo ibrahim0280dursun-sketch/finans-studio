@@ -9,9 +9,150 @@ const borcBol = id => { const [t, i] = String(id).split(":"); return [t, +i]; };
 const sureli = (S, anahtar, liste, etiket, sayi = true) =>
   secimKutusu(liste, S[anahtar], d => { S[anahtar] = sayi ? +d : d; yenile(); }, etiket);
 
+const planGirdi = { taksit: 6 }, planSonuc = {};         // Plan > senaryo ve borç kapatma: yenilemede silinmesin
+
+// --- Plan ve Takip'in ortak parçaları
+const lira = t => para(t) || "0 ₺";
+const aciklama = yazi => el("p", "aciklama", yazi);
+const buyuk = (yazi, sinif = "") => el("div", "buyuk " + sinif, yazi);
+// Elle girilen liste: çift tıkla düzenle, seçip sil
+const liste = (tur, veri, ekle, bos) => {
+  const t = tablo(veri, { ad: tur, bos, cift: id => formAc(tur, id) });
+  const sec = is => () => { const ids = seciliSatirlar(t); if (ids) is(ids); };
+  return [t, dizi(dugme(ekle, "ana kucuk", () => formAc(tur)), dugme("Düzenle", "kucuk", sec(ids => formAc(tur, ids[0]))),
+    dugme("Sil", "tehlike kucuk", sec(ids => silSor(tur, ids, "Seçili kayıt silinsin mi?"))))];
+};
+// Tek serilik sütun grafik. seri: [[ay, kuruş]]. Üstüne gelince / dokununca değeri üstte yazar; secili: ilk yazılan sıra.
+function grafik(seri, ad, secili = seri.length - 1) {
+  const kutu = el("div", "grafik"), okuma = el("p", "okuma"), alan = el("div", "alan-ciz"), eksen = el("div", "eksen");
+  const ust = Math.max(0, ...seri.map(s => s[1])), alt = Math.min(0, ...seri.map(s => s[1])), boy = ust - alt || 1;
+  alan.setAttribute("role", "group");
+  alan.setAttribute("aria-label", ad);
+  const oku = i => {
+    okuma.replaceChildren(el("span", null, seri[i][0] + ": "), el("strong", null, lira(seri[i][1])));
+    [...alan.children].forEach((b, j) => b.classList.toggle("secili", i === j));
+  };
+  seri.forEach(([ay, t], i) => {
+    const b = el("button", "sutun" + (t < 0 ? " eksi" : "")), dolu = el("span");
+    b.type = "button";
+    b.setAttribute("aria-label", `${ay}: ${lira(t)}`);
+    dolu.style.height = Math.abs(t) / boy * 100 + "%";
+    dolu.style.bottom = (t < 0 ? (t - alt) : -alt) / boy * 100 + "%";
+    b.append(dolu);
+    for (const o of ["mouseenter", "focus", "click"]) b.addEventListener(o, () => oku(i));
+    alan.append(b);
+    eksen.append(el("span", null, ay.slice(0, 3)));
+  });
+  alan.style.setProperty("--sifir", -alt / boy * 100 + "%");
+  kutu.append(okuma, alan, eksen);
+  if (seri.length) oku(Math.min(secili, seri.length - 1));
+  return kutu;
+}
+
+// Deneme formu: kaydetmez, Python'dan gelen cümleyi (ve varsa tabloyu) altına yazar
+function deneme(eylem, alanlar, yazi) {
+  const cikti = el("div", "cikti");
+  const yazdir = () => {
+    const r = planSonuc[eylem];
+    if (r) cikti.replaceChildren(el("p", "metin" + (r.hata ? " kotu" : ""), r.hata || r.metin), ...(r.tablo ? [tablo(r.tablo, { ad: eylem })] : []));
+  };
+  cikti.setAttribute("role", "status");
+  yazdir();
+  const girisler = alanlar.map(a => {
+    const l = alan({ ...a, deger: planGirdi[a.ad] ?? a.deger });
+    l.giris.id = eylem + "-" + a.ad;
+    planGirdi[a.ad] = l.giris.value;
+    l.giris.addEventListener("input", () => { planGirdi[a.ad] = l.giris.value; });
+    return l;
+  });
+  return [...girisler, dugme(yazi, "ana", async () => {
+    try { planSonuc[eylem] = await py(eylem, planGirdi); } catch (e) { planSonuc[eylem] = { hata: e.message }; }
+    yazdir();
+  }), cikti];
+}
+
+function aylikTakvim(gunluk) {
+  const kutu = el("div", "takvim"), bas = (new Date(yil, ay - 1, 1).getDay() + 6) % 7, son = new Date(yil, ay, 0).getDate();
+  const enCok = Math.max(1, ...Object.values(gunluk));
+  for (const g of ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"]) kutu.append(el("div", "gun-adi", g));
+  for (let i = 0; i < bas; i++) kutu.append(el("div"));
+  for (let g = 1; g <= son; g++) {
+    const iso = `${yil}-${String(ay).padStart(2, "0")}-${String(g).padStart(2, "0")}`, t = gunluk[iso], h = el("div", "gun" + (iso === D.bugun ? " bugun" : ""));
+    h.append(el("span", null, g));
+    if (t) {
+      h.classList.add("dolu");
+      h.style.setProperty("--yogunluk", 12 + 38 * t / enCok + "%");
+      h.title = `${tarih(iso)}: ${lira(t)} çıkış`;
+      h.append(el("strong", null, (t / 100).toLocaleString("tr-TR", { notation: "compact", maximumFractionDigits: 1 }).replace(/\s/g, "")));
+    }
+    kutu.append(h);
+  }
+  return kutu;
+}
+
+SAYFA.plan = v => {
+  const { akis: a, takvim: t } = v, son = a.seri[a.seri.length - 1];
+  return [
+    kart("Nakit akışı tahmini",
+      buyuk(`${son[0]} sonunda elinde tahmini ${lira(son[1])}`, son[1] < 0 ? "kotu" : ""),
+      ...(a.hesap_var ? [] : [aciklama("Banka ve nakit bakiyeni yazmadığın için tahmin 0 ₺'den başlıyor. Analiz > Hesaplar'dan ekle.")]),
+      ...(a.gelir ? [] : [aciklama("Aylık gelir yazılmamış; maaş hesaba katılmadı.")]),
+      grafik(a.seri, "Ay sonunda elde kalan tahmini para"),
+      tablo(v.akis.tablo, { ad: "akis" }),
+      aciklama(`Başlangıç: banka ve nakitten birikmiş kart borcu düşülünce ${lira(a.baslangic)}. Bu ayın yalnızca kalan günleri sayılır. `
+        + (a.gecmis_ay ? `Harcama, kaydı olan son ${a.gecmis_ay} ayın ortalamasıdır.` : "Önceki aylarda kayıt yok; bu ayın harcaması kullanıldı.")),
+      dizi(dugme("Maaş ve maaş günü", "kucuk", () => formAc("maas")), el("span", "aciklama", `Her ayın ${a.gun}. günü ${lira(a.gelir)}`))),
+    kart("Finansal takvim",
+      aciklama(`Bu ay para girişi ${lira(t.giris)}, çıkışı ${lira(t.cikis)}. Kartla yapılan harcama ve taksitin parası kartın son ödeme gününde çıkar.`),
+      yan("takvimli", aylikTakvim(t.gunluk), tablo(t.tablo, { ad: "takvim", bos: "Bu ay için kayıt yok" }))),
+    yan("",
+      kart("Senaryo: bunu alırsam?", aciklama("Hiçbir şey kaydedilmez, yalnızca sonraki 6 ay hesaplanır."),
+        ...deneme("senaryo", [{ ad: "ad", etiket: "Ne alıyorsun?", ipucu: "ör. Telefon" }, { ad: "tutar", etiket: "Tutar (₺)", ipucu: "ör. 25.000" },
+          { ad: "taksit", etiket: "Taksit sayısı", tur: "sayi", enaz: 1, encok: 60 }, { ad: "tarih", etiket: "İlk taksit", tur: "tarih", deger: D.bugun }], "Dene")),
+      kart("Borç kapatma", aciklama("Ara ödeme yaparsan kredinin kaç ay erken biteceği. Tahminidir; kesin tutarı ve varsa erken kapatma ücretini banka söyler."),
+        ...(v.kredi_sec.length ? deneme("borc_kapat", [{ ad: "kredi", etiket: "Kredi", tur: "secim", secenekler: v.kredi_sec },
+          { ad: "ek", etiket: "Ara ödeme (₺)", ipucu: "ör. 20.000" }], "Hesapla") : [aciklama("Süren kredi yok.")]))),
+    kart("Borcun azalışı", aciklama("Ay sonlarında kalan toplam taksit ve kredi ödemesi."), grafik(v.azalma, "Kalan borç", 0),
+      tablo(v.krediler, { ad: "plan_kredi", bos: "Kredi yok" })),
+    kart("Beklenen gelirler", ...liste("beklenen", v.beklenenler, "+ Beklenen gelir", "Beklenen gelir yok")),
+    kart("Taksitlerde tarih ve tutarlar", aciklama("Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz."),
+      tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
+  ];
+};
+
+SAYFA.takip = v => {
+  const supheli = { kopya: "Mükerrer olabilir", anomali: "Alışılmadık tutar" };
+  const butceler = v.butceler.map(b => {
+    const s = el("div", "cubuk"), yol = el("div", "yol"), dolu = el("div", "dolu " + ({ "aşıldı": "asildi", "sınıra yakın": "yakin" }[b.durum] || "uygun"));
+    dolu.style.width = Math.min(100, b.yuzde) + "%";
+    yol.append(dolu);
+    s.append(el("span", "isim", b.ad), yol, el("span", "tutar", `%${b.yuzde}`));
+    return s;
+  });
+  return [
+    kart("Kategori bütçeleri", ...butceler, ...liste("butce", v.butce_tablo, "+ Bütçe", "Henüz bütçe yok")),
+    kart("Abonelikler ve düzenli ödemeler", aciklama(`Yıllık toplam ${lira(v.abonelikler.yillik)}.`),
+      ...liste("abonelik", v.abonelikler.tablo, "+ Abonelik", "Henüz abonelik yok"),
+      ...(v.abonelikler.oneriler.length ? [aciklama("Her ay bir kez gelen ödemeler bulundu. Abonelik mi?")] : []),
+      ...v.abonelikler.oneriler.map(o => dizi(el("span", "metin", `${o.kalip}: ${lira(o.tutar)}, son aylarda ${o.adet} kez`),
+        dugme("Ekle", "ana kucuk", () => formAc("abonelik", null, { kalip: o.kalip, tutar: o.tutar, tarih: o.tarih })),
+        dugme("Abonelik değil", "kucuk", () => yap("yoksay", "abonelik:" + o.kalip))))),
+    kart("Kontrol edilecek kayıtlar",
+      ...(v.supheliler.length ? [] : [aciklama("Bu ay şüpheli kayıt yok. Aynı mail iki kez gelirse zaten kaydedilmez.")]),
+      ...v.supheliler.map(s => dizi(el("span", "metin", `${supheli[s.tur]}: ${tarih(s.tarih)} ${s.ad}, ${lira(s.tutar)}. ${s.neden}.`),
+        dugme("Sorun yok", "kucuk", () => yap("yoksay", `${s.tur}:${s.id}`)),
+        dugme("Kaydı sil", "tehlike kucuk", () => silSor("islem", [s.id], `${s.ad} (${lira(s.tutar)}) kaydı silinsin mi?`))))),
+    kart("İade ve iptal", ...liste("iade", v.iadeler, "+ İade bekliyorum", "Beklenen iade yok"),
+      ...v.iptaller.map(p => dizi(el("span", "metin", `${p.ad} için iade geldi ama ${lira(p.kalan)} taksiti sürüyor. İptal edildiyse planı sil.`),
+        dugme("Planı sil", "tehlike kucuk", () => silSor("taksit", [p.id], `${p.ad} taksit planı silinsin mi?`)),
+        dugme("Taksit sürüyor", "kucuk", () => yap("yoksay", "plan:" + p.id)))),
+      aciklama(`Bu ay gelen iadeler: ${lira(v.gelen_iade.toplam)}`), tablo(v.gelen_iade.tablo, { ad: "gelen_iade", bos: "Bu ay iade yok" })),
+  ];
+};
+
 SAYFA.buay = v => {
   const ozet = el("div", "ozet");
-  for (const [ad, tutar, alt, sinif] of v.ozet) {
+  for (const [ad, tutar, alt, sinif] of [...v.ozet, ...v.gosterge]) {
     const k = el("section", "kart");
     k.append(el("div", "ad", ad), el("div", "deger " + sinif, para(tutar) || "0 ₺"), el("div", "alt", alt));
     ozet.append(k);
@@ -27,6 +168,10 @@ SAYFA.buay = v => {
   });
   return [
     ozet,
+    ...(v.uyarilar.length ? [kart("Dikkat", ...v.uyarilar.map(u => el("p", "metin uyari", u)), dugme("Takip ekranını aç", "kucuk", () => git("takip")))] : []),
+    yan("",
+      kart("Harcama ve ödemeler, son 12 ay", grafik(v.trend, "Aylık harcama ve ödeme toplamı")),
+      kart("Ay sonunda elde kalan (tahmin)", grafik(v.akis, "Ay sonunda elde kalan tahmini para", 0))),
     yan("genis-dar",
       kart("Etiketlere göre", ...(cubuklar.length ? cubuklar : [el("p", "aciklama", "Bu ay etiketli harcama yok.")])),
       kart("Kişiler bu ay",
@@ -42,19 +187,13 @@ SAYFA.buay = v => {
 
 SAYFA.analiz = v => {
   const { saglik: s, maas: m, kesinti: k } = v;
-  const lira = t => para(t) || "0 ₺";
-  const aciklama = yazi => el("p", "aciklama", yazi);
-  const buyuk = (yazi, sinif = "") => el("div", "buyuk " + sinif, yazi);
-  // Elle girilen liste: çift tıkla düzenle, seçip sil
-  const liste = (tur, veri, ekle, bos) => {
-    const t = tablo(veri, { ad: tur, bos, cift: id => formAc(tur, id) });
-    const sec = is => () => { const ids = seciliSatirlar(t); if (ids) is(ids); };
-    return [t, dizi(dugme(ekle, "ana kucuk", () => formAc(tur)), dugme("Düzenle", "kucuk", sec(ids => formAc(tur, ids[0]))),
-      dugme("Sil", "tehlike kucuk", sec(ids => silSor(tur, ids, "Seçili kayıt silinsin mi?"))))];
-  };
   const renk = { yeterli: "iyi", yetersiz: "kotu" }[m.durum] || "";
   const rapor = (yazi, tur) => dugme(yazi, "kucuk", () => yap("rapor", yil, ay, tur));
   return [
+    yan("",
+      kart("Bu ay ne oldu?", ...v.yorumlar.map(y => el("p", "metin yorum", y))),
+      kart("Net servet", buyuk(lira(v.servet.net), v.servet.net < 0 ? "kotu" : ""),
+        aciklama(`Varlıklar ${lira(v.servet.varlik)} − borçlar ${lira(v.servet.borc)}`), tablo(v.servet.tablo, { ad: "servet", bos: "Kayıt yok" }))),
     yan("",
       kart("Finansal sağlık puanı", buyuk(s.puan == null ? "Hesaplanamadı" : `${s.puan} / 100`, s.puan == null ? "" : s.puan >= 70 ? "iyi" : s.puan < 40 ? "kotu" : ""),
         ...(s.mesaj ? [aciklama(s.mesaj)] : [tablo(s.tablo, { ad: "saglik" })])),
@@ -184,6 +323,7 @@ SAYFA.kisiler = (v, S) => {
         dugme(v.arsivde ? "Arşivden çıkar" : "Arşivle", "", arsivle),
         dugme("+ Para verdim", "ana", () => formAc("hareket", null, { tur: "verdim", kisi: S.kisi })),
         dugme("+ Geri aldım", "", () => formAc("hareket", null, { tur: "aldim", kisi: S.kisi })),
+        dugme("+ Ortak harcama", "", () => formAc("ortak")), dugme("Borcu kapat", "", kisi(id => formAc("kapat", id))),
         el("span", "esnek"),
         onayKutusu("Arşivlenenleri göster", S.arsiv, a => { S.arsiv = a; yenile(); }),
         dugme("Paylaş (.fstudio)", "", kisi(id => yap("paylas", id, null)))),
@@ -226,6 +366,7 @@ SAYFA.kayitlar = (v, S) => {
       dugme("Etiket ver", "", secili(s => formAc("toplu_etiket", null, { ids: s }))),
       dugme("Kişiye ata", "", secili(s => formAc("ata", null, { hedef: "islem", ids: s }))),
       dugme("Kişiye verdim yap", "", secili(s => formAc("tasi", null, { ids: s }), "Önce bir havale ya da nakit çekim kaydı seç.")),
+      dugme("İade bekliyorum", "", secili(s => formAc("iade", null, { islem: s[0] }))),
       el("span", "esnek"),
       dugme("Seçilenleri paylaş", "", secili(s => yap("paylas", null, s), "Önce paylaşmak istediğin kayıtları seç (Ctrl/Shift ile çoklu).")),
       dugme("İçe aktar (.fstudio)", "", () => yap("ice_aktar"))),

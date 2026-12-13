@@ -19,7 +19,7 @@ HEDEF = KOK / "build" / "web"
 PYODIDE = KOK / "build" / "pyodide"
 
 BAS = """<meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="claude:search" content="Kişisel finans uygulaması prototipi. Örnek veriyle aylık durum, finansal sağlık puanı, maaş yeterliliği, harcama karşılaştırması, hedef birikim, döviz ve altın, hesaplar, kesintiler ve rapor denenir. Koyu temalı, menülü uygulama ekranı.">
+  <meta name="claude:search" content="Kişisel finans uygulaması prototipi. Örnek veriyle aylık durum, nakit akışı tahmini, finansal takvim, bütçeler, abonelikler, finansal sağlık puanı, maaş yeterliliği, harcama karşılaştırması, hedef birikim, döviz ve altın, hesaplar, kesintiler ve rapor denenir. Koyu temalı, menülü uygulama ekranı.">
   <link rel="stylesheet" href="stil.css">
   <style>
     #acilis { overflow-wrap: anywhere; position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; gap: 10px; text-align: center; padding: 24px; background: var(--zemin); }
@@ -130,7 +130,7 @@ cagir`);
         if (["mail_cek", "bastan_cek", "guncelle", "kaldir", "yedekle", "galeri_ac"].includes(ad) || args[0] === "gmail") return kapali;
         const r = JSON.parse(cagir(ad, JSON.stringify(args)));
         if (ad === "acilis") {
-          setTimeout(() => git("analiz"));
+          setTimeout(() => git("buay"));
           return { mesaj: "Örnek veri. Sayfa yenilenince sıfırlanır." };
         }
         return ad === "rapor" || ad === "excel" ? indir(r) : r;

@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from app import VERSION, updater
-from app.data import analiz, calc
+from app.data import analiz, calc, tahmin, takip
 from app.data.db import (ALDIM, AVANS_KULLANIM, AVANS_ODEME, HARCAMA, IADE, ODEME, PAY_ISLEM, PAY_KREDI,
                          PAY_TAKSIT, TURLER, VERDIM, Database, _norm)
 from app.data.money import fmt_tl, month_bounds, month_label, parse_tl
@@ -29,7 +29,7 @@ from app.share import excel_export, rapor, share_file
 from app.theme import gallery
 from app.theme.themes import ALIASES, BUTTON_DEFAULTS, CUSTOM, PALETTE_KEYS, THEMES, palette, theme_names
 
-SAYFALAR = (("buay", "Bu Ay"), ("analiz", "Analiz"), ("borclar", "Borçlar"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler"),
+SAYFALAR = (("buay", "Bu Ay"), ("plan", "Plan"), ("takip", "Takip"), ("analiz", "Analiz"), ("borclar", "Borçlar"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler"),
             ("kisiler", "Kişiler"), ("kayitlar", "Kayıtlar"), ("etiketler", "Etiketler"), ("ayarlar", "Ayarlar"))
 # tema rengi -> arayuz/stil.css değişkeni (RGB Studio ile aynı adlar)
 CSS_VARS = {"bg": "--zemin", "card": "--kart", "surface": "--yuzey", "line": "--cizgi", "accent": "--vurgu",
@@ -41,6 +41,7 @@ DONEMLER = ["Seçili ay", "Gelecek ay", "Tümü"]
 ARALIKLAR = ["Seçili ay", "Son ekstreden beri", "Tümü"]
 DUGME_AYAR = (("hover", "Düğme: üzerine gelince açılma (%)", 0, 60), ("press", "Düğme: tıklayınca koyulaşma (%)", 0, 60),
               ("outline", "Düğme çerçevesi (px)", 0, 6), ("radius", "Köşe yuvarlaklığı (px)", 0, 16))
+HESAP_TUR = ("Banka", "Nakit", "Diğer alacak", "Diğer borç")
 FSTUDIO = ("Finans Studio paylaşım (*.fstudio)",)
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
 
@@ -255,6 +256,9 @@ class Kopru:
                      ["Ödeme", s.odeme, "fatura, kredi vb.", ""],
                      ["Kalan", s.kalan, f"kişilere net {fmt_tl(s.kisilere_net)}" if s.kisilere_net else "",
                       "iyi" if s.kalan >= 0 else "kotu"]],
+            "gosterge": tahmin.gostergeler(db, today), "uyarilar": takip.uyarilar(db, y, m, today),
+            "trend": tahmin.harcama_trendi(db, y, m),
+            "akis": [[s["ay"], s["bakiye"]] for s in tahmin.nakit_akisi(db, today)["satirlar"]],
             "etiketler": [list(r) for r in calc.tag_breakdown(db, y, m)],
             "kisiler": _t(["Kişi", "Bu ay", "Toplam borç"], [[b.name, b.bu_ay, b.toplam] for b in pb], para=(1, 2)),
             "ekstreler": _t(["Kart", "Dönem borcu", "Asgari", "Son ödeme", "Kalan gün"],
@@ -540,7 +544,11 @@ class Kopru:
         s, hd = analiz.saglik_puani(db, y, m), analiz.hedefler(db, y, m)
         kar = analiz.harcama_karsilastirma(db, y, m)
         va, hs, kes = analiz.varliklar(db), analiz.hesap_ozeti(db), analiz.kesintiler(db, y)
+        ns = tahmin.net_servet(db)
         return {
+            "yorumlar": takip.yorumlar(db, y, m),
+            "servet": {"net": ns["net"], "varlik": ns["varlik"], "borc": ns["borc"],
+                       "tablo": _t(["Kalem", "Tutar"], ns["satirlar"], para=(1,))},
             "saglik": {"puan": s["puan"], "mesaj": s["mesaj"],
                        "tablo": _t(["Ölçüt", "Puan", "Açıklama"], [[p[0], f"{p[2]} / {p[1]}", p[3]] for p in s["parcalar"]])},
             "maas": analiz.maas_yeterliligi(db, y, m),
@@ -562,6 +570,63 @@ class Kopru:
                          "tablo": _t(["Hesap", "Tür", "Bakiye", "Not"], hs["satirlar"], hs["kimlik"], para=(2,))},
             "kesinti": {"toplam": kes["toplam"], "brut": kes["brut"], "net": kes["net"], "maas": kes["maas"], "aylik": _t(["Ay", "Toplam"], kes["aylik"], para=(1,)),
                         "satirlar": _t(["Tarih", "Açıklama", "Tür", "Tutar"], kes["satirlar"], para=(3,), tarih=(0,))},
+        }
+
+    def _s_plan(self, y, m, sec):
+        db = self._db
+        na, tk = tahmin.nakit_akisi(db), tahmin.takvim(db, y, m)
+        loans = db.loans()
+        kr = []
+        for ln in loans:
+            d = tahmin.kredi_durumu(ln)
+            kr.append([f"{ln['bank']} - {ln['description']}", d["kalan_taksit"], d["kalan_odeme"],
+                       f"%{takip.yuzde(round(d['oran'] * 100, 2))}" if d["oran"] else "bilinmiyor", d["anapara"], d["kalan_odeme"] - d["anapara"]])
+        bek = db.get_json("beklenenler", [])
+        return {
+            "akis": {"baslangic": na["baslangic"], "hesap_var": na["hesap_var"], "gecmis_ay": na["gecmis_ay"],
+                     "gelir": int(db.get_setting("aylik_gelir", "0") or 0), "gun": tahmin._maas_gunu(db),
+                     "seri": [[s["ay"], s["bakiye"]] for s in na["satirlar"]],
+                     "tablo": _t(["Ay", "Gelir", "Kişilerden", "Taksit ve kredi", "Abonelik", "Tahmini harcama", "Ay farkı", "Elde kalan"],
+                                 [[s[a] for a in ("ay", "gelir", "kisiler", "taksit_kredi", "abonelik", "harcama", "net", "bakiye")]
+                                  for s in na["satirlar"]], para=range(1, 8))},
+            "beklenenler": _t(["Gelir", "Tutar", "Tarih"], [[b["ad"], b["tutar"], b["tarih"]] for b in bek],
+                              list(range(len(bek))), para=(1,), tarih=(2,)),
+            "takvim": {"gunluk": tk["gunluk"], "giris": tk["giris"], "cikis": tk["cikis"],
+                       "tablo": _t(["Tarih", "Tür", "Açıklama", "Tutar", "Not"],
+                                   [[*o[:4], "" if o[4] else "karta yazılır"] for o in tk["olaylar"]], para=(3,), tarih=(0,))},
+            "tarihler": _t(["Alışveriş", "İşlem", "Taksit günü", "Hesap kesim", "Son ödeme", "Toplam tutar", "Bu ay", "Gelecek yükümlülük"],
+                           tahmin.taksit_tarihleri(db, y, m), para=(5, 6, 7), tarih=(1, 2, 3, 4)),
+            "krediler": _t(["Kredi", "Kalan taksit", "Kalan ödeme", "Aylık maliyet", "Kalan anapara", "Bugün kapatırsan kalan faiz"],
+                           kr, para=(2, 4, 5)),
+            "kredi_sec": [[ln["id"], r[0]] for ln, r in zip(loans, kr) if r[1]],
+            "azalma": tahmin.borc_azalma(db),
+        }
+
+    def _s_takip(self, y, m, sec):
+        db = self._db
+        bt, ab, ia = takip.butceler(db, y, m), takip.abonelikler(db), takip.iadeler(db)
+        bas, bit = month_bounds(y, m)
+        gelen = [t for t in db.transactions(bas, bit) if t["kind"] == IADE]
+        durum = lambda a: ("kullanılmıyor" if not a["kullanim"] else "ödeme görünmüyor" if a["gorunmuyor"]      # noqa: E731
+                           else f"%{takip.yuzde(a['artis'])} zam" if a["artis"] >= takip.ZAM_SINIRI else "")
+        return {
+            "butceler": bt,
+            "butce_tablo": _t(["Etiket", "Aylık sınır", "Kullanılan", "Kalan", "Durum"],
+                              [[b["ad"], b["tutar"], b["kullanilan"], b["kalan"], f"%{b['yuzde']} {b['durum']}"] for b in bt],
+                              list(range(len(bt))), para=(1, 2, 3)),
+            "abonelikler": {"yillik": sum(a["yillik"] for a in ab),
+                            "tablo": _t(["Abonelik", "Tutar", "Önceki", "Dönem", "Sonraki ödeme", "Yıllık", "Durum"],
+                                        [[a["ad"], a["guncel"], a["eski"], "Yıllık" if a["dongu"] == "yil" else "Aylık",
+                                          _iso(a["sonraki"]), a["yillik"], durum(a)] for a in ab],
+                                        list(range(len(ab))), para=(1, 2, 5), tarih=(4,)),
+                            "oneriler": takip.abonelik_onerileri(db)},
+            "iadeler": _t(["Alışveriş", "Beklenen", "Gelen", "Eksik", "İade isteği", "Karta yansıma", "Durum"],
+                          [[i["ad"], i["tutar"], i["gelen"], i["eksik"], i["tarih"], i["yansima"], i["durum"]] for i in ia],
+                          list(range(len(ia))), para=(1, 2, 3), tarih=(4,)),
+            "gelen_iade": {"toplam": sum(t["amount_kurus"] for t in gelen),
+                           "tablo": _t(["Tarih", "Açıklama", "Kart", "Tutar"],
+                                       [[t["date"], t["description"], t["card"] or "", t["amount_kurus"]] for t in gelen], para=(3,), tarih=(0,))},
+            "iptaller": takip.iptal_suphesi(db), "supheliler": takip.supheliler(db, y, m),
         }
 
     def _s_ayarlar(self, y, m, sec):
@@ -784,13 +849,132 @@ class Kopru:
         h = self._kalem("hesap", k)
         return {"baslik": "Hesabı düzenle" if h else "Yeni hesap", "alanlar": [
             _a("ad", "Hesap adı", h.get("ad"), ipucu="ör. Garanti vadesiz"),
-            _a("tur", "Tür", h.get("tur", "Banka"), "secim", secenekler=[["Banka", "Banka"], ["Nakit", "Nakit"]]),
+            _a("tur", "Tür", h.get("tur", "Banka"), "secim", secenekler=[[t, t] for t in HESAP_TUR]),
             _a("bakiye", "Güncel bakiye (₺)", _yazi(h.get("bakiye")))]}
 
     def _k_hesap(self, k, d, ek):
         self._kalem_yaz("hesap", k, {"ad": _metin(d, "ad", "Hesap adı yaz."),
-                                     "tur": "Nakit" if d.get("tur") == "Nakit" else "Banka",
+                                     "tur": d["tur"] if d.get("tur") in HESAP_TUR else "Banka",
                                      "bakiye": _tutar(d, "bakiye", zorunlu=False, sifir=True) or 0})
+
+    # ---------- plan ve takip
+    def _tarih(self, d, ad="tarih") -> str:
+        try:
+            return date.fromisoformat(str(d.get(ad) or "")).isoformat()
+        except ValueError:
+            raise Hata("Tarihi seç.") from None
+
+    def _f_maas(self, k, ek):
+        db = self._db
+        return {"baslik": "Maaş", "alanlar": [
+            _a("gelir", "Aylık net gelir (₺)", _yazi(int(db.get_setting("aylik_gelir", "0") or 0))),
+            _a("gun", "Maaş günü", tahmin._maas_gunu(db), "sayi", enaz=1, encok=31)]}
+
+    def _k_maas(self, k, d, ek):
+        self._db.set_setting("aylik_gelir", _tutar(d, "gelir", zorunlu=False, sifir=True) or 0)
+        self._db.set_setting("maas_gunu", max(1, min(31, _sayi(d.get("gun")) or 1)))
+
+    def _f_beklenen(self, k, ek):
+        b = self._kalem("beklenen", k)
+        return {"baslik": "Beklenen geliri düzenle" if b else "Beklenen gelir", "not": "Maaş dışında bir kez gelecek para: ikramiye, satış, iade.",
+                "alanlar": [_a("ad", "Açıklama", b.get("ad"), ipucu="ör. İkramiye"), _a("tutar", "Tutar (₺)", _yazi(b.get("tutar"))),
+                            _a("tarih", "Tarih", b.get("tarih") or date.today().isoformat(), "tarih")]}
+
+    def _k_beklenen(self, k, d, ek):
+        self._kalem_yaz("beklenen", k, {"ad": _metin(d, "ad", "Açıklama yaz."), "tutar": _tutar(d, "tutar"), "tarih": self._tarih(d)})
+
+    def _f_butce(self, k, ek):
+        b = self._kalem("butce", k)
+        return {"baslik": "Bütçeyi düzenle" if b else "Yeni bütçe", "not": "Sınırın %80'ine gelince Bu Ay ekranında uyarı çıkar.", "alanlar": [
+            _a("etiket", "Etiket", b.get("etiket"), "secim", secenekler=self._etiket_sec(bos=None)),
+            _a("tutar", "Aylık sınır (₺)", _yazi(b.get("tutar")), ipucu="ör. 5.000")]}
+
+    def _k_butce(self, k, d, ek):
+        etiket = _sayi(d.get("etiket"))
+        if etiket is None:
+            raise Hata("Etiket seç.")
+        if any(b["etiket"] == etiket and i != _sayi(k) for i, b in enumerate(self._db.get_json("butceler", []))):
+            raise Hata("Bu etiketin bütçesi zaten var; onu düzenle.")
+        self._kalem_yaz("butce", k, {"etiket": etiket, "tutar": _tutar(d, "tutar")})
+
+    def _f_abonelik(self, k, ek):
+        a = self._kalem("abonelik", k) or {"ad": str(ek.get("kalip") or "").title(), **ek}
+        return {"baslik": "Aboneliği düzenle" if k not in (None, "") else "Yeni abonelik",
+                "not": "Banka kayıtlarında bu kelime geçen ödemeler aboneliğe sayılır; tutar son ödemeden güncellenir.", "alanlar": [
+                    _a("ad", "Ad", a.get("ad"), ipucu="ör. Netflix"),
+                    _a("kalip", "Açıklamada geçen kelime", a.get("kalip"), ipucu="boşsa ad kullanılır"),
+                    _a("tutar", "Tutar (₺)", _yazi(a.get("tutar"))),
+                    _a("dongu", "Dönem", a.get("dongu", "ay"), "secim", secenekler=[["ay", "Aylık"], ["yil", "Yıllık"]]),
+                    _a("tarih", "Bir ödeme günü", a.get("tarih") or date.today().isoformat(), "tarih"),
+                    _a("kullanim", "Kullanıyor musun?", "evet" if a.get("kullanim", True) else "hayir", "secim",
+                       secenekler=[["evet", "Evet"], ["hayir", "Hayır, iptal etmeyi hatırlat"]])]}
+
+    def _k_abonelik(self, k, d, ek):
+        ad = _metin(d, "ad", "Aboneliğe bir ad yaz.")
+        self._kalem_yaz("abonelik", k, {"ad": ad, "kalip": str(d.get("kalip") or "").strip() or ad, "tutar": _tutar(d, "tutar"),
+                                        "dongu": "yil" if d.get("dongu") == "yil" else "ay", "tarih": self._tarih(d),
+                                        "kullanim": d.get("kullanim") != "hayir"})
+
+    def _f_iade(self, k, ek):
+        i = self._kalem("iade", k)
+        if ek.get("islem"):
+            t = self._db.get_transaction(int(ek["islem"]))
+            i = {"ad": t["description"], "kalip": analiz._kalip(t["description"]), "tutar": t["amount_kurus"]}
+        return {"baslik": "Beklenen iadeyi düzenle" if k not in (None, "") else "İade bekliyorum",
+                "not": "Aynı işletmeden iade kaydı gelince kendiliğinden eşleşir; eksik gelirse uyarı çıkar.", "alanlar": [
+                    _a("ad", "Alışveriş", i.get("ad")),
+                    _a("kalip", "Açıklamada geçen kelime", i.get("kalip"), ipucu="boşsa alışveriş adı kullanılır"),
+                    _a("tutar", "Beklenen iade (₺)", _yazi(i.get("tutar"))),
+                    _a("tarih", "İade istediğin gün", i.get("tarih") or date.today().isoformat(), "tarih")]}
+
+    def _k_iade(self, k, d, ek):
+        ad = _metin(d, "ad", "Alışverişi yaz.")
+        self._kalem_yaz("iade", k, {"ad": ad, "kalip": str(d.get("kalip") or "").strip() or ad, "tutar": _tutar(d, "tutar"), "tarih": self._tarih(d)})
+
+    def _f_kapat(self, k, ek):
+        """Kişinin bugüne kadarki borcunu tek hareketle sıfırlar; tutar değiştirilirse kısmi ödeme olur."""
+        p = next(x for x in self._db.people(include_inactive=True) if x["id"] == k)
+        borc = tahmin.kisi_bakiyeleri(self._db).get(k, 0)
+        if not borc:
+            raise Hata(f"{p['name']} ile aranızda bugüne kadar borç yok.")
+        kim = f"{p['name']} sana {fmt_tl(borc)} borçlu." if borc > 0 else f"Sen {p['name']} için {fmt_tl(-borc)} borçlusun."
+        return {"baslik": "Borcu kapat", "kaydet": "Kapat", "not": kim + " Gelecek aylara düşecek paylar dahil değil.", "alanlar": [
+            _a("amount", "Ödenen tutar (₺)", _yazi(abs(borc))), _a("date", "Tarih", date.today().isoformat(), "tarih"),
+            _a("method", "Yöntem", "havale/EFT", "secim", secenekler=[[x, x] for x in ("nakit", "havale/EFT", "diğer")])]}
+
+    def _k_kapat(self, k, d, ek):
+        borc, tutar = tahmin.kisi_bakiyeleri(self._db).get(k, 0), _tutar(d, "amount")
+        if tutar > abs(borc):
+            raise Hata(f"Tutar borçtan büyük olamaz ({fmt_tl(abs(borc), decimals=True)}).")
+        self._db.add_person_move(k, self._tarih(d, "date"), tutar, ALDIM if borc > 0 else VERDIM, d["method"], "Borç kapatma")
+
+    def _f_ortak(self, k, ek):
+        self._kisi_gerek()
+        kisiler = self._db.people()
+        return {"baslik": "Ortak harcama", "alanlar": [
+            _a("description", "Açıklama", ipucu="ör. Akşam yemeği"), _a("amount", "Toplam tutar (₺)", ipucu="ör. 9.000"),
+            _a("date", "Tarih", date.today().isoformat(), "tarih"), _a("tag", "Etiket", "", "secim", secenekler=self._etiket_sec()),
+            _a("odeyen", "Kim ödedi?", "", "secim", secenekler=self._kisi_sec("Ben")),
+            *[_a(f"k{p['id']}", p["name"], "hayir", "secim", secenekler=[["hayir", "Katılmadı"], ["evet", "Katıldı"]]) for p in kisiler]],
+            "not": "Eşit bölünür. Farklı oran için sonra kayıtta 'Kişilere böl' kullan. Kartınla ödediğin ve mailden gelen harcamayı "
+                   "buradan ekleme, iki kez sayılır; onu Kredi kartları ekranında böl."}
+
+    def _k_ortak(self, k, d, ek):
+        """Ben ödediysem diğerlerinin payı bana borçtur. Başkası ödediyse yalnızca benim payım harcamadır ve ona borcumdur."""
+        db = self._db
+        ad, tutar, gun = _metin(d, "description", "Açıklama yaz."), _tutar(d, "amount"), self._tarih(d, "date")
+        odeyen, tag = _sayi(d.get("odeyen")), _sayi(d.get("tag"))
+        katilan = {p["id"] for p in db.people() if d.get(f"k{p['id']}") == "evet"} | ({odeyen} if odeyen else set())
+        if not katilan:
+            raise Hata("En az bir kişiyi 'Katıldı' yap.")
+        pay = tutar // (len(katilan) + 1)
+        if odeyen is None:
+            i = db.add_transaction(gun, ad, tutar, HARCAMA, tag_id=tag)
+            db.set_splits(PAY_ISLEM, i, {p: pay for p in katilan})
+            return {"mesaj": f"Kişi başı {fmt_tl(pay, decimals=True)}. {len(katilan)} kişinin payı borcuna yazıldı."}
+        db.add_transaction(gun, ad, pay, HARCAMA, tag_id=tag)
+        db.add_person_move(odeyen, gun, pay, ALDIM, "diğer", f"{ad} (benim payımı ödedi)")
+        return {"mesaj": f"Senin payın {fmt_tl(pay, decimals=True)}; ödeyen kişiye borcun olarak yazıldı."}
 
     def _f_kart(self, k, ek):
         c = self._db.card(k) if k else None
@@ -1007,6 +1191,31 @@ class Kopru:
         self._db.add_rule(str(kalip), int(etiket))
         n = self._db.apply_rules_to_untagged()
         return {"mesaj": f"Kural eklendi, {n} etiketsiz kayıt da etiketlendi." if n else "Kural eklendi."}
+
+    def yoksay(self, anahtar):
+        """Takip ekranındaki öneri ya da şüpheyi bir daha göstermez."""
+        takip.yoksay(self._db, str(anahtar))
+
+    def senaryo(self, d):
+        """Kaydetmeden dener: alışveriş sonraki 6 ayı nasıl değiştirir."""
+        tutar, n = _tutar(d, "tutar"), max(1, min(60, _sayi(d.get("taksit")) or 1))
+        r = tahmin.senaryo(self._db, tutar, n, date.fromisoformat(self._tarih(d)))
+        dusuk = min(r, key=lambda s: s["sonra"])
+        return {"metin": f"{d.get('ad') or 'Alışveriş'}: ayda {fmt_tl(tutar // n)}, {n} ay. "
+                         + (f"{dusuk['ay']} sonunda {fmt_tl(-dusuk['sonra'])} açık görünüyor." if dusuk["sonra"] < 0
+                            else f"6 ay içinde en düşük {dusuk['ay']} sonunda {fmt_tl(dusuk['sonra'])} kalıyor."),
+                "tablo": _t(["Ay", "Şimdiki plan", "Bu alışveriş", "Alırsan elde kalan"],
+                            [[s["ay"], s["simdi"], -s["taksit"], s["sonra"]] for s in r], para=(1, 2, 3))}
+
+    def borc_kapat(self, d):
+        ln = next((x for x in self._db.loans() if x["id"] == _sayi(d.get("kredi"))), None)
+        if ln is None:
+            raise Hata("Önce bir kredi seç.")
+        r = tahmin.borc_kapat(ln, _tutar(d, "ek"))
+        bit = "Kredi tamamen kapanır" if not r["yeni_ay"] else f"Kredi {r['erken']} ay erken biter ({r['kalan_taksit']} yerine {r['yeni_ay']} taksit)"
+        return {"metin": f"{fmt_tl(r['ek'])} ara ödeme ile: {bit}. "
+                         + (f"Yaklaşık {fmt_tl(r['kazanc'])} faiz ödemezsin." if r["oran"]
+                            else "Çekilen tutar yazılı olmadığı için faiz kazancı hesaplanamadı; Krediler'den ekle.")}
 
     def rapor(self, yil, ay, tur):
         """tur: xlsx | csv | html (html: açılan sayfadan Yazdır > PDF olarak kaydet)."""

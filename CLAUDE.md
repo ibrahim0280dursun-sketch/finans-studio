@@ -14,6 +14,7 @@
 - `app/parsers/garanti.py` → anlık işlem bildirimi ayrıştırıcı ve maildeki kullanılabilir limit (`parse_limit`). Emin değilse `None` döner, mail "incelenecek" listesine düşer. Günlük özet mailleri işlem olarak sayılmaz. Ekstre satırı, anlık mailden eklenmiş aynı işlemi çiftlemez (`sync.py`).
 - `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası.
 - `app/data/analiz.py` → Analiz ekranının hesapları; `app/share/rapor.py` → aynı bölümlerin Excel / CSV / HTML raporu.
+- `app/data/tahmin.py` → Plan ekranı (nakit akışı, takvim, senaryo, borç kapatma, net servet); `app/data/takip.py` → Takip ekranı (bütçe, abonelik, iade, şüpheli kayıt) ile uyarı ve yorum cümleleri. Harcama ayı ile para çıkış günü ayrıdır (tahmin.py başındaki not); elle girilen listeler `analiz.LISTELER`.
 - `tools/web_prototip.py` → uygulamayı örnek veriyle, sunucusuz web sayfası olarak `build/web`'e paketler (Pyodide).
 - `app/theme/` → hazır temalar ve RGB Studio ile ortak tema galerisi. Palet `Kopru._tema` içinde CSS değişkenlerine çevrilir.
 - `app/kopru.py` → arayüzün Python tarafı (pywebview `js_api`). Üç genel kapı: `sayfa(ad, yıl, ay, seçim)` → `_s_<ad>` ekranın bütün verisini döndürür; `form(ad, kimlik, ek)` → `_f_<ad>` pencerenin alanlarını; `kaydet(...)` → `_k_<ad>` doğrular ve yazar. Gerisi tek tek eylemler (`sil`, `ata`, `mail_cek`, `guncelle`...). Yalnızca JSON alır/döndürür; kullanıcıya gösterilecek hata `raise Hata(...)` ile verilir ve `{"hata": ...}` olarak döner. Alt çizgisiz her yöntem sayfaya açıktır; nesne alanları `_` ile başlamalı.
@@ -35,5 +36,5 @@
 ## Sıradaki işler
 
 1. Ekstre ayrıştırıcı gerçek Garanti ekstresiyle doğrulandı (v0.1.1); başka kart tiplerinin (Shop&Fly, Miles&Smiles) ekstreleri gelirse `tests/fixtures/mails` örneğiyle test et.
-2. Analiz ekranı prototip: kullanıcı onayından sonra birleştirilecek.
+2. Plan ve Takip gerçek veriyle denendikten sonra eşikleri (zam %10, anomali 3 kat, iade 14 gün) gözden geçir.
 3. Yapı Kredi ve Papara ayrıştırıcıları.

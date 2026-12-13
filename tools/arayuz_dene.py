@@ -60,6 +60,28 @@ def ornek_veri(db):
     db.set_json("varliklar", [{"tur": "USD", "miktar": 50000}, {"tur": "XAU", "miktar": 1250}])
     db.set_json("hesaplar", [{"ad": "Vadesiz hesap", "tur": "Banka", "bakiye": 2350000},
                              {"ad": "Cüzdan", "tur": "Nakit", "bakiye": 180000}])
+    # Plan ve Takip ekranları
+    once = lambda ay, gun: add_months(date.today().replace(day=1), -ay).replace(day=gun).isoformat()      # noqa: E731
+    for i, (internet, film) in enumerate(((62000, 22999), (45000, 22999), (45000, 22999))):
+        db.add_transaction(once(i + 1, 18), "TURKNET INTERNET", internet, kind="odeme")
+        db.add_transaction(once(i + 1, 21), "NETFLIX.COM", film, card="1234")
+        db.add_transaction(once(i + 1, 24), "MIGROS KADIKOY", 310000, card="1234")
+        for gun in (4, 11, 19):
+            db.add_transaction(once(i + 1, gun), "KASAP ALI", 24000 + gun * 300, card="1234")
+    db.add_transaction(bugun, "KASAP ALI", 250000, card="1234")
+    db.add_transaction(bugun, "BUFE 34", 9500, card="1234")
+    db.add_transaction(bugun, "BUFE 34", 9500, card="1234")
+    db.add_transaction(once(1, 20), "TRENDYOL IADE", 60000, kind="iade", card="1234")
+    db.add_statement("dene-ekstre", "1234", "kredi", once(1, 25), add_months(date.today().replace(day=5), 0).isoformat(),
+                     1480000, 300000, "1", "dene-2", None, None)
+    db.set_setting("maas_gunu", 15)
+    db.set_json("beklenenler", [{"ad": "İkramiye", "tutar": 1500000, "tarih": add_months(date.today(), 1).isoformat()}])
+    db.set_json("butceler", [{"etiket": etiket("Market"), "tutar": 500000}, {"etiket": etiket("Yakıt"), "tutar": 200000},
+                             {"etiket": etiket("Yemek"), "tutar": 30000}])
+    db.set_json("abonelikler", [
+        {"ad": "İnternet", "kalip": "TURKNET", "tutar": 45000, "dongu": "ay", "tarih": once(0, 18), "kullanim": True},
+        {"ad": "Spor salonu", "kalip": "SPOR SALONU", "tutar": 90000, "dongu": "ay", "tarih": once(0, 27), "kullanim": False}])
+    db.set_json("iadeler", [{"ad": "Trendyol ayakkabı", "kalip": "TRENDYOL", "tutar": 100000, "tarih": once(1, 10)}])
 
 
 class Istek(SimpleHTTPRequestHandler):
