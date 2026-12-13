@@ -40,6 +40,53 @@ SAYFA.buay = v => {
   ];
 };
 
+SAYFA.analiz = v => {
+  const { saglik: s, maas: m, kesinti: k } = v;
+  const lira = t => para(t) || "0 ₺";
+  const aciklama = yazi => el("p", "aciklama", yazi);
+  const buyuk = (yazi, sinif = "") => el("div", "buyuk " + sinif, yazi);
+  // Elle girilen liste: çift tıkla düzenle, seçip sil
+  const liste = (tur, veri, ekle, bos) => {
+    const t = tablo(veri, { ad: tur, bos, cift: id => formAc(tur, id) });
+    const sec = is => () => { const ids = seciliSatirlar(t); if (ids) is(ids); };
+    return [t, dizi(dugme(ekle, "ana kucuk", () => formAc(tur)), dugme("Düzenle", "kucuk", sec(ids => formAc(tur, ids[0]))),
+      dugme("Sil", "tehlike kucuk", sec(ids => silSor(tur, ids, "Seçili kayıt silinsin mi?"))))];
+  };
+  const renk = { yeterli: "iyi", yetersiz: "kotu" }[m.durum] || "";
+  const rapor = (yazi, tur) => dugme(yazi, "kucuk", () => yap("rapor", yil, ay, tur));
+  return [
+    yan("",
+      kart("Finansal sağlık puanı", buyuk(s.puan == null ? "Hesaplanamadı" : `${s.puan} / 100`, s.puan == null ? "" : s.puan >= 70 ? "iyi" : s.puan < 40 ? "kotu" : ""),
+        ...(s.mesaj ? [aciklama(s.mesaj)] : [tablo(s.tablo, { ad: "saglik" })])),
+      kart("Maaş yeterliliği", buyuk(m.oran == null ? "Gelir yazılmamış" : `Maaş ${m.durum}: yük %${m.oran}`, renk),
+        aciklama(`Gelir ${lira(m.gelir)} − taksit ve kredi ${lira(m.taksit_kredi)} − fatura ${lira(m.fatura)} − harcama ${lira(m.degisken)} = ${lira(m.kalan)}`),
+        aciklama(m.gecmis_ay ? `Fatura ve harcama, kaydı olan son ${m.gecmis_ay} ayın ortalamasıdır.` : "Önceki aylarda kayıt yok; bu ayın harcaması kullanıldı."))),
+    kart("Harcama karşılaştırması", ...(v.ay_suruyor ? [aciklama("Bu ay henüz bitmedi; değişim ay sonuna kadar yükselir.")] : []),
+      tablo(v.karsilastirma, { ad: "karsilastirma", bos: "Karşılaştıracak harcama yok" })),
+    kart("Hedef birikim", aciklama(`Maaştan bu ay kalması beklenen: ${lira(v.hedefler.beklenen)}. Hedefler sırayla bu paradan karşılanır.`),
+      ...liste("hedef", v.hedefler.tablo, "+ Hedef", "Henüz hedef yok")),
+    yan("",
+      kart("Döviz ve altın", buyuk(lira(v.varliklar.toplam)),
+        aciklama(v.varliklar.kurlar.map(([, ad, kur]) => `${ad}: ${kur ? lira(kur) : "kur girilmedi"}`).join(" · ")),
+        ...liste("varlik", v.varliklar.tablo, "+ Varlık", "Henüz varlık yok"), dugme("Kurları güncelle", "kucuk", () => formAc("kurlar"))),
+      kart("Hesaplar", buyuk(lira(v.hesaplar.toplam), v.hesaplar.toplam < 0 ? "kotu" : ""),
+        aciklama("Banka ve nakitten kart ve avans borcu düşülmüş hali. Kartlar kendi ekranından gelir; bakiyeler elle güncellenir."),
+        ...liste("hesap", v.hesaplar.tablo, "+ Banka / nakit", "Henüz hesap yok"))),
+    kart("Vergi ve kesintiler",
+      aciklama(k.brut ? `Maaş: brüt ${lira(k.brut)} − net ${lira(k.net)} = ayda ${lira(k.maas)} kesinti (%${Math.round(k.maas / k.brut * 100)}).` : "Maaş kesintisini görmek için brüt maaşını yaz."),
+      dizi(dugme(k.brut ? "Brüt maaşı düzenle" : "Brüt maaşı yaz", "kucuk", () => formAc("brut"))),
+      aciklama(`Bu yıl işlemlerde bulunan vergi, faiz ve komisyon: ${lira(k.toplam)}`),
+      yan("genis-dar", tablo(k.satirlar, { ad: "kesinti", bos: "Kesinti bulunamadı" }), tablo(k.aylik, { ad: "kesinti_ay", bos: "Kesinti bulunamadı" }))),
+    kart("Otomatik kategori öğrenme",
+      onayKutusu("Aynı işletmeyi iki kez aynı etiketle işaretleyince kuralı kendin ekle", v.ogren, a => yap("ayar", "otomatik_ogren", a)),
+      ...v.oneriler.map(o => dizi(el("span", "metin", `${o.kalip} → ${o.etiket} (${o.adet} kayıt)`),
+        dugme("Kural ekle", "ana kucuk", () => yap("kural_ekle", o.kalip, o.tag_id)))),
+      ...(v.oneriler.length ? [] : [aciklama("Bekleyen öneri yok. Öğrenilen kurallar Etiketler ekranında durur, oradan silebilirsin.")])),
+    kart("Rapor", aciklama("PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
+      dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
+  ];
+};
+
 SAYFA.borclar = (v, S) => {
   const duzenle = id => formAc(...borcBol(id));
   const bol = id => { const [t, i] = borcBol(id); formAc("bol", i, { hedef: t }); };

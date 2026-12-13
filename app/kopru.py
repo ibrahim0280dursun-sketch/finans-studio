@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from app import VERSION, updater
-from app.data import calc
+from app.data import analiz, calc
 from app.data.db import (ALDIM, AVANS_KULLANIM, AVANS_ODEME, HARCAMA, IADE, ODEME, PAY_ISLEM, PAY_KREDI,
                          PAY_TAKSIT, TURLER, VERDIM, Database, _norm)
 from app.data.money import fmt_tl, month_bounds, month_label, parse_tl
@@ -25,11 +25,11 @@ from app.mail import imap_client
 from app.mail.sync import import_mails
 from app.paths import backup_dir, data_dir, export_dir
 from app.secrets_store import Secrets
-from app.share import excel_export, share_file
+from app.share import excel_export, rapor, share_file
 from app.theme import gallery
 from app.theme.themes import ALIASES, BUTTON_DEFAULTS, CUSTOM, PALETTE_KEYS, THEMES, palette, theme_names
 
-SAYFALAR = (("buay", "Bu Ay"), ("borclar", "Borçlar"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler"),
+SAYFALAR = (("buay", "Bu Ay"), ("analiz", "Analiz"), ("borclar", "Borçlar"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler"),
             ("kisiler", "Kişiler"), ("kayitlar", "Kayıtlar"), ("etiketler", "Etiketler"), ("ayarlar", "Ayarlar"))
 # tema rengi -> arayuz/stil.css değişkeni (RGB Studio ile aynı adlar)
 CSS_VARS = {"bg": "--zemin", "card": "--kart", "surface": "--yuzey", "line": "--cizgi", "accent": "--vurgu",
@@ -535,6 +535,35 @@ class Kopru:
                            [r["id"] for r in rules]),
         }
 
+    def _s_analiz(self, y, m, sec):
+        db = self._db
+        s, hd = analiz.saglik_puani(db, y, m), analiz.hedefler(db, y, m)
+        kar = analiz.harcama_karsilastirma(db, y, m)
+        va, hs, kes = analiz.varliklar(db), analiz.hesap_ozeti(db), analiz.kesintiler(db, y)
+        return {
+            "saglik": {"puan": s["puan"], "mesaj": s["mesaj"],
+                       "tablo": _t(["Ölçüt", "Puan", "Açıklama"], [[p[0], f"{p[2]} / {p[1]}", p[3]] for p in s["parcalar"]])},
+            "maas": analiz.maas_yeterliligi(db, y, m),
+            "karsilastirma": _t(["Etiket", "Bu ay", *kar["aylar"], "Ortalama", "Değişim"],
+                                [[*r[:-1], "" if r[-1] is None else f"%{r[-1]:+d}"] for r in kar["satirlar"]],
+                                para=range(1, len(kar["aylar"]) + 3)),
+            "ay_suruyor": (y, m) == (date.today().year, date.today().month),
+            "oneriler": analiz.kategori_onerileri(db), "ogren": db.get_setting("otomatik_ogren", "1") == "1",
+            "hedefler": {"beklenen": hd["beklenen"],
+                         "tablo": _t(["Hedef", "Tutar", "Biriken", "Vade", "Aylık gereken", "Durum"],
+                                     [[h["ad"], h["tutar"], h["biriken"], h["tarih"], h["gereken"],
+                                       "Yetiyor" if h["yeter"] else "Yetmiyor"] for h in hd["satirlar"]],
+                                     list(range(len(hd["satirlar"]))), para=(1, 2, 4), tarih=(3,))},
+            "varliklar": {"kurlar": va["kurlar"], "toplam": va["toplam"],
+                          "tablo": _t(["Varlık", "Miktar", "Kur", "TL karşılığı"],
+                                      [[r["ad"], r["miktar"], r["kur"], r["tl"]] for r in va["satirlar"]],
+                                      list(range(len(va["satirlar"]))), para=(2, 3))},
+            "hesaplar": {"toplam": hs["toplam"],
+                         "tablo": _t(["Hesap", "Tür", "Bakiye", "Not"], hs["satirlar"], hs["kimlik"], para=(2,))},
+            "kesinti": {"toplam": kes["toplam"], "brut": kes["brut"], "net": kes["net"], "maas": kes["maas"], "aylik": _t(["Ay", "Toplam"], kes["aylik"], para=(1,)),
+                        "satirlar": _t(["Tarih", "Açıklama", "Tür", "Tutar"], kes["satirlar"], para=(3,), tarih=(0,))},
+        }
+
     def _s_ayarlar(self, y, m, sec):
         db = self._db
         addr = db.get_setting("gmail_adres", "")
@@ -574,13 +603,19 @@ class Kopru:
                       note=str(d.get("note") or "").strip() or None)
         if k:
             db.update_transaction(k, **fields)
-            return
+            return self._ogren()
         mail = self._mail(ek.get("mail")) if ek.get("mail") else None
         db.add_transaction(fields.pop("date"), fields.pop("description"), fields.pop("amount_kurus"),
                            fields.pop("kind"), source="mail" if mail else "elle",
                            mail_id=mail["mail_id"] if mail else None, auto_tag=fields["tag_id"] is None, **fields)
         if mail:
             db.set_review_status(mail["id"], "islendi")
+        return self._ogren()
+
+    def _ogren(self):
+        """Elle etiketlemeden sonra: hep aynı etiketi alan işletmeler kurala dönüşür."""
+        yeni = analiz.ogren(self._db)
+        return {"mesaj": "Öğrenildi, sonrakiler kendiliğinden etiketlenecek:\n" + "\n".join(yeni)} if yeni else None
 
     def _mail(self, review_id):
         m = next((x for x in self._db.review_mails() if x["id"] == review_id), None)
@@ -686,6 +721,77 @@ class Kopru:
         else:
             self._db.add_person(name, d["color"])
 
+    # ---------- analiz: elle girilen listeler ayarlarda JSON, kimlik = listedeki sıra
+    def _kalem(self, tur, k) -> dict:
+        liste = self._db.get_json(analiz.LISTELER[tur], [])
+        return liste[int(k)] if k not in (None, "") and 0 <= int(k) < len(liste) else {}
+
+    def _kalem_yaz(self, tur, k, kayit):
+        liste = self._db.get_json(analiz.LISTELER[tur], [])
+        if k not in (None, "") and 0 <= int(k) < len(liste):
+            liste[int(k)] = kayit
+        else:
+            liste.append(kayit)
+        self._db.set_json(analiz.LISTELER[tur], liste)
+
+    def _f_hedef(self, k, ek):
+        h = self._kalem("hedef", k)
+        return {"baslik": "Hedefi düzenle" if h else "Yeni hedef", "alanlar": [
+            _a("ad", "Hedef", h.get("ad"), ipucu="ör. Tatil"),
+            _a("tutar", "Hedef tutar (₺)", _yazi(h.get("tutar")), ipucu="ör. 50.000"),
+            _a("biriken", "Şu ana kadar biriken (₺)", _yazi(h.get("biriken"))),
+            _a("tarih", "Vade", h.get("tarih") or date.today().isoformat(), "tarih")]}
+
+    def _k_hedef(self, k, d, ek):
+        ad, tutar = _metin(d, "ad", "Hedefe bir ad yaz."), _tutar(d, "tutar")
+        try:
+            vade = date.fromisoformat(str(d.get("tarih") or "")).isoformat()
+        except ValueError:
+            raise Hata("Vade tarihini seç.") from None
+        self._kalem_yaz("hedef", k, {"ad": ad, "tutar": tutar, "tarih": vade,
+                                     "biriken": _tutar(d, "biriken", zorunlu=False, sifir=True) or 0})
+
+    def _f_varlik(self, k, ek):
+        v = self._kalem("varlik", k)
+        return {"baslik": "Varlığı düzenle" if v else "Yeni varlık", "alanlar": [
+            _a("tur", "Tür", v.get("tur", "USD"), "secim", secenekler=[[a, b] for a, b in analiz.BIRIMLER.items()]),
+            _a("miktar", "Miktar (döviz birimi / gram)", _yazi(v.get("miktar")), ipucu="ör. 250,50")]}
+
+    def _k_varlik(self, k, d, ek):
+        if d.get("tur") not in analiz.BIRIMLER:
+            raise Hata("Varlık türünü seç.")
+        self._kalem_yaz("varlik", k, {"tur": d["tur"], "miktar": _tutar(d, "miktar")})
+
+    def _f_kurlar(self, k, ek):
+        return {"baslik": "Güncel kurlar", "not": "Kurlar elle girilir; uygulama kur için internete çıkmaz.", "alanlar": [
+            _a(c, f"{ad} (₺)", _yazi(kur)) for c, ad, kur in analiz.varliklar(self._db)["kurlar"]]}
+
+    def _k_kurlar(self, k, d, ek):
+        kurlar = {c: _tutar(d, c, zorunlu=False, sifir=True) or 0 for c in analiz.BIRIMLER}
+        self._db.set_json("kurlar", kurlar)
+
+    def _f_brut(self, k, ek):
+        return {"baslik": "Brüt maaş", "not": "Net maaş Ayarlar'daki aylık gelirdir. Aradaki fark maaş kesintisi sayılır.",
+                "alanlar": [_a("brut", "Aylık brüt maaş (₺)", _yazi(int(self._db.get_setting("brut_gelir", "0") or 0)))]}
+
+    def _k_brut(self, k, d, ek):
+        brut = _tutar(d, "brut", zorunlu=False, sifir=True) or 0
+        if brut and brut < int(self._db.get_setting("aylik_gelir", "0") or 0):
+            raise Hata("Brüt maaş, Ayarlar'daki net gelirden küçük olamaz.")
+        self._db.set_setting("brut_gelir", brut)
+
+    def _f_hesap(self, k, ek):
+        h = self._kalem("hesap", k)
+        return {"baslik": "Hesabı düzenle" if h else "Yeni hesap", "alanlar": [
+            _a("ad", "Hesap adı", h.get("ad"), ipucu="ör. Garanti vadesiz"),
+            _a("tur", "Tür", h.get("tur", "Banka"), "secim", secenekler=[["Banka", "Banka"], ["Nakit", "Nakit"]]),
+            _a("bakiye", "Güncel bakiye (₺)", _yazi(h.get("bakiye")))]}
+
+    def _k_hesap(self, k, d, ek):
+        self._kalem_yaz("hesap", k, {"ad": _metin(d, "ad", "Hesap adı yaz."),
+                                     "tur": "Nakit" if d.get("tur") == "Nakit" else "Banka",
+                                     "bakiye": _tutar(d, "bakiye", zorunlu=False, sifir=True) or 0})
+
     def _f_kart(self, k, ek):
         c = self._db.card(k) if k else None
         return {"baslik": "Kartı düzenle" if c else "Yeni kart", "alanlar": [
@@ -786,6 +892,7 @@ class Kopru:
     def _k_toplu_etiket(self, k, d, ek):
         for i in ek["ids"]:
             self._db.update_transaction(i, tag_id=_sayi(d.get("tag")))
+        return self._ogren()
 
     def _f_tasi(self, k, ek):
         self._kisi_gerek()
@@ -895,9 +1002,35 @@ class Kopru:
         return {"mesaj": f"'{name}' galeriye eklendi ve seçildi."}
 
     # ================================================================ eylemler
+    def kural_ekle(self, kalip, etiket):
+        """Analiz'deki öneriyi kurala çevirir; sonraki harcamalar kendiliğinden etiketlenir."""
+        self._db.add_rule(str(kalip), int(etiket))
+        n = self._db.apply_rules_to_untagged()
+        return {"mesaj": f"Kural eklendi, {n} etiketsiz kayıt da etiketlendi." if n else "Kural eklendi."}
+
+    def rapor(self, yil, ay, tur):
+        """tur: xlsx | csv | html (html: açılan sayfadan Yazdır > PDF olarak kaydet)."""
+        if tur not in ("xlsx", "csv", "html"):
+            raise Hata("Bilinmeyen rapor türü.")
+        yol = export_dir() / f"Analiz-{int(yil):04d}-{int(ay):02d}.{tur}"
+        try:
+            yol.write_bytes(rapor.uret(self._db, int(yil), int(ay), tur))
+        except PermissionError:
+            raise Hata("Dosya şu an açık. Kapatıp tekrar dene.") from None
+        try:
+            os.startfile(str(yol))
+        except Exception:
+            pass
+        return {"mesaj": f"Kaydedildi:\n{yol}", "dosya": str(yol)}
+
     def sil(self, tur, ids):
         """Onay sayfada sorulur. Borçlar tablosunun kimlikleri 'taksit:3' / 'kredi:4' biçimindedir."""
         db = self._db
+        if tur in analiz.LISTELER:
+            silinecek = {int(i) for i in ids or [] if i is not None}
+            liste = db.get_json(analiz.LISTELER[tur], [])
+            db.set_json(analiz.LISTELER[tur], [x for i, x in enumerate(liste) if i not in silinecek])
+            return
         sil = {"islem": db.delete_transaction, "taksit": db.delete_plan, "kredi": db.delete_loan,
                "hareket": db.delete_person_move, "etiket": db.delete_tag, "kural": db.delete_rule,
                "avans": db.delete_advance, "avans_hareket": db.delete_advance_move}
@@ -979,7 +1112,7 @@ class Kopru:
                 deger = parse_tl(deger) if str(deger).strip() else 0
             except ValueError:
                 raise Hata("Geliri sayı olarak yaz.") from None
-        elif anahtar in ("acilista_cek", "otomatik_excel"):
+        elif anahtar in ("acilista_cek", "otomatik_excel", "otomatik_ogren"):
             deger = "1" if deger else "0"
         elif anahtar not in SERBEST_AYAR:
             raise Hata(f"Bilinmeyen ayar: {anahtar}")
