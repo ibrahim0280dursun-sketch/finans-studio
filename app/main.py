@@ -18,7 +18,7 @@ def main():
         api = Kopru(db)
         api._pencere = webview.create_window(f"{APP_NAME} {VERSION}", url=str(UI), js_api=api, width=1320,
                                              height=860, min_size=(1000, 640),
-                                             background_color=api._tema()["--zemin"])
+                                             background_color=api._gorunum()["tema"]["--zemin"][:7])
         # private_mode (varsayılan) açık kalmalı: kapalıyken pywebview sabit 42001 portunu kullanır ve aynı
         # anda açık RGB Studio'nun sayfası yüklenir. Kalıcı tarayıcı verisi gerekmiyor, her şey veritabanında.
         webview.start()

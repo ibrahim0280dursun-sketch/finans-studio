@@ -1,71 +1,84 @@
-"""Tema galerisi ve RGB Studio teması."""
+"""Temalar (RGB Studio ile ortak biçim), ortak galeri ve Tema sayfasının Python tarafı."""
 
-from app.theme import gallery
-from app.theme.themes import palette, theme_names
+import pytest
 
-
-# ---------------------------------------------------------------- temalar
-def test_rgb_studio_temasi_birebir():
-    p = palette("RGB Studio")
-    mor = gallery.STUDIO_BUILTIN["Mor"]
-    assert p["bg"] == mor["bg"] and p["surface"] == mor["card"] and p["accent"] == mor["accent"]
-    assert p["outline"] == 3 and p["hover"] == 18 and p["press"] == 22
-    # eski sürümde kaydedilmiş ad da RGB Studio temasına gider
-    assert palette("Mor (RGB Studio)") == p
+from app.data.db import Database
+from app.kopru import Kopru
+from app.theme import gallery, tema
+from app.theme.tema import BUILTIN_THEMES
 
 
 def test_kod_ile_paylasim_ve_rgb_studio_uyumu():
-    cols = gallery.STUDIO_BUILTIN["Karanlık"]
-    code = gallery.theme_to_code("Gece", cols)
-    assert code.startswith("RGBSTUDIO-TEMA:")
-    name, back = gallery.theme_from_text(code)
-    assert name == "Gece" and back["accent"] == cols["accent"] and back["outline"] == 3
-    # RGB Studio'nun yazdığı dosya JSON'u da okunur, eksik renkler tamamlanır
-    name, back = gallery.theme_from_text('{"rgb_studio_tema":1,"name":"X","colors":{"accent":"#ff0000"}}')
-    assert back["accent"] == "#ff0000" and back["bg"] == gallery.STUDIO_BUILTIN["Mor"]["bg"]
-    for bad in ("", "merhaba", '{"colors":{"bg":"kırmızı"}}', '{"colors":{}}'):
-        try:
-            gallery.theme_from_text(bad)
-        except ValueError:
-            continue
-        raise AssertionError(bad)
+    kod = tema.theme_to_code("Gece", BUILTIN_THEMES["Karanlık"])
+    assert kod.startswith("RGBSTUDIO-TEMA:")
+    ad, geri = tema.theme_from_text(kod)
+    assert ad == "Gece" and geri["accent2"] == BUILTIN_THEMES["Karanlık"]["accent2"] and geri["card"].endswith("40")
+    _ad, geri = tema.theme_from_text('{"rgb_studio_tema":1,"name":"X","colors":{"accent":"#ff0000"}}')
+    assert geri["accent"] == "#ff0000" and geri["heading"] == "#ff000033" and geri["bg"] == BUILTIN_THEMES["Mor"]["bg"]
+    for bozuk in ("", "merhaba", '{"colors":{"bg":"kırmızı"}}', '{"colors":{}}'):
+        with pytest.raises(ValueError):
+            tema.theme_from_text(bozuk)
 
 
-def test_palet_donusumu_gidip_gelir():
-    p = palette("Karanlık")
-    studio = gallery.from_app_palette(p)
-    back = gallery.to_app_palette(studio)
-    for k in ("bg", "surface", "surface2", "accent", "border", "good", "bad", "text"):
-        assert back[k] == p[k]
-
-
-def test_galeri_klasoru(tmp_path, monkeypatch):
-    monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "galeri"))
-    gallery.seed_gallery()
-    themes = gallery.list_themes()
-    assert {"RGB Studio Karanlık", "RGB Studio Aydınlık"} <= set(themes)
-    gallery.save_theme("Benim: tema/1", gallery.STUDIO_BUILTIN["Aydınlık"])  # dosya adına uygun olmayan harfler
-    (tmp_path / "galeri" / "bozuk.json").write_text("{", encoding="utf-8")
-    themes = gallery.list_themes()
-    assert "Benim: tema/1" in themes
-    assert "Benim: tema/1" in theme_names(themes)
-    assert palette("Benim: tema/1", gallery_themes=themes)["bg"] == gallery.STUDIO_BUILTIN["Aydınlık"]["bg"]
-    assert gallery.delete_theme("Benim: tema/1")
-    assert "Benim: tema/1" not in gallery.list_themes()
-    gallery.seed_gallery()  # galeri boş değilse tekrar doldurmaz
-    assert len(list((tmp_path / "galeri").glob("*.json"))) == 3
+def test_bozuk_deger_css_e_gecmez():
+    t = tema.theme_full({"bg": "red;}", "font": 'x"; }', "dugme_kose": 900, "ustune": "yok-boyle", "duvar": "../a"})
+    assert t["bg"] == BUILTIN_THEMES["Mor"]["bg"] and t["font"] == "Segoe UI" and t["dugme_kose"] == 100
+    assert t["ustune"] == "yuksel" and t["duvar"] == ""
 
 
 def test_benzer_adli_temalar_birbirini_ezmez(tmp_path):
     g = tmp_path / "g"
-    gallery.save_theme("a/b", gallery.STUDIO_BUILTIN["Mor"], g)
-    gallery.save_theme("ab", gallery.STUDIO_BUILTIN["Aydınlık"], g)
-    gallery.save_theme("AB", gallery.STUDIO_BUILTIN["Karanlık"], g)
-    themes = gallery.list_themes(g)
-    assert themes["a/b"]["bg"] == gallery.STUDIO_BUILTIN["Mor"]["bg"]
-    assert themes["ab"]["bg"] == gallery.STUDIO_BUILTIN["Aydınlık"]["bg"]
-    assert themes["AB"]["bg"] == gallery.STUDIO_BUILTIN["Karanlık"]["bg"]
-    # aynı ad yeniden kaydedilince kendi dosyasının üzerine yazılır
-    gallery.save_theme("ab", gallery.STUDIO_BUILTIN["Mor"], g)
-    assert len(list(g.glob("*.json"))) == 3
-    assert gallery.list_themes(g)["ab"]["bg"] == gallery.STUDIO_BUILTIN["Mor"]["bg"]
+    for ad, kaynak in (("a/b", "Mor"), ("ab", "Aydınlık"), ("AB", "Karanlık")):
+        gallery.save_theme(ad, BUILTIN_THEMES[kaynak], g)
+    (g / "bozuk.json").write_text("{", encoding="utf-8")
+    temalar = gallery.list_themes(g)
+    assert [temalar[a]["bg"] for a in ("a/b", "ab", "AB")] == [BUILTIN_THEMES[k]["bg"] for k in ("Mor", "Aydınlık", "Karanlık")]
+    gallery.save_theme("ab", BUILTIN_THEMES["Mor"], g)            # aynı ad kendi dosyasının üzerine yazılır
+    assert len(gallery.list_themes(g)) == 3 and gallery.list_themes(g)["ab"]["bg"] == BUILTIN_THEMES["Mor"]["bg"]
+
+
+@pytest.fixture
+def k(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
+    monkeypatch.setenv("FINANS_STUDIO_HOME", str(tmp_path / "veri"))
+    db = Database(tmp_path / "t.db")
+    yield Kopru(db)
+    db.close()
+
+
+def test_tema_sayfasi_kaydet_adlandir_sil(k):
+    benim = {**BUILTIN_THEMES["Mor"], "accent": "#112233", "arkaplan": "aurora"}
+    assert "hata" in k.tema_kaydet(None, "Mor", benim)              # hazır temanın adı alınamaz
+    g = k.tema_kaydet(None, "Benim", benim)
+    assert g["tema"]["--vurgu"] == "#112233" and g["arkaplan"] == "aurora" and k.temalar()["secili"] == "Benim"
+    k.tema_kaydet("Benim", "Yeni ad", benim)
+    assert [t["ad"] for t in k.temalar()["temalar"] if t["benim"]] == ["Yeni ad"]
+    assert k.tema_ice(k.tema_kod("Yeni ad")) == {"ad": "Yeni ad 2"}
+    assert "hata" in k.tema_ice("saçma")
+    k.tema_sil("Yeni ad")
+    assert k.temalar()["secili"] == "Karanlık"
+    assert k.durum()["gorunum"]["tema"]["--zemin"] == BUILTIN_THEMES["Karanlık"]["bg"]
+
+
+def test_eski_ozel_tema_tasinir(k):
+    k._db.set_setting("tema", "Özel")
+    k._db.set_json("ozel_tema", {"bg": "#101010", "surface": "#202020", "surface2": "#303030", "accent": "#abcdef", "border": "#404040"})
+    t = k.durum()["gorunum"]["tema"]
+    assert t["--zemin"] == "#101010" and t["--vurgu"] == "#abcdef" and t["--kart-dolu"] == "#202020"
+    assert k.temalar()["secili"] == "Özel"
+    k._db.set_setting("tema", "RGB Studio")                          # eski sürümün adı
+    assert k.temalar()["secili"] == "Mor"
+
+
+def test_eklenen_yazi_tipi_yerel_sunucudan_gelir(k, tmp_path):
+    from urllib.request import urlopen
+
+    from app.theme import yazitipi
+    f = tmp_path / "Deneme.ttf"
+    f.write_bytes(b"\x00\x01\x00\x00veri")
+    assert yazitipi.ekle(str(f)) == "Deneme"
+    with urlopen(yazitipi.eklenenler()["Deneme"], timeout=5) as r:
+        assert r.read() == b"\x00\x01\x00\x00veri"
+    (tmp_path / "kotu.ttf").write_bytes(b"MZ..")
+    with pytest.raises(ValueError):
+        yazitipi.ekle(str(tmp_path / "kotu.ttf"))

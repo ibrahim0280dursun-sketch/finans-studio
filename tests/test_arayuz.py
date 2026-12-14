@@ -61,7 +61,7 @@ def test_silme_ve_borc_kimligi(k):
 
 
 def test_tema_css_degiskenleri(k):
-    assert k.tema_sec("Aydınlık")["tema"]["--zemin"] == "#f4f5f8"
+    assert k.tema_uygula("Aydınlık")["tema"]["--zemin"] == "#eceef4"
     assert "hata" in k.ayar("olmayan_ayar", 1)
     assert k.ayar("aylik_gelir", "45.000") is None and k.sayfa("ayarlar", 2026, 12)["gelir"] == "45.000,00"
 

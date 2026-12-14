@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 SCHEMA_VERSION = 1
-PARSER_VERSION = 3  # artınca okunamamış mailler (3: ekstreler de, limit bilgisi için) yeniden çekilir
+PARSER_VERSION = 4  # artınca okunamamış mailler (3: ekstreler de, limit bilgisi için) yeniden çekilir
 
 # İşlem türleri
 HARCAMA = "harcama"        # kart harcaması
@@ -19,13 +19,17 @@ ODEME = "odeme"            # fatura, kira vb. ödeme
 KART_ODEMESI = "kart_odemesi"  # kart borcunu ödeme (toplamlara katılmaz, çift sayım olmasın)
 IADE = "iade"
 GELIR = "gelir"
+AKTARIM = "aktarim"   # kendi hesaplarım arası (toplamlara katılmaz)
 TURLER = {
     HARCAMA: "Harcama",
     ODEME: "Ödeme",
     KART_ODEMESI: "Kart borcu ödemesi",
     IADE: "İade",
     GELIR: "Gelir",
+    AKTARIM: "Hesaplarım arası",
 }
+# Harcama mailinden işyeri okunamadığında açıklamaya düşen konu satırı: sonraki çekmede tamamlanır
+ADSIZ_HARCAMA = "Kredi Kartı Harcama Uyarısı"
 
 # Pay (bölme) hedefleri: tutarın kimin ne kadarı olduğu
 PAY_ISLEM = "islem"     # transactions.id; pay = işlemin bu kişiye düşen kısmı
@@ -166,6 +170,12 @@ CREATE TABLE IF NOT EXISTS advance_moves (
     note TEXT,
     mail_id TEXT UNIQUE
 );
+CREATE TABLE IF NOT EXISTS account_balances (
+    account TEXT NOT NULL,
+    date TEXT NOT NULL,
+    balance_kurus INTEGER NOT NULL,
+    PRIMARY KEY(account, date)
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
@@ -262,7 +272,17 @@ class Database:
         for col in ("limit_kurus", "avail_kurus"):
             if col not in cols:
                 self.conn.execute(f"ALTER TABLE card_statements ADD COLUMN {col} INTEGER")
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(cards)")}
+        if "hidden" not in cols:
+            self.conn.execute("ALTER TABLE cards ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+            self.conn.execute("ALTER TABLE cards ADD COLUMN shared_with TEXT")   # limiti ortak kart; 'ayri': ortak değil
         old_parser = int(self.get_setting("ayristirici_surum", "1") or 1)
+        if old_parser < 4:
+            ad = self.get_setting("kullanici_adi") or ""      # kendi hesabına giden havale ödeme değildir
+            for r in self.conn.execute("SELECT id, description FROM transactions WHERE source='mail' AND kind=? "
+                                       "AND description LIKE 'Havale → %'", (ODEME,)).fetchall():
+                if isim_uyar(ad, r["description"][9:]):
+                    self.conn.execute("UPDATE transactions SET kind=? WHERE id=?", (AKTARIM, r["id"]))
         if old_parser < 3:
             # Ekstre mailleri bir kez daha okunur: kart limiti ve kullanılabilir limit alınır.
             # Satırlar ve taksitler anahtarlı olduğundan çift kayıt oluşmaz.
@@ -628,10 +648,10 @@ class Database:
         self.conn.commit()
 
     def statements(self, card_type: str | None = "kredi"):
-        q = "SELECT * FROM card_statements"
+        q = "SELECT * FROM card_statements WHERE (card IS NULL OR card NOT IN (SELECT card FROM cards WHERE hidden=1))"
         args = ()
         if card_type:
-            q += " WHERE card_type=?"
+            q += " AND card_type=?"
             args = (card_type,)
         return self.conn.execute(q + " ORDER BY cut_date DESC", args).fetchall()
 
@@ -640,7 +660,8 @@ class Database:
         rows = self.conn.execute(
             "SELECT s.* FROM card_statements s JOIN (SELECT card, MAX(cut_date) AS mx FROM card_statements "
             "WHERE card_type='kredi' GROUP BY card) l ON l.card=s.card AND l.mx=s.cut_date "
-            "WHERE s.card_type='kredi' ORDER BY s.due_date").fetchall()
+            "WHERE s.card_type='kredi' AND s.card NOT IN (SELECT card FROM cards WHERE hidden=1) "
+            "ORDER BY s.due_date").fetchall()
         return rows
 
     # ---------- kartlar (limit) ----------
@@ -649,13 +670,20 @@ class Database:
         for r in self.conn.execute("SELECT DISTINCT card, card_type FROM card_statements WHERE card IS NOT NULL"):
             self.conn.execute("INSERT OR IGNORE INTO cards(card,card_type) VALUES (?,?)", (r[0], r[1]))
         self.conn.commit()
-        return self.conn.execute("SELECT * FROM cards ORDER BY card_type, card").fetchall()
+        return self.conn.execute("SELECT * FROM cards WHERE hidden=0 ORDER BY card_type, card").fetchall()
+
+    def delete_card(self, card: str):
+        """Kartı listeden çıkarır. İşlemleri ve ekstreleri durur; ekstre yeniden gelince kart geri dönmesin diye gizlenir."""
+        self.conn.execute("UPDATE cards SET hidden=1 WHERE card=?", (card,))
+        self.conn.execute("UPDATE cards SET shared_with=NULL WHERE shared_with=?", (card,))
+        self.conn.commit()
 
     def card(self, card: str):
         return self.conn.execute("SELECT * FROM cards WHERE card=?", (card,)).fetchone()
 
     def upsert_card(self, card: str, **fields):
-        allowed = {"name", "card_type", "limit_kurus", "avail_kurus", "avail_date", "avail_source", "note"}
+        allowed = {"name", "card_type", "limit_kurus", "avail_kurus", "avail_date", "avail_source", "note",
+                   "hidden", "shared_with"}
         self.conn.execute("INSERT OR IGNORE INTO cards(card) VALUES (?)", (card,))
         sets = [k for k in fields if k in allowed]
         if sets:
@@ -712,6 +740,16 @@ class Database:
         self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (target, target_id))
         self.conn.commit()
 
+    # ---------- banka hesabı bakiyesi (günlük bildirimlerden) ----------
+    def set_account_balance(self, account: str, day: str, balance_kurus: int):
+        self.conn.execute("INSERT INTO account_balances(account,date,balance_kurus) VALUES (?,?,?) ON CONFLICT(account,date) "
+                          "DO UPDATE SET balance_kurus=excluded.balance_kurus", (account, day, balance_kurus))
+        self.conn.commit()
+
+    def account_balances(self):
+        """Her hesabın gün sonu bakiyeleri, eskiden yeniye."""
+        return self.conn.execute("SELECT * FROM account_balances ORDER BY account, date").fetchall()
+
     # ---------- avans hesabı ----------
     def add_advance(self, name: str, limit_kurus: int, bank: str = "Garanti BBVA",
                     monthly_rate: float | None = None, note: str | None = None) -> int:
@@ -762,7 +800,7 @@ class Database:
 
     def known_mail_ids(self) -> set[str]:
         ids = {r[0] for r in self.conn.execute(
-            "SELECT mail_id FROM transactions WHERE mail_id IS NOT NULL")}
+            "SELECT mail_id FROM transactions WHERE mail_id IS NOT NULL AND description<>?", (ADSIZ_HARCAMA,))}
         ids |= {r[0] for r in self.conn.execute("SELECT mail_id FROM review_mails")}
         ids |= {r[0] for r in self.conn.execute(
             "SELECT mail_id FROM installment_plans WHERE mail_id IS NOT NULL")}
@@ -775,3 +813,16 @@ _TR_MAP = str.maketrans("çğıöşüÇĞİÖŞÜâîû", "cgiosuCGIOSUaiu")
 def _norm(text: str) -> str:
     """Büyük/küçük harf ve Türkçe karakter farkını yok sayan karşılaştırma için."""
     return (text or "").translate(_TR_MAP).upper()
+
+
+def isim_uyar(ad: str, aranan: str) -> bool:
+    """Kişi adı ("Ayşe") banka kaydındaki tam ya da maskeli adla ("AYŞE ÖRNEK", "AY** ÖR***") aynı mı?
+    Soyadı (son kelime) sayılmaz. Maskede uzunluk ve görünen harfler, tam adda ilk 4 harf tutmalı."""
+    ilk = (_norm(ad).split() or [""])[0]
+    for k in _norm(aranan).split()[:-1] if len(ilk) >= 3 else ():
+        acik = k.rstrip("*")
+        if k == ilk or (acik != k and len(acik) >= 2 and len(k) == len(ilk) and ilk.startswith(acik)):
+            return True
+        if acik == k and min(len(k), len(ilk)) >= 4 and k[:4] == ilk[:4]:
+            return True
+    return False

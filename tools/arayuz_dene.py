@@ -30,8 +30,8 @@ from app.paths import db_path  # noqa: E402
 
 def ornek_veri(db):
     bugun = date.today().isoformat()
-    beyto = db.add_person("Beyto")
-    db.add_person("Miraç")
+    beyto = db.add_person("Ayşe")
+    db.add_person("Mehmet")
     db.set_setting("aylik_gelir", 6000000)
     db.upsert_card("1234", name="Bonus", limit_kurus=10000000, avail_kurus=6500000, avail_date=bugun,
                    avail_source="elle")
@@ -41,6 +41,19 @@ def ornek_veri(db):
     db.add_plan("TEKNOSA TELEFON", 5400000, 9, bugun, card="1234")
     db.add_loan("İhtiyaç kredisi", 1750000, 24, bugun, 30000000)
     db.add_person_move(beyto, bugun, 200000, "verdim")
+    # takvim dolu görünsün: ayın başından bugüne birkaç harcama
+    for gun, ad, tutar, tur, kart in ((2, "ELEKTRIK FATURASI", 84000, "odeme", None), (3, "CARREFOURSA", 163500, "harcama", "1234"),
+                                      (5, "Nakit çekim", 200000, "harcama", None), (6, "YEMEKSEPETI", 41500, "harcama", "1234"),
+                                      (8, "SHELL AKARYAKIT", 150000, "harcama", "1234"), (9, "SINEMA", 36000, "harcama", "1234"),
+                                      (9, "KITAPCI", 27500, "harcama", "1234"), (11, "ECZANE", 31200, "harcama", "1234")):
+        if gun < date.today().day:
+            db.add_transaction(date.today().replace(day=gun).isoformat(), ad, tutar, kind=tur, card=kart)
+    # banka bakiyesi (açık hesap), limiti ortak iki kart ve kart ödemesi
+    db.set_account_balance("4321", bugun, -420000)
+    db.add_advance("Açık hesap", 2000000, "Garanti BBVA", 5.0)
+    db.upsert_card("5678", name="Alışveriş", limit_kurus=10000000, shared_with="1234")
+    db.add_transaction(bugun, "PETROL OFISI", 95000, card="5678")
+    db.add_transaction(bugun, "Kart borcu ödemesi", 900000, kind="kart_odemesi", card="1234")
     db.add_review_mail("dene-1", bugun, "Okunamayan örnek mail", "Sayın müşterimiz,\n<b>işlem</b> yapılmıştır.")
     # Analiz ekranı: üç aylık geçmiş ve elle girilen listeler
     etiket = db.tag_id_by_name

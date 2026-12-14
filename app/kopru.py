@@ -11,6 +11,7 @@ pywebview her çağrıyı ayrı iş parçacığında yapar: bütün yöntemler t
 import functools
 import json
 import os
+import shutil
 import threading
 import traceback
 from datetime import date
@@ -18,7 +19,7 @@ from pathlib import Path
 
 from app import VERSION, updater
 from app.data import analiz, calc, tahmin, takip
-from app.data.db import (ALDIM, AVANS_KULLANIM, AVANS_ODEME, HARCAMA, IADE, ODEME, PAY_ISLEM, PAY_KREDI,
+from app.data.db import (ALDIM, AVANS_KULLANIM, AVANS_ODEME, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI,
                          PAY_TAKSIT, TURLER, VERDIM, Database, _norm)
 from app.data.money import fmt_tl, month_bounds, month_label, parse_tl
 from app.mail import imap_client
@@ -26,23 +27,19 @@ from app.mail.sync import import_mails
 from app.paths import backup_dir, data_dir, export_dir
 from app.secrets_store import Secrets
 from app.share import excel_export, rapor, share_file
-from app.theme import gallery
-from app.theme.themes import ALIASES, BUTTON_DEFAULTS, CUSTOM, PALETTE_KEYS, THEMES, palette, theme_names
+from app.theme import duvar, gallery, tema, yazitipi
 
 SAYFALAR = (("buay", "Bu Ay"), ("plan", "Plan"), ("takip", "Takip"), ("analiz", "Analiz"), ("borclar", "Borçlar"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler"),
-            ("kisiler", "Kişiler"), ("kayitlar", "Kayıtlar"), ("etiketler", "Etiketler"), ("ayarlar", "Ayarlar"))
-# tema rengi -> arayuz/stil.css değişkeni (RGB Studio ile aynı adlar)
-CSS_VARS = {"bg": "--zemin", "card": "--kart", "surface": "--yuzey", "line": "--cizgi", "accent": "--vurgu",
-            "text": "--yazi", "danger": "--tehlike", "success": "--onay"}
+            ("kisiler", "Kişiler"), ("kayitlar", "Kayıtlar"), ("etiketler", "Etiketler"), ("tema", "Tema"), ("ayarlar", "Ayarlar"))
 ETIKET_TUR = {"her_ikisi": "Harcama ve ödeme", "harcama": "Harcama", "odeme": "Ödeme"}
-KISI_TUR = {"harcama": "Harcama", "iade": "İade", "taksit": "Taksit", "kredi": "Kredi payı",
+KISI_TUR = {"harcama": "Harcama", "odeme": "Ödeme payı", "iade": "İade", "taksit": "Taksit", "kredi": "Kredi payı",
             "verdim": "Para verdim", "aldim": "Ödeme (geri aldım)"}
 DONEMLER = ["Seçili ay", "Gelecek ay", "Tümü"]
 ARALIKLAR = ["Seçili ay", "Son ekstreden beri", "Tümü"]
-DUGME_AYAR = (("hover", "Düğme: üzerine gelince açılma (%)", 0, 60), ("press", "Düğme: tıklayınca koyulaşma (%)", 0, 60),
-              ("outline", "Düğme çerçevesi (px)", 0, 6), ("radius", "Köşe yuvarlaklığı (px)", 0, 16))
 HESAP_TUR = ("Banka", "Nakit", "Diğer alacak", "Diğer borç")
 FSTUDIO = ("Finans Studio paylaşım (*.fstudio)",)
+KILAVUZ = Path(__file__).resolve().parent / "kilavuz.pdf"
+BEN = "ben"        # Kişiler tablosunda kullanıcının kendi satırı
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
 
 
@@ -150,29 +147,40 @@ class Kopru:
         self._gizli = secrets or Secrets()
         self._kilit = threading.RLock()
         self._cekiyor = threading.Lock()
+        duvar.OZEL = db.get_setting("we_path", "") or ""
         self._pencere = None          # pywebview penceresi (dosya seçme pencereleri için; main.py yazar)
 
     # ================================================================ kabuk
     def durum(self):
         db = self._db
-        return {"surum": VERSION, "tema": self._tema(), "sayfalar": [list(s) for s in SAYFALAR],
-                "bugun": date.today().isoformat(), "sutunlar": self._sutunlar(),
+        return {"surum": VERSION, "gorunum": self._gorunum(), "sayfalar": [list(s) for s in SAYFALAR],
+                "bugun": date.today().isoformat(), "sutunlar": self._olculer("sutunlar"),
+                "paneller": self._olculer("paneller"), "menu_dar": db.get_setting("menu_dar", "0") == "1",
                 "acilista_cek": db.get_setting("acilista_cek", "1") == "1" and bool(db.get_setting("gmail_adres"))}
 
-    def _sutunlar(self) -> dict:
+    def _olculer(self, ayar) -> dict:
         try:
-            return json.loads(self._db.get_setting("sutunlar", "") or "{}")
+            return json.loads(self._db.get_setting(ayar, "") or "{}")
         except ValueError:
             return {}
 
     def sutun(self, tablo, genislikler):
         """Bir tablonun sütun genişliklerini hatırlar; None: ilk haline döner."""
-        s = self._sutunlar()
+        s = self._olculer("sutunlar")
         if genislikler:
             s[str(tablo)] = [max(40, min(2000, int(g))) for g in genislikler][:40]
         else:
             s.pop(str(tablo), None)
         self._db.set_setting("sutunlar", json.dumps(s))
+
+    def panel(self, ad, boy):
+        """Alt kenarından uzatılan panelin yüksekliğini hatırlar; None: ilk haline döner."""
+        s = self._olculer("paneller")
+        if boy:
+            s[str(ad)[:120]] = max(80, min(4000, int(boy)))
+        else:
+            s.pop(str(ad)[:120], None)
+        self._db.set_setting("paneller", json.dumps(s))
 
     def acilis(self):
         """Açılış işleri: geçen ayın Excel'i (ayar açıksa, ayda bir kez)."""
@@ -199,28 +207,44 @@ class Kopru:
             raise Hata(f"Bilinmeyen form: {ad}")
         return f
 
-    def _galeri(self) -> dict:
+    # ---------- tema: hazır temalar tema.py'de, kullanıcınınkiler ortak galeride (gallery.py) durur
+    def _temalarim(self) -> dict:
         try:
-            gallery.seed_gallery()
-            return gallery.list_themes()
+            return {ad: t for ad, t in gallery.list_themes().items() if ad not in tema.BUILTIN_THEMES and ad not in tema.ALIASES}
         except OSError:
             return {}
 
-    def _palet(self) -> dict:
+    def _tema_adi(self) -> str:
         db = self._db
-        name = db.get_setting("tema", "Karanlık")
-        return palette(name, db.get_json("ozel_tema", {}) if name == CUSTOM else None, self._galeri())
+        ad = db.get_setting("tema", "Karanlık")
+        ad = tema.ALIASES.get(ad, ad)
+        if ad in tema.BUILTIN_THEMES or ad in self._temalarim():
+            return ad
+        eski = db.get_json("ozel_tema", {})
+        if ad == "Özel" and eski:                       # 0.4 ve öncesinin özel teması: galeriye bir kez taşınır
+            gallery.save_theme(ad, tema.eski_ozel(eski))
+            return ad
+        return "Karanlık"
 
-    def _tema(self) -> dict:
-        p = self._palet()
-        c = gallery.from_app_palette(p)
-        css = {v: c[k] for k, v in CSS_VARS.items()}
-        css["--gecis"] = f"{c['anim_ms']}ms"
-        css["--ustune"] = str(1 + c["hover"] / 100)
-        css["--basinca"] = str(1 - c["press"] / 100)
-        css["--dugme-cerceve"] = f"{max(min(1, c['outline']), c['outline'] - 2)}px"   # HTML'de çerçeve daha ince durur
-        css["--kose-kucuk"] = f"{int(p.get('radius', BUTTON_DEFAULTS['radius']))}px"
-        return css
+    def _tema_renk(self, ad) -> dict:
+        return tema.theme_full(tema.BUILTIN_THEMES.get(ad) or self._temalarim().get(ad))
+
+    def _gorunum(self, taslak=None) -> dict:
+        """Temanın sayfaya yazılacak hâli (kopru.js: gorunumYaz): kullanılan tema ya da düzenlenen taslak."""
+        t = tema.theme_full(taslak) if taslak else self._tema_renk(self._tema_adi())
+        d = {"tema": tema.css(t), **{k: t[k] for k, _ in tema.UI_CHOICES},
+             "font": t["font"], "font_dosya": yazitipi.eklenenler().get(t["font"])}
+        if t["arkaplan"] == "we":
+            we = (duvar.son() if taslak else duvar.liste()).get(t["duvar"])
+            if we:
+                d["duvar"] = self._duvar(t["duvar"], we)
+            else:
+                d["arkaplan"] = "duz"            # duvar kağıdı bu bilgisayarda yok (silinmiş ya da tema paylaşılmış)
+        return d
+
+    def _duvar(self, kimlik, d):
+        return {"id": kimlik, "ad": d["ad"], "tur": d["tur"], "onizleme": d["onizleme"] and duvar.adres(kimlik, "onizleme"),
+                "dosya": d["dosya"] and duvar.adres(kimlik, "dosya")}
 
     def _kisi_sec(self, bos="— Kimse (benim) —"):
         return ([["", bos]] if bos else []) + [[p["id"], p["name"]] for p in self._db.people()]
@@ -250,21 +274,33 @@ class Kopru:
         pb = calc.person_balances(db, y, m)
         today = date.today()
         start, end = month_bounds(y, m)
+        gunler: dict[str, list] = {}
+        for g in calc.gunluk_kalemler(db, y, m):
+            gunler.setdefault(g["gun"], []).append({
+                "kimlik": f"{g['hedef']}:{g['id']}", "ad": g["ad"], "tutar": g["tutar"], "sayilan": g["sayilan"], "tur": g["tur"],
+                "kisi": g["kisi"], "atanir": g["atanir"], "kimin": paylar(g["paylar"], g["tutar"]) if g["sayilan"] else "", "etiket": g["etiket"],
+                "renk": g["renk"], "kart": g["kart"]})
+        benim = s.harcama + s.odeme - sum(b.kart for b in calc.person_balances(db, y, m, include_inactive=True))
         return {
             "ozet": [["Gelir", s.gelir, "aylık gelir + gelen para", ""],
                      ["Harcama", s.harcama, "taksitler dahil", ""],
                      ["Ödeme", s.odeme, "fatura, kredi vb.", ""],
                      ["Kalan", s.kalan, f"kişilere net {fmt_tl(s.kisilere_net)}" if s.kisilere_net else "",
                       "iyi" if s.kalan >= 0 else "kotu"]],
-            "gosterge": tahmin.gostergeler(db, today), "uyarilar": takip.uyarilar(db, y, m, today),
+            "gosterge": tahmin.gostergeler(db, today), "nakit": self._nakit(), "uyarilar": takip.uyarilar(db, y, m, today),
             "trend": tahmin.harcama_trendi(db, y, m),
             "akis": [[s["ay"], s["bakiye"]] for s in tahmin.nakit_akisi(db, today)["satirlar"]],
             "etiketler": [list(r) for r in calc.tag_breakdown(db, y, m)],
-            "kisiler": _t(["Kişi", "Bu ay", "Toplam borç"], [[b.name, b.bu_ay, b.toplam] for b in pb], para=(1, 2)),
-            "ekstreler": _t(["Kart", "Dönem borcu", "Asgari", "Son ödeme", "Kalan gün"],
-                            [[f"**** {r['card']}", r["total_kurus"] or 0, r["min_kurus"] or 0, r["due_date"],
-                              _kalan_gun(r["due_date"], today)] for r in db.latest_statements()],
-                            para=(1, 2), tarih=(3,)),
+            "gunler": gunler, "kisi_sec": self._kisi_sec("Ben"),
+            "nakit_dagilim": tahmin.nakit_dagilimi(db, y, m, today),
+            "kisiler": _t(["Kişi", "Bu ay", "Toplam borç"],
+                          [["Ben", benim, tahmin.benim_borcum(db, today)["toplam"]]] + [[b.name, b.bu_ay, b.toplam] for b in pb],
+                          [BEN] + [b.person_id for b in pb], para=(1, 2)),
+            "ekstreler": _t(["Kart", "Dönem borcu", "Ödenen", "Kalan", "Asgari", "Son ödeme", "Kalan gün"],
+                            [[f"**** {c.card}", c.statement_total or 0, c.paid_since, c.statement_left, c.statement_min or 0, c.due_date,
+                              "ödendi" if not c.statement_left else _kalan_gun(c.due_date, today)]
+                             for c in calc.card_statuses(db) if c.statement_total is not None],
+                            para=(1, 2, 3, 4), tarih=(5,)),
             "taksitler": _t(["Tarih", "Açıklama", "Taksit", "Tutar"],
                             [[_iso(d.due), d.description, f"{d.no}/{d.count}", d.amount] for d in s.dues],
                             para=(3,), tarih=(0,)),
@@ -272,6 +308,19 @@ class Kopru:
                       [[t["date"], t["description"], t["tag_name"] or "", t["amount_kurus"]]
                        for t in db.transactions(start, end)[:15]], para=(3,), tarih=(0,)),
         }
+
+    def _nakit(self) -> list[list]:
+        """Bu Ay'ın para satırı: bankadaki nakit, açık hesap, kart borcu, toplam borcum (hepsi maillerden)."""
+        db = self._db
+        hesap = calc.bank_accounts(db)
+        bilgi = f"banka bildirimi {_tr(max(b.date for b in hesap))}" if hesap else "günlük hesap bildirimi gelince dolar"
+        limit = sum(a["limit_kurus"] for a in db.advances()) if hesap else 0
+        acik = calc.overdraft(db)
+        kart = sum(c.debt or 0 for c in calc.card_statuses(db))
+        return [["Nakitim", sum(max(0, b.balance) for b in hesap), bilgi, ""],
+                ["Açık hesaptan harcanan", acik, f"{fmt_tl(max(0, limit - acik))} daha kullanılabilir" if limit else "", "kotu" if acik else ""],
+                ["Kart borçları", kart, "bütün kredi kartları", ""],
+                ["Toplam borcum", tahmin.benim_borcum(db)["toplam"], "kişilerin payları düşülmüş", ""]]
 
     def _kimin(self, d) -> str:
         sp = self._db.splits(PAY_TAKSIT if d.kind == "taksit" else PAY_KREDI, d.ref_id)
@@ -328,13 +377,14 @@ class Kopru:
         bos = lambda v: "" if v is None else v      # noqa: E731
         out = {
             "sec": {"kart": no, "aralik": rng}, "araliklar": ARALIKLAR,
-            "kartlar": _t(["Kart", "Ad", "Limit", "Kullanılan", "Kullanılabilir", "Bankanın son bilgisi",
-                           "Son ekstre borcu", "Son ödeme"],
+            "kartlar": _t(["Kart", "Ad", "Limit", "Güncel borç", "Kullanılabilir", "Ekstre borcu", "Ekstreye ödenen",
+                           "Ekstreden kalan", "Son ödeme"],
                           [[f"**** {c.card}", c.name or ("Paracard" if c.card_type == "paracard" else ""),
-                            bos(c.limit), bos(c.used), bos(c.available),
-                            f"{_tr(c.anchor_date)} ({c.anchor_source})" if c.anchor_date else "yok",
-                            bos(c.statement_total), c.due_date] for c in statuses.values()],
-                          list(statuses), para=(2, 3, 4, 6), tarih=(7,)),
+                            bos(c.limit), bos(c.debt), bos(c.available), bos(c.statement_total),
+                            c.paid_since if c.statement_total else "", c.statement_left if c.statement_total else "",
+                            c.due_date] for c in statuses.values()],
+                          list(statuses), para=(2, 3, 4, 5, 6, 7), tarih=(8,)),
+            "kart_borcu": sum(c.debt or 0 for c in statuses.values()),
             "baslik": "İşlemler", "toplam": "",
             "not": "Henüz kart yok. Ekstre mailleri gelince kartlar kendiliğinden eklenir; '+ Kart' ile elle de "
                    "ekleyebilirsin.",
@@ -350,7 +400,9 @@ class Kopru:
                           f"{fmt_tl(c.available + c.since_spent - c.since_freed)}; sonrasında "
                           f"{fmt_tl(c.since_spent)} harcama/taksitli alışveriş düşüldü, {fmt_tl(c.since_freed)} "
                           f"iade/ödeme eklendi → tahmini kalan {fmt_tl(c.available)}. Bankadakiyle aynı değilse "
-                          "'Kartı düzenle'den güncel kullanılabilir limiti yaz.")
+                          "'Kartı düzenle'den güncel kullanılabilir limiti yaz."
+                          + (f" Limiti {', '.join('**** ' + x for x in c.shared)} ile ortak: limit bir kez sayılır, borç "
+                             "kartlara kendi kayıtlarına göre dağıtılır." if c.shared else ""))
         else:
             out["not"] = (f"**** {no} için limit bilgisi yok. 'Kartı düzenle / limit gir' ile kart limitini ve "
                           "bankada gördüğün kullanılabilir limiti yaz; ekstre gelince de kendiliğinden dolar.")
@@ -425,6 +477,7 @@ class Kopru:
         mv = db.advance_moves(acc) if acc is not None else []
         return {
             "sec": {"kredi": cur, "avans": acc},
+            "avans_oto": any(a.auto for a in advs),
             "krediler": _t(["Banka", "Açıklama", "Çekilen", "Aylık", "Ödenen", "Kalan borç", "Sonraki", "Bitiş",
                             "Kimin (aylık)"], rows, ids, para=(2, 3, 5), tarih=(6, 7)),
             "toplam": (f"Toplam kalan kredi borcu {fmt_tl(total_left)} · aylık {fmt_tl(monthly)}"
@@ -434,7 +487,7 @@ class Kopru:
                        [[r.no, _iso(r.due), r.amount, "ödendi" if r.paid else "bekliyor",
                          paylar(r.shares, r.amount)] for r in plan], para=(2,), tarih=(1,)),
             "avanslar": _t(["Ad", "Banka", "Limit", "Borç", "Kalan", "Tahmini aylık faiz"],
-                           [[a.name, a.bank, a.limit, a.debt, a.remaining,
+                           [[a.name + (" (otomatik)" if a.auto else ""), a.bank, a.limit, a.debt, a.remaining,
                              "" if a.est_interest is None else a.est_interest] for a in advs],
                            aids, para=(2, 3, 4, 5)),
             "avans_hareketler": _t(["Tarih", "Tür", "Tutar", "Not"],
@@ -456,13 +509,27 @@ class Kopru:
         people = db.people(include_inactive=arsiv)
         bal = {b.person_id: b for b in calc.person_balances(db, y, m, include_inactive=True)}
         ids = [p["id"] for p in people]
-        pid = sec.get("kisi") if sec.get("kisi") in ids else (ids[0] if ids else None)
+        pid = sec.get("kisi") if sec.get("kisi") in [BEN, *ids] else (ids[0] if ids else BEN)
         person = next((p for p in people if p["id"] == pid), None)
         donem = int(sec.get("donem") or 0)
         start, end = month_bounds(y, m) if donem == 0 else sonraki if donem == 1 else ("", "9999")
         rows = sorted((e for e in entries if e.person_id == pid and start <= e.date <= end),
                       key=lambda e: e.date, reverse=True)
-        baslik, ozet = "Henüz kişi yok", "'+ Kişi' ile ekle. İsimler istediğin zaman değiştirilebilir."
+        # kendi satırım: ay özetindeki harcama ve ödemelerin kişilere yazılmayan kısmı
+        sy, sm = y + m // 12, m % 12 + 1
+        benim = {(a, b): sum(map(calc.benim_payim, calc.gunluk_kalemler(db, a, b))) for a, b in ((y, m), (sy, sm))}
+        st = calc.debt_statuses(db)
+        ay_sayisi = max([1, *((d.end_date.year - sy) * 12 + d.end_date.month - sm + 1 for d in st)])
+        gelecek = sum(p.ben for p in calc.forward_plan(db, sy, sm, ay_sayisi))
+        ben = ["Ben", benim[y, m], "", "", benim[y, m], benim[sy, sm], gelecek, tahmin.benim_borcum(db)["toplam"]]
+        if pid == BEN:
+            aylar = [(y, m)] if donem == 0 else [(sy, sm)] if donem == 1 else sorted(
+                {(int(g[:4]), int(g[5:7])) for g in [t["date"] for t in db.transactions()]} | {(y, m)})
+            rows = [calc.PersonEntry(0, g["gun"], g["tur"], g["ad"], calc.benim_payim(g))
+                    for a, b in aylar for g in calc.gunluk_kalemler(db, a, b) if calc.benim_payim(g)]
+            rows.sort(key=lambda e: e.date, reverse=True)
+        baslik = "Ben · harcama ve ödemelerim"
+        ozet = f"{DONEMLER[donem]}: {len(rows)} kalem, kişilerin payları düşülmüş toplam {fmt_tl(sum(e.amount for e in rows))}"
         if person:
             spent = sum(e.amount for e in rows if e.kind not in ("verdim", "aldim"))
             given = sum(e.amount for e in rows if e.kind == "verdim")
@@ -477,11 +544,11 @@ class Kopru:
                            "Toplam borç"],
                           [[p["name"] + ("" if p["active"] else " (arşiv)"), bal[p["id"]].kart, bal[p["id"]].verdim,
                             bal[p["id"]].aldim, bal[p["id"]].bu_ay, nxt.get(p["id"], 0), future.get(p["id"], 0),
-                            bal[p["id"]].toplam] for p in people], ids, para=range(1, 8)),
+                            bal[p["id"]].toplam] for p in people] + [ben], ids + [BEN], para=range(1, 8)),
             "baslik": baslik, "ozet": ozet,
             # yalnızca elle girilen para hareketlerinin kimliği var; harcama/taksit satırları silinemez
             "hareketler": _t(["Tarih", "Tür", "Açıklama", "Tutar"],
-                             [[e.date, KISI_TUR[e.kind], e.description, e.amount] for e in rows],
+                             [[e.date, KISI_TUR.get(e.kind, e.kind), e.description, e.amount] for e in rows],
                              [e.move_id for e in rows], para=(3,), tarih=(0,)),
         }
 
@@ -591,9 +658,10 @@ class Kopru:
                                   for s in na["satirlar"]], para=range(1, 8))},
             "beklenenler": _t(["Gelir", "Tutar", "Tarih"], [[b["ad"], b["tutar"], b["tarih"]] for b in bek],
                               list(range(len(bek))), para=(1,), tarih=(2,)),
-            "takvim": {"gunluk": tk["gunluk"], "giris": tk["giris"], "cikis": tk["cikis"],
+            "takvim": {"giris": tk["giris"], "cikis": tk["cikis"],
                        "tablo": _t(["Tarih", "Tür", "Açıklama", "Tutar", "Not"],
-                                   [[*o[:4], "" if o[4] else "karta yazılır"] for o in tk["olaylar"]], para=(3,), tarih=(0,))},
+                                   [[*o[:4], "" if o[4] else "karta yazılır"] for o in tk["olaylar"]],
+                                   [o[5] and f"{o[5]}:{i}" for i, o in enumerate(tk["olaylar"])], para=(3,), tarih=(0,))},
             "tarihler": _t(["Alışveriş", "İşlem", "Taksit günü", "Hesap kesim", "Son ödeme", "Toplam tutar", "Bu ay", "Gelecek yükümlülük"],
                            tahmin.taksit_tarihleri(db, y, m), para=(5, 6, 7), tarih=(1, 2, 3, 4)),
             "krediler": _t(["Kredi", "Kalan taksit", "Kalan ödeme", "Aylık maliyet", "Kalan anapara", "Bugün kapatırsan kalan faiz"],
@@ -629,18 +697,18 @@ class Kopru:
             "iptaller": takip.iptal_suphesi(db), "supheliler": takip.supheliler(db, y, m),
         }
 
+    def _s_tema(self, y, m, sec):
+        return {}                 # sayfa verisini kendi yöntemleriyle alır (temalar, tema_onizle ...): yenilenince taslak kaybolmasın
+
     def _s_ayarlar(self, y, m, sec):
         db = self._db
         addr = db.get_setting("gmail_adres", "")
-        tema = ALIASES.get(db.get_setting("tema", "Karanlık"), db.get_setting("tema", "Karanlık"))
-        temalar = theme_names(self._galeri()) + [CUSTOM]
         return {
             "gmail": addr, "sifre_var": bool(addr and self._gizli.get(addr)),
             "gun": int(db.get_setting("ilk_cekme_gun", "90")),
             "acilista_cek": db.get_setting("acilista_cek", "1") == "1",
             "ad": db.get_setting("kullanici_adi", ""),
             "gelir": _yazi(int(db.get_setting("aylik_gelir", "0") or 0)),
-            "temalar": temalar, "tema": tema if tema in temalar else "Karanlık",
             "otomatik_excel": db.get_setting("otomatik_excel", "1") == "1",
             "depo": db.get_setting("github_repo", updater.DEFAULT_REPO), "surum": VERSION,
         }
@@ -652,7 +720,7 @@ class Kopru:
         mail = self._mail(ek.get("mail")) if ek.get("mail") else None
         g = lambda a, v="": tx[a] if tx else v      # noqa: E731
         return {"baslik": "İşlemi düzenle" if tx else "Yeni işlem", "alanlar": [
-            _a("date", "Tarih", g("date", (mail and mail["date"]) or date.today().isoformat()), "tarih"),
+            _a("date", "Tarih", g("date", (mail and mail["date"]) or ek.get("gun") or date.today().isoformat()), "tarih"),
             _a("description", "Açıklama", g("description", (mail and mail["subject"]) or "")),
             _a("amount", "Tutar (₺)", _yazi(g("amount_kurus", 0)), ipucu="ör. 1.250,50"),
             _a("kind", "Tür", g("kind", HARCAMA), "secim", secenekler=[[a, b] for a, b in TURLER.items()]),
@@ -983,7 +1051,10 @@ class Kopru:
             _a("name", "Ad", c["name"] if c else "", ipucu="ör. Bonus, Shop&Fly"),
             _a("limit", "Kart limiti (₺)", _yazi(c["limit_kurus"]) if c else ""),
             _a("avail", "Kullanılabilir limit (₺)", ipucu="bankada gördüğün kullanılabilir limit (isteğe bağlı)"),
-            _a("avail_date", "Bu bilginin tarihi", date.today().isoformat(), "tarih")],
+            _a("avail_date", "Bu bilginin tarihi", date.today().isoformat(), "tarih"),
+            _a("ortak", "Limit ortak mı?", (c["shared_with"] if c else "") or "", "secim",
+               secenekler=[["", "Ekstrelerden kendisi bulsun"], ["ayri", "Hayır, kendi limiti var"]]
+               + [[x["card"], f"**** {x['card']} ile ortak"] for x in self._db.cards() if not c or x["card"] != c["card"]])],
             "not": "Kullanılabilir limiti yazarsan uygulama bu tarihten sonraki harcamaları düşerek güncel kalanı "
                    "hesaplar. Ekstre ya da bildirim maili geldikçe kendiliğinden güncellenir."}
 
@@ -993,9 +1064,46 @@ class Kopru:
             raise Hata("Kartın son 4 hanesini yaz.")
         limit = _tutar(d, "limit", zorunlu=False, sifir=True)
         avail = _tutar(d, "avail", zorunlu=False, sifir=True)
-        self._db.upsert_card(no, name=str(d.get("name") or "").strip() or None, limit_kurus=limit)
+        ortak = str(d.get("ortak") or "") or None
+        if not k and (eski := self._db.card(no)) and not eski["hidden"]:
+            raise Hata("Bu kart zaten listede; onu seçip düzenle.")
+        self._db.upsert_card(no, name=str(d.get("name") or "").strip() or None, limit_kurus=limit, hidden=0,
+                             shared_with=ortak if ortak in {"ayri", *(x["card"] for x in self._db.cards())} - {no} else None)
         if avail is not None:
             self._db.upsert_card(no, avail_kurus=avail, avail_date=d["avail_date"], avail_source="elle")
+
+    def _f_kart_odeme(self, k, ek):
+        kartlar = [c for c in calc.card_statuses(self._db) if c.card_type == "kredi"]
+        if not kartlar:
+            raise Hata("Önce bir kredi kartı ekle.")
+        c = next((c for c in kartlar if c.card == ek.get("kart")), kartlar[0])
+        return {"baslik": "Kart borcu ödedim", "alanlar": [
+            _a("kart", "Kart", c.card, "secim",
+               secenekler=[[x.card, f"**** {x.card} {x.name}".strip() + (f" (ekstreden kalan {fmt_tl(x.statement_left)})" if x.statement_left else "")]
+                           for x in kartlar]),
+            _a("amount", "Ödenen tutar (₺)", _yazi(c.statement_left), ipucu="ör. 5.000"),
+            _a("date", "Ödeme günü", date.today().isoformat(), "tarih")],
+            "not": "Harcama sayılmaz; kartın borcu düşer, limiti açılır. Banka maili gelen ödemeler kendiliğinden yazılır, aynı ödeme "
+                   "iki kez sayılmaz."}
+
+    def _k_kart_odeme(self, k, d, ek):
+        db = self._db
+        no, tutar, gun = str(d.get("kart") or ""), _tutar(d, "amount"), self._tarih(d, "date")
+        if no not in {c["card"] for c in db.cards()}:
+            raise Hata("Kart seç.")
+        if any(t["card"] == no and t["amount_kurus"] == tutar and abs((date.fromisoformat(t["date"]) - date.fromisoformat(gun)).days) <= 3
+               for t in db.transactions(kind=KART_ODEMESI)):
+            raise Hata("Bu karta aynı tutarda bir ödeme zaten kayıtlı (Kayıtlar ekranında görebilirsin).")
+        db.add_transaction(gun, "Kart borcu ödemesi", tutar, KART_ODEMESI, card=no)
+        durum = next(c for c in calc.card_statuses(db) if c.card == no)
+        # bankanın limit bilgisi aynı günse ödemeyi bilmiyordur: limite eklenir
+        # shortcut: banka o gün ödemeyi görmüşse borç bir sonraki limit mailine kadar düşük görünür
+        for c in db.cards():
+            if c["card"] in (no, *durum.shared) and c["avail_kurus"] is not None and c["avail_date"] == gun:
+                db.upsert_card(c["card"], avail_kurus=min(c["avail_kurus"] + tutar, c["limit_kurus"] or 10**15))
+        kalan = durum.statement_left
+        return {"mesaj": f"**** {no} kartına {fmt_tl(tutar, decimals=True)} ödeme yazıldı."
+                         + (f" Ekstreden kalan {fmt_tl(kalan)}." if kalan else "")}
 
     def _f_avans(self, k, ek):
         acc = next((a for a in self._db.advances() if a["id"] == k), None)
@@ -1132,59 +1240,6 @@ class Kopru:
             raise Hata(str(e)) from None
         return {"mesaj": "Bağlantı başarılı. Şifre güvenli şekilde kaydedildi."}
 
-    def _f_ozel_tema(self, k, ek):
-        cur = self._palet()
-        return {"baslik": "Özel tema", "alanlar":
-                [_a(key, title, cur.get(key, "#000000"), "renk") for key, title in PALETTE_KEYS.items()]
-                + [_a(key, title, int(cur.get(key, BUTTON_DEFAULTS[key])), "sayi", enaz=lo, encok=hi)
-                   for key, title, lo, hi in DUGME_AYAR]}
-
-    def _k_ozel_tema(self, k, d, ek):
-        p = {key: d[key] for key in PALETTE_KEYS}
-        p.update({key: max(lo, min(hi, int(d[key]))) for key, _t2, lo, hi in DUGME_AYAR})
-        self._db.set_json("ozel_tema", p)
-        self._db.set_setting("tema", CUSTOM)
-
-    def _f_tema_kaydet(self, k, ek):
-        cur = self._db.get_setting("tema", "Karanlık")
-        return {"baslik": "Galeriye kaydet", "alanlar": [_a("name", "Temanın adı", "" if cur == CUSTOM else cur)],
-                "not": "Tema galerisi RGB Studio ile ortaktır. Aynı adlı galeri teması varsa üzerine yazılır."}
-
-    def _k_tema_kaydet(self, k, d, ek):
-        name = _metin(d, "name", "Temaya bir ad yaz.")
-        if name in THEMES or name == CUSTOM:
-            raise Hata("Bu ad hazır bir temaya ait. Başka bir ad yaz.")
-        try:
-            path = gallery.save_theme(name, gallery.from_app_palette(self._palet()))
-        except OSError as e:
-            raise Hata(f"Tema kaydedilemedi: {e}") from None
-        self._db.set_setting("tema", name)
-        return {"mesaj": f"Tema galeriye kaydedildi:\n{path}"}
-
-    def _f_tema_ekle(self, k, ek):
-        return {"baslik": "Tema ekle", "alanlar": [_a("kod", "Tema kodu", "", "uzun")],
-                "not": "Tema kodunu yapıştır. Boş bırakıp kaydedersen tema dosyası (.json) seçersin."}
-
-    def _k_tema_ekle(self, k, d, ek):
-        text = str(d.get("kod") or "")
-        if not text.strip():
-            path = self._dosya(False, tur=("Tema (*.json)",))
-            if not path:
-                raise Hata("Dosya seçilmedi.")
-            try:
-                text = Path(path).read_text(encoding="utf-8")
-            except OSError as e:
-                raise Hata(f"Dosya okunamadı: {e}") from None
-        try:
-            name, cols = gallery.theme_from_text(text)
-        except ValueError as e:
-            raise Hata(str(e)) from None
-        if name in THEMES or name == CUSTOM:
-            name += " (paylaşılan)"
-        gallery.save_theme(name, cols)
-        self._db.set_setting("tema", name)
-        return {"mesaj": f"'{name}' galeriye eklendi ve seçildi."}
-
     # ================================================================ eylemler
     def kural_ekle(self, kalip, etiket):
         """Analiz'deki öneriyi kurala çevirir; sonraki harcamalar kendiliğinden etiketlenir."""
@@ -1242,20 +1297,22 @@ class Kopru:
             return
         sil = {"islem": db.delete_transaction, "taksit": db.delete_plan, "kredi": db.delete_loan,
                "hareket": db.delete_person_move, "etiket": db.delete_tag, "kural": db.delete_rule,
-               "avans": db.delete_advance, "avans_hareket": db.delete_advance_move}
+               "avans": db.delete_advance, "avans_hareket": db.delete_advance_move, "kart": db.delete_card}
         for i in ids or []:
             if i is None:
                 continue
             t, i = str(i).split(":") if tur == "borc" else (tur, i)
-            sil[t](int(i))
+            sil[t](i if t == "kart" else int(i))          # kart kimliği 4 hanedir, baştaki sıfır kaybolmasın
 
     def ata(self, hedef, ids, kisi=None):
-        """İşlemi (islem) ya da taksit planını (taksit) tek kişiye verir; kisi boşsa 'bana al'. Bölme silinir."""
+        """İşlemi, taksit planını ya da krediyi tek kişiye verir; kisi boşsa 'bana al'. Bölme silinir."""
         db = self._db
         for i in ids or []:
             if hedef == PAY_ISLEM:
                 db.clear_splits(PAY_ISLEM, i)
                 db.update_transaction(i, person_id=kisi)
+            elif hedef == PAY_KREDI:
+                db.set_splits(PAY_KREDI, i, {kisi: self._bol_hedef(hedef, i)[0]} if kisi else {})
             else:
                 db.clear_splits(PAY_TAKSIT, i)
                 db.update_plan(i, person_id=kisi)
@@ -1263,6 +1320,49 @@ class Kopru:
     def kisi_arsiv(self, pid):
         p = next(x for x in self._db.people(include_inactive=True) if x["id"] == pid)
         self._db.archive_person(pid, active=not p["active"])
+
+    def kisi_dokum(self, kisi, yil, ay):
+        """Kişiler tablosundaki "Toplam borç"un sağlaması: nakit, kart ve kredi kalemleri tek tek, altta toplam."""
+        db = self._db
+        bolum = lambda ad, satirlar, bas=("Tarih", "Tür", "Açıklama", "Tutar"), son=3: {      # noqa: E731
+            "ad": ad, "toplam": sum(r[son] for r in satirlar), "tablo": _t(list(bas), satirlar, para=(son,), tarih=(0,) if son == 3 else ())}
+        if kisi == BEN:
+            b = tahmin.benim_borcum(db)
+            return {"ad": "Ben", "toplam": b["toplam"],
+                    "not": "Bankalara ve kişilere olan bugünkü borcun; üstünden kişilerin payları düşülür.",
+                    "bolumler": [bolum("Sağlama", b["satirlar"], ("Kalem", "Tutar"), 1)],
+                    "ayrinti": [bolum(ad, satir, ("Borç", "Kalan"), 1) for ad, satir in tahmin.borc_dokumu(db) if satir]}
+        p = next((x for x in db.people(include_inactive=True) if x["id"] == kisi), None)
+        if p is None:
+            raise Hata("Bu kişi artık yok.")
+        son = month_bounds(int(yil), int(ay))[1]
+        hepsi = sorted((e for e in calc.person_entries(db) if e.person_id == kisi), key=lambda e: e.date, reverse=True)
+        satir = lambda e: [e.date, KISI_TUR[e.kind], e.description, e.amount]      # noqa: E731
+        bugune = [e for e in hepsi if e.date <= son]
+        gruplar = [("Nakit: verdiğin para ve adına ödediklerin", lambda e: e.grup == "nakit" and e.kind != "aldim"),
+                   ("Kredi payları", lambda e: e.grup == "kredi"), ("Kart: harcama ve taksit payları", lambda e: e.grup == "kart"),
+                   ("Geri ödedikleri", lambda e: e.kind == "aldim")]
+        gelecek = [satir(e) for e in reversed(hepsi) if e.date > son]
+        return {"ad": p["name"], "toplam": sum(e.amount for e in bugune), "not": f"{month_label(int(yil), int(ay))} sonuna kadar.",
+                "bolumler": [bolum(ad, [satir(e) for e in bugune if uyar(e)]) for ad, uyar in gruplar],
+                "ayrinti": [bolum("Sonraki aylara düşecek paylar (toplama dahil değil)", gelecek)] if gelecek else []}
+
+    def kilavuz(self):
+        """Kullanım kılavuzunu (PDF) kullanıcının seçtiği yere kopyalar ve açar."""
+        if not KILAVUZ.exists():
+            raise Hata("Kılavuz dosyası bulunamadı. Güncellemeyi yeniden kur.")
+        path = self._dosya(True, "Finans Studio Kilavuzu.pdf", ("PDF (*.pdf)",))
+        if not path:
+            return {}
+        try:
+            shutil.copyfile(KILAVUZ, path)
+        except OSError as e:
+            raise Hata(f"Kaydedilemedi: {e}") from None
+        try:
+            os.startfile(path)
+        except Exception:
+            pass
+        return {"mesaj": f"Kılavuz kaydedildi:\n{path}"}
 
     def kurallari_uygula(self):
         return {"mesaj": f"{self._db.apply_rules_to_untagged()} kayıt etiketlendi."}
@@ -1321,32 +1421,116 @@ class Kopru:
                 deger = parse_tl(deger) if str(deger).strip() else 0
             except ValueError:
                 raise Hata("Geliri sayı olarak yaz.") from None
-        elif anahtar in ("acilista_cek", "otomatik_excel", "otomatik_ogren"):
+        elif anahtar in ("acilista_cek", "otomatik_excel", "otomatik_ogren", "menu_dar"):
             deger = "1" if deger else "0"
         elif anahtar not in SERBEST_AYAR:
             raise Hata(f"Bilinmeyen ayar: {anahtar}")
         db.set_setting(anahtar, str(deger).strip())
 
-    def tema_sec(self, ad):
+    # ---------- Tema sayfası (arayuz/tema.js; RGB Studio'nun Tema sayfasıyla aynı)
+    def temalar(self):
+        kutu = lambda ad, t, benim: {"ad": ad, "t": tema.theme_full(t), "benim": benim}      # noqa: E731
+        sirali = lambda d: sorted(d, key=yazitipi.sirala_anahtari)      # noqa: E731
+        benim = self._temalarim()
+        return {"secili": self._tema_adi(), "anahtarlar": [list(k) for k in tema.THEME_KEYS],
+                "temalar": [kutu(ad, tema.BUILTIN_THEMES[ad], False) for ad in sirali(tema.BUILTIN_THEMES)]
+                + [kutu(ad, benim[ad], True) for ad in sirali(benim)],
+                "fontlar": yazitipi.liste(), "font_dosyalari": yazitipi.eklenenler()}
+
+    def tema_uygula(self, ad):
         self._db.set_setting("tema", ad)
-        return {"tema": self._tema()}
+        return self._gorunum()
 
-    def tema(self):
-        return {"tema": self._tema()}
+    def tema_onizle(self, taslak):
+        """Kaydetmeden görünüm (kaydırıcı sürüklenirken)."""
+        return self._gorunum(taslak or {"accent": "#8b5cf6"})
 
-    def tema_kodu(self):
-        return {"kod": gallery.theme_to_code(self._db.get_setting("tema", "Karanlık"),
-                                             gallery.from_app_palette(self._palet()))}
+    def tema_kaydet(self, eski, ad, renkler):
+        """Kendi temasını yazar (eski None: yeni tema) ve uygular."""
+        ad, benim = str(ad or "").strip()[:40], self._temalarim()
+        if not ad:
+            raise Hata("Temaya bir ad ver.")
+        if ad in tema.BUILTIN_THEMES or ad in tema.ALIASES or (ad in benim and ad != eski):
+            raise Hata("Bu adla bir tema zaten var, başka bir ad seç.")
+        gallery.save_theme(ad, renkler)
+        if eski and eski != ad and eski in benim:
+            gallery.delete_theme(eski)
+        return self.tema_uygula(ad)
 
-    def tema_sil(self):
-        name = self._db.get_setting("tema", "Karanlık")
-        if name not in self._galeri() or name in THEMES:
-            raise Hata("Yalnızca galeriden gelen temalar silinebilir. Önce listeden o temayı seç.")
-        gallery.delete_theme(name)
-        self._db.set_setting("tema", "Karanlık")
+    def tema_sil(self, ad):
+        if ad in self._temalarim():
+            gallery.delete_theme(ad)
+        return self.tema_uygula(self._tema_adi())
 
-    def galeri_ac(self):
-        os.startfile(str(gallery.gallery_dir()))
+    def tema_kod(self, ad):
+        return tema.theme_to_code(ad, self._tema_renk(ad))
+
+    def tema_ice(self, metin):
+        """Paylaşım kodundan / dosya içeriğinden tema ekler: {"ad"}."""
+        try:
+            temel, renkler = tema.theme_from_text(metin)
+        except ValueError as e:
+            raise Hata(f"Tema eklenemedi: {e}") from None
+        dolu = {*tema.BUILTIN_THEMES, *tema.ALIASES, *self._temalarim()}
+        ad, n = temel, 2
+        while ad in dolu:
+            ad, n = f"{temel} {n}", n + 1
+        gallery.save_theme(ad, renkler)
+        return {"ad": ad}
+
+    def tema_dosyadan(self):
+        path = self._dosya(False, tur=("Tema (*.json)",))
+        if not path:
+            return None
+        try:
+            return self.tema_ice(Path(path).read_text(encoding="utf-8")[:200000])
+        except (OSError, UnicodeDecodeError) as e:
+            raise Hata(f"Dosya okunamadı: {e}") from None
+
+    def tema_dosyaya(self, ad):
+        path = self._dosya(True, ("".join(c for c in ad if c.isalnum() or c in " -_").strip() or "tema") + ".rgbtema.json", ("Tema (*.json)",))
+        if not path:
+            return None
+        veri = {"rgb_studio_tema": 1, "name": ad, "colors": self._tema_renk(ad)}
+        try:
+            Path(path).write_text(json.dumps(veri, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as e:
+            raise Hata(f"Tema kaydedilemedi: {e}") from None
+        return {"yol": path}
+
+    def font_ekle(self):
+        path = self._dosya(False, tur=("Yazı tipi (*.ttf;*.otf;*.woff;*.woff2)",))
+        if not path:
+            return None
+        try:
+            return {"ad": yazitipi.ekle(path)}
+        except (OSError, ValueError) as e:
+            raise Hata(f"Yazı tipi eklenemedi: {e}") from None
+
+    def duvar_kagitlari(self):
+        """Wallpaper Engine kütüphanesi (Tema > Arka plan > Wallpaper Engine penceresi)."""
+        return sorted((self._duvar(k, d) for k, d in duvar.liste().items()), key=lambda d: yazitipi.sirala_anahtari(d["ad"]))
+
+    def duvar_yolu(self):
+        return {"yol": "\n".join(duvar.klasorler()), "ozel": bool(duvar.OZEL)}
+
+    def duvar_yolu_sec(self, varsayilan):
+        """Wallpaper Engine klasörünü kullanıcı seçer (varsayilan: yeniden Steam'den bulunur)."""
+        yol = ""
+        if not varsayilan:
+            if self._pencere is None:
+                raise Hata("Klasör penceresi yalnızca uygulama penceresinde açılır.")
+            import webview
+            r = self._pencere.create_file_dialog(webview.FOLDER_DIALOG)
+            if not r:
+                return None
+            yol = duvar.coz(r if isinstance(r, str) else r[0])
+            if not yol:
+                raise Hata("Bu klasörde Wallpaper Engine duvar kağıdı bulunamadı.")
+        duvar.OZEL = yol
+        self._db.set_setting("we_path", yol)
+        duvar.liste()
+        return {"gorunum": self._gorunum()}
 
     def bastan_cek(self):
         """Okunamayan mailleri silip son N günü yeniden çekmeye hazırlar; ardından sayfa mail_cek çağırır."""

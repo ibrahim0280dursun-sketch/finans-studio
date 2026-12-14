@@ -10,14 +10,20 @@ Kurallar:
 - Kart kullanılabilir limiti: bankanın son bildirdiği değer (ekstre ya da mail) çapa alınır,
   o tarihten sonraki harcama/taksitli alışveriş düşülür, iade ve kart ödemesi eklenir.
   Taksitli alışverişin tamamı limitten düşer (bankalar böyle uygular).
+- Aynı müşterinin kartları tek limiti paylaşabilir: ekstreleri aynı gün aynı limiti ve aynı kalanı yazan kartlar ortak
+  sayılır (kart formundan değiştirilebilir). Ortak limitin borcu bir kez sayılır, kartlara borçları oranında dağıtılır.
+- Kişiye atanmış havale o kişiye verilen, kişiden gelen para geri alınandır; ödeme / gelir sayılmaz. Aynı para ayrıca
+  "para verdim" diye yazılmışsa bir kez sayılır.
+- Nakit: bankanın bildirdiği son gün sonu bakiyesi + sonraki hesap hareketleri. Eksiyse açık hesaptan kullanılandır.
 """
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
-from .db import (AVANS_KULLANIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI,
-                 PAY_TAKSIT, VERDIM, Database)
+from .db import (AKTARIM, ALDIM, AVANS_KULLANIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI,
+                 PAY_TAKSIT, TURLER, VERDIM, Database, _norm)
 from .money import add_months, month_bounds, month_key
 
 
@@ -118,6 +124,36 @@ def dues_in_month(db: Database, year: int, month: int) -> list[DueItem]:
     return out
 
 
+def kisi_transferleri(db: Database) -> dict[int, str]:
+    """{işlem: 'verdim' | 'aldim' | 'cift'}: kişiyle aramızda giden / gelen para olan işlemler.
+    'cift': aynı para ayrıca elle kişi hareketi olarak da yazılmış; yalnızca hareket sayılır."""
+    hareket = [(m["person_id"], m["kind"], m["amount_kurus"], _d(m["date"])) for m in db.person_moves()]
+    out = {}
+    for t in db.transactions():
+        if not t["person_id"]:
+            continue
+        if t["kind"] == ODEME and can_move_to_person(ODEME, t["description"]):
+            tur = VERDIM
+        elif t["kind"] == GELIR:
+            tur = ALDIM
+        else:
+            continue
+        es = next((h for h in hareket if h[:3] == (t["person_id"], tur, t["amount_kurus"])
+                   and abs((h[3] - _d(t["date"])).days) <= 3), None)
+        if es:
+            hareket.remove(es)
+        out[t["id"]] = "cift" if es else tur
+    return out
+
+
+def aylik_gelir(db: Database, year: int, month: int) -> int:
+    """Ayarlardaki aylık gelir; maaş o ay banka kaydı olarak geldiyse 0 (iki kez sayılmasın)."""
+    start, end = month_bounds(year, month)
+    if any("MAAS" in _norm(t["description"]) for t in db.transactions(start, end, kind=GELIR)):
+        return 0
+    return int(db.get_setting("aylik_gelir", "0") or 0)
+
+
 @dataclass
 class MonthSummary:
     year: int
@@ -133,10 +169,13 @@ class MonthSummary:
 def month_summary(db: Database, year: int, month: int) -> MonthSummary:
     start, end = month_bounds(year, month)
     s = MonthSummary(year, month)
-    s.gelir = int(db.get_setting("aylik_gelir", "0") or 0)
+    s.gelir = aylik_gelir(db, year, month)
+    transfer = kisi_transferleri(db)
     for t in db.transactions(start, end):
         k = t["kind"]
-        if k == GELIR:
+        if t["id"] in transfer:
+            s.kisilere_net += {VERDIM: 1, ALDIM: -1}.get(transfer[t["id"]], 0) * t["amount_kurus"]
+        elif k == GELIR:
             s.gelir += t["amount_kurus"]
         elif k == HARCAMA and t["plan_id"] is None:
             s.harcama += t["amount_kurus"]
@@ -169,7 +208,10 @@ def tag_breakdown(db: Database, year: int, month: int) -> list[tuple[str, str, i
             totals[name] = [color, 0]
         totals[name][1] += amount
 
+    transfer = kisi_transferleri(db)
     for t in db.transactions(start, end):
+        if t["id"] in transfer:
+            continue
         if t["kind"] in (HARCAMA, ODEME) and t["plan_id"] is None:
             add(t["tag_name"], t["tag_color"], t["amount_kurus"])
         elif t["kind"] == IADE:
@@ -183,6 +225,36 @@ def tag_breakdown(db: Database, year: int, month: int) -> list[tuple[str, str, i
     rows = [(n, c, a) for n, (c, a) in totals.items() if a != 0]
     rows.sort(key=lambda r: r[2], reverse=True)
     return rows
+
+
+def gunluk_kalemler(db: Database, year: int, month: int) -> list[dict]:
+    """Bu Ay takvimi ve kişi dökümü: ayın her kaydı, kendi gününde. "sayilan" ay özetindeki harcama + ödemeye giren tutardır
+    (iade eksi; gelen para, kart ödemesi ve kişilerle para alışverişi 0): toplamı özetle aynıdır."""
+    start, end = month_bounds(year, month)
+    transfer, splits, out = kisi_transferleri(db), db.all_splits(PAY_ISLEM), []
+    for t in db.transactions(start, end):
+        if t["plan_id"] is not None or t["kind"] == AKTARIM:
+            continue
+        tur, sayilan = TURLER[t["kind"]], {HARCAMA: 1, ODEME: 1, IADE: -1}.get(t["kind"], 0) * t["amount_kurus"]
+        pay = tx_share_amounts(t, splits.get(t["id"]))
+        if t["id"] in transfer:
+            tur, sayilan, pay = ("Kişiye verilen" if t["kind"] == ODEME else "Kişiden gelen"), 0, []
+        isaret = -1 if t["kind"] == IADE else 1
+        out.append({"hedef": PAY_ISLEM, "id": t["id"], "gun": t["date"], "ad": t["description"], "tutar": t["amount_kurus"],
+                    "sayilan": sayilan, "tur": tur, "kisi": t["person_id"], "paylar": [(p, n, isaret * a) for p, n, a in pay],
+                    "atanir": t["kind"] != KART_ODEMESI, "etiket": t["tag_name"] or "", "renk": t["tag_color"] or "", "kart": t["card"] or ""})
+    for d in dues_in_month(db, year, month):
+        tek = d.shares[0][0] if len(d.shares) == 1 and d.my_share == 0 else None
+        out.append({"hedef": PAY_TAKSIT if d.kind == "taksit" else PAY_KREDI, "id": d.ref_id, "gun": d.due.isoformat(),
+                    "ad": f"{d.description} ({d.no}/{d.count})", "tutar": d.amount, "sayilan": d.amount,
+                    "tur": "Taksit" if d.kind == "taksit" else "Kredi", "kisi": tek, "paylar": list(d.shares),
+                    "atanir": True, "etiket": d.tag_name or "", "renk": d.tag_color or "", "kart": d.card or ""})
+    return sorted(out, key=lambda k: (k["gun"], -k["tutar"]))
+
+
+def benim_payim(kalem: dict) -> int:
+    """Kalemin kişilere yazılmayan kısmı (iade eksi)."""
+    return kalem["sayilan"] - sum(a for _p, _n, a in kalem["paylar"]) if kalem["sayilan"] else 0
 
 
 @dataclass
@@ -202,26 +274,34 @@ class PersonEntry:
     """Bir kişinin borcunu değiştiren tek kalem."""
     person_id: int
     date: str
-    kind: str           # harcama | iade | taksit | kredi | verdim | aldim
+    kind: str           # harcama | odeme | iade | taksit | kredi | verdim | aldim
     description: str
     amount: int         # borcu artırıyorsa +, azaltıyorsa -
     move_id: int | None = None
+    grup: str = "nakit"   # nakit | kart | kredi
 
 
 def person_entries(db: Database) -> list[PersonEntry]:
-    """Tüm kişilerin borç kalemleri (geçmiş ve gelecek): kart harcaması/iade payları,
+    """Tüm kişilerin borç kalemleri (geçmiş ve gelecek): kart harcaması / ödeme / iade payları, havaleler,
     taksit ve kredi payları (vade tarihiyle), para verdim / geri aldım."""
     out: list[PersonEntry] = []
     tx_splits = db.all_splits(PAY_ISLEM)
+    transfer = kisi_transferleri(db)
     for t in db.transactions():
-        if t["kind"] == HARCAMA and t["plan_id"] is None:
-            kind, sign = "harcama", 1
+        if t["id"] in transfer:
+            if transfer[t["id"]] != "cift":
+                kind = transfer[t["id"]]
+                out.append(PersonEntry(t["person_id"], t["date"], kind, t["description"],
+                                       t["amount_kurus"] if kind == VERDIM else -t["amount_kurus"]))
+            continue
+        if t["kind"] in (HARCAMA, ODEME) and t["plan_id"] is None:
+            kind, sign = t["kind"], 1
         elif t["kind"] == IADE:
             kind, sign = "iade", -1
         else:
             continue
         for pid, _n, amt in tx_share_amounts(t, tx_splits.get(t["id"])):
-            out.append(PersonEntry(pid, t["date"], kind, t["description"], sign * amt))
+            out.append(PersonEntry(pid, t["date"], kind, t["description"], sign * amt, grup="kart" if t["card"] else "nakit"))
     plan_splits = db.all_splits(PAY_TAKSIT)
     for pl in db.plans():
         sp = plan_splits.get(pl["id"])
@@ -230,14 +310,14 @@ def person_entries(db: Database) -> list[PersonEntry]:
         for i, d in enumerate(plan_dates(pl["first_date"], pl["count"])):
             for pid, _n, amt in plan_share_amounts(pl, sp, i):
                 out.append(PersonEntry(pid, d.isoformat(), "taksit",
-                                       f'{pl["description"]} ({i + 1}/{pl["count"]})', amt))
+                                       f'{pl["description"]} ({i + 1}/{pl["count"]})', amt, grup="kart"))
     loan_splits = db.all_splits(PAY_KREDI)
     for ln in db.loans():
         shares = loan_share_amounts(ln, loan_splits.get(ln["id"]))
         for i, d in enumerate(plan_dates(ln["first_date"], ln["term_count"]) if shares else ()):
             for pid, _n, amt in shares:
                 out.append(PersonEntry(pid, d.isoformat(), "kredi",
-                                       f'{ln["bank"]} - {ln["description"]} ({i + 1}/{ln["term_count"]})', amt))
+                                       f'{ln["bank"]} - {ln["description"]} ({i + 1}/{ln["term_count"]})', amt, grup="kredi"))
     for m in db.person_moves():
         verdim = m["kind"] == VERDIM
         out.append(PersonEntry(m["person_id"], m["date"], "verdim" if verdim else "aldim",
@@ -429,6 +509,44 @@ class CardStatus:
     statement_total: int | None = None
     statement_min: int | None = None
     due_date: str | None = None
+    cut_date: str | None = None
+    paid_since: int = 0        # son kesimden sonra yapılan kart ödemesi
+    group: str = ""            # limiti ortak kartlar aynı değeri taşır
+    shared: list = field(default_factory=list)   # limiti ortak olan diğer kartlar
+    debt: int | None = None    # bu kartın borcu; ortak limitte used kartlara dağıtılır (toplamı used)
+
+    @property
+    def statement_left(self) -> int:
+        return max(0, (self.statement_total or 0) - self.paid_since)
+
+
+def limit_gruplari(db: Database) -> dict[str, str]:
+    """{kart: grup}: limiti ortak kartlar aynı gruptadır."""
+    latest, out, imza = {r["card"]: r for r in db.latest_statements()}, {}, {}
+    kartlar = {c["card"]: c for c in db.cards()}
+    for no, c in kartlar.items():
+        st, ortak = latest.get(no), c["shared_with"]
+        if ortak in kartlar:
+            out[no] = out.setdefault(ortak, ortak)
+        elif c["card_type"] == "kredi" and not ortak and st and st["limit_kurus"] and st["avail_kurus"] is not None:
+            grup = imza.setdefault((st["cut_date"], st["limit_kurus"], st["avail_kurus"]), out.get(no, no))
+            out[no] = grup
+        else:
+            out.setdefault(no, no)
+    for no in out:                       # zincir: A, B'ye; B, C'ye bağlıysa hepsi C'dir
+        while out[out[no]] != out[no]:
+            out[no] = out[out[no]]
+    return out
+
+
+def _kart_borcu(db: Database, card: str, st) -> int:
+    """Kartın kendi kayıtlarından borcu: ekstre + sonraki harcama − ödeme / iade + henüz ekstreye girmemiş taksitler."""
+    cut = st["cut_date"] if st else ""
+    spent = sum({HARCAMA: 1, IADE: -1, KART_ODEMESI: -1}.get(t["kind"], 0) * t["amount_kurus"]
+                for t in db.conn.execute("SELECT * FROM transactions WHERE card=? AND date>? AND plan_id IS NULL", (card, cut)))
+    taksit = sum(plan_amount_for(pl, i) for pl in db.plans() if pl["card"] == card
+                 for i, d in enumerate(plan_dates(pl["first_date"], pl["count"])) if d.isoformat() > cut)
+    return max(0, (st["total_kurus"] or 0 if st else 0) + spent + taksit)
 
 
 def card_movement_since(db: Database, card: str, after: str | None) -> tuple[int, int]:
@@ -447,22 +565,73 @@ def card_movement_since(db: Database, card: str, after: str | None) -> tuple[int
 
 
 def card_statuses(db: Database) -> list[CardStatus]:
-    latest = {r["card"]: r for r in db.latest_statements()}
-    out = []
-    for c in db.cards():
+    latest, gruplar = {r["card"]: r for r in db.latest_statements()}, limit_gruplari(db)
+    out, satir = [], {c["card"]: c for c in db.cards()}
+    for c in satir.values():
         st = latest.get(c["card"])
         cs = CardStatus(c["card"], c["name"] or "", c["card_type"], c["limit_kurus"], None, None,
                         c["avail_date"], c["avail_source"])
         if st:
             cs.statement_total, cs.statement_min, cs.due_date = st["total_kurus"], st["min_kurus"], st["due_date"]
-        if c["avail_kurus"] is not None and c["avail_date"]:
-            cs.since_spent, cs.since_freed = card_movement_since(db, c["card"], c["avail_date"])
-            cs.available = c["avail_kurus"] - cs.since_spent + cs.since_freed
+            cs.cut_date = st["cut_date"]
+            cs.paid_since = db.conn.execute("SELECT COALESCE(SUM(amount_kurus),0) FROM transactions WHERE kind=? AND card=? "
+                                            "AND date>?", (KART_ODEMESI, c["card"], st["cut_date"] or "")).fetchone()[0]
+        cs.group = gruplar[c["card"]]
+        uyeler = [x for x in satir.values() if gruplar[x["card"]] == cs.group]
+        cs.shared = [x["card"] for x in uyeler if x["card"] != c["card"]]
+        if cs.limit is None:
+            cs.limit = next((x["limit_kurus"] for x in uyeler if x["limit_kurus"] is not None), None)
+        bilinen = [x for x in uyeler if x["avail_kurus"] is not None and x["avail_date"]]
+        if bilinen:
+            son = max(bilinen, key=lambda x: (x["avail_date"], x["card"] == c["card"]))     # grubun en yeni bilgisi
+            cs.anchor_date, cs.anchor_source = son["avail_date"], son["avail_source"]
+            hareket = [card_movement_since(db, x["card"], son["avail_date"]) for x in uyeler]
+            cs.since_spent, cs.since_freed = (sum(h[i] for h in hareket) for i in (0, 1))
+            cs.available = son["avail_kurus"] - cs.since_spent + cs.since_freed
             if cs.limit is not None:
                 cs.available = min(cs.available, cs.limit)
                 cs.used = cs.limit - cs.available
         out.append(cs)
+    for grup in dict.fromkeys(c.group for c in out):
+        uyeler = [c for c in out if c.group == grup]
+        if uyeler[0].used is None or uyeler[0].card_type != "kredi":
+            continue
+        kendi = [_kart_borcu(db, c.card, latest.get(c.card)) if len(uyeler) > 1 else 1 for c in uyeler]
+        kalan = uyeler[0].used
+        for c, k in list(zip(uyeler, kendi))[1:]:
+            c.debt = round(uyeler[0].used * k / sum(kendi)) if sum(kendi) else 0
+            kalan -= c.debt
+        uyeler[0].debt = kalan
     return out
+
+
+# ---------- banka hesabı ----------
+
+@dataclass
+class BankAccount:
+    account: str
+    date: str              # bankanın bildirdiği son gün
+    reported: int          # o günün sonundaki bakiye
+    balance: int           # sonraki hareketlerle güncel tahmin
+
+
+def bank_accounts(db: Database) -> list[BankAccount]:
+    son = {r["account"]: r for r in db.account_balances()}
+    out = [BankAccount(a, r["date"], r["balance_kurus"], r["balance_kurus"]) for a, r in son.items()]
+    if out:
+        # hesabı yazmayan kayıtlar en son bilgi gelen hesaba sayılır. shortcut: tek vadesiz hesap varsayar; ikinci
+        # hesabın bildirimi gelirse işlemlere hesap sütunu ekle.
+        ana = max(out, key=lambda b: b.date)
+        for t in db.conn.execute("SELECT * FROM transactions WHERE date>? AND (kind=? OR (source='mail' AND card IS NULL))",
+                                 (ana.date, KART_ODEMESI)):
+            giden = t["kind"] in (ODEME, KART_ODEMESI, HARCAMA) or (t["kind"] == "aktarim" and "←" not in t["description"])
+            ana.balance += -t["amount_kurus"] if giden else t["amount_kurus"]
+    return out
+
+
+def overdraft(db: Database) -> int:
+    """Açık hesaptan (ek hesap) şu an kullanılan tutar."""
+    return sum(max(0, -b.balance) for b in bank_accounts(db))
 
 
 # ---------- avans hesabı ----------
@@ -477,18 +646,23 @@ class AdvanceStatus:
     remaining: int
     monthly_rate: float | None
     est_interest: int | None
+    auto: bool = False         # borç banka bakiyesinden okunuyor
 
 
 def advance_statuses(db: Database) -> list[AdvanceStatus]:
-    out = []
-    for a in db.advances():
-        debt = 0
-        for m in db.advance_moves(a["id"]):
+    out, hesaplar = [], db.advances()
+    # Bakiye bildirimi geliyorsa açık hesabın borcu odur; elle hareketi olmayan ilk avans hesabına yazılır.
+    oto = None
+    if bank_accounts(db) and hesaplar:
+        oto = next((a["id"] for a in hesaplar if not db.advance_moves(a["id"])), hesaplar[0]["id"])
+    for a in hesaplar:
+        debt = overdraft(db) if a["id"] == oto else 0
+        for m in db.advance_moves(a["id"]) if a["id"] != oto else ():
             debt += m["amount_kurus"] if m["kind"] == AVANS_KULLANIM else -m["amount_kurus"]
         rate = a["monthly_rate"]
         est = round(max(debt, 0) * rate / 100) if rate else None
         out.append(AdvanceStatus(a["id"], a["name"], a["bank"], a["limit_kurus"], debt,
-                                 a["limit_kurus"] - debt, rate, est))
+                                 a["limit_kurus"] - debt, rate, est, a["id"] == oto))
     return out
 
 
