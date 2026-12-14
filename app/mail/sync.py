@@ -3,6 +3,8 @@
 Garanti'den gelen mail türleri:
 - Kredi kartı ekstresi / Paracard hesap özeti: işlemler ekteki PDF'te -> satır satır işlenir.
 - Para Transferi Bilgilendirmesi: giden/gelen havale.
+- Günlük hesap hareketleri / bakiye: kart ödemesi, havale ve diğer hareketler işlenir; gün sonu bakiyesi nakit ve
+  açık hesap hesabının kaynağıdır.
 - Dekont, faiz bilgilendirme, poliçe vb.: işlem içermez -> sessizce geçilir.
 - Diğerleri: eski tek-işlem ayrıştırıcısı denenir, olmazsa "İncelenecek" listesine düşer.
 """
@@ -11,8 +13,9 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from app.data.db import GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, Database, _norm
-from app.data.money import add_months
+from app.data.db import (ADSIZ_HARCAMA, AKTARIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, Database, _norm,
+                         isim_uyar)
+from app.data.money import add_months, fmt_tl
 from app.mail.imap_client import RawMail
 from app.parsers import garanti
 from app.parsers import garanti_ekstre as ek
@@ -27,6 +30,10 @@ class SyncResult:
     ignored: int = 0
     review: int = 0
     limits: int = 0
+    payments: int = 0
+    people: int = 0
+    renamed: int = 0
+    balance: int | None = None
     skipped: int = 0
     errors: list = field(default_factory=list)
 
@@ -39,6 +46,14 @@ class SyncResult:
             parts.append(f"{self.plans} taksitli alışveriş")
         if self.transfers:
             parts.append(f"{self.transfers} para transferi")
+        if self.payments:
+            parts.append(f"{self.payments} kart ödemesi işlendi")
+        if self.people:
+            parts.append(f"{self.people} havale kişiye yazıldı")
+        if self.renamed:
+            parts.append(f"{self.renamed} harcamanın işyeri adı tamamlandı")
+        if self.balance is not None:
+            parts.append(f"hesap bakiyesi {fmt_tl(self.balance)}")
         if self.limits:
             parts.append(f"{self.limits} limit bilgisi güncellendi")
         if self.review:
@@ -84,12 +99,13 @@ def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount:
     line_tokens = _tokens(desc)
     fallback = None
     for r in db.conn.execute(
-            "SELECT id, description FROM transactions WHERE source='mail' AND kind=? AND amount_kurus=? "
+            "SELECT id, description FROM transactions WHERE (source='mail' OR kind='kart_odemesi') AND kind=? AND amount_kurus=? "
             "AND date BETWEEN ? AND ? AND (card=? OR card IS NULL) ORDER BY abs(julianday(date)-julianday(?))",
             (kind, amount, lo, hi, card, d.isoformat())):
         if r["id"] in used:
             continue
-        mail_tokens = _tokens(r["description"]) - _GENERIC
+        # kart ödemesinin işyeri yoktur: kart, tutar ve tarih yeter
+        mail_tokens = set() if kind == KART_ODEMESI else _tokens(r["description"]) - _GENERIC
         if mail_tokens & line_tokens:
             used.add(r["id"])
             return r["id"]
@@ -182,9 +198,95 @@ def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResu
     return True
 
 
+def _es_kayit(db: Database, kinds: tuple, amount: int, d: str, gun: int, used: set, card: str | None = None):
+    """Aynı para hareketi başka yoldan (transfer maili, elle giriş, ekstre) zaten kayıtlı mı? Her kayıt bir kez eşleşir."""
+    for r in db.conn.execute(
+            f"SELECT * FROM transactions WHERE kind IN ({','.join('?' * len(kinds))}) AND amount_kurus=? "
+            "AND abs(julianday(date)-julianday(?))<=? AND (? IS NULL OR card=? OR card IS NULL) "
+            "AND (mail_id IS NULL OR mail_id NOT LIKE 'hesap:%') ORDER BY abs(julianday(date)-julianday(?))",
+            (*kinds, amount, d, gun, card, card, d)):
+        if r["id"] not in used:
+            used.add(r["id"])
+            return r
+    return None
+
+
+def _kime(db: Database, ad: str) -> int | None:
+    uyan = [p["id"] for p in db.people() if isim_uyar(p["name"], ad)]
+    return uyan[0] if len(uyan) == 1 else None            # iki kişiye de uyuyorsa tahmin etme
+
+
+def _hesap_hareketi(db: Database, mv: garanti.AccountMove, res: SyncResult, used: set):
+    """Günlük hesap hareketleri mailindeki bir satır. Dekont numarası tekildir: yeniden okununca ikinci kez yazılmaz."""
+    mid, low, tutar = f"hesap:{mv.ref}", garanti._low(f"{mv.label} {mv.description}"), abs(mv.amount)
+    if not tutar or db.get_transaction_by_mail(mid) or db.conn.execute(
+            "SELECT 1 FROM review_mails WHERE mail_id=?", (mid,)).fetchone():
+        return
+    kisi, tag, card = None, None, None
+    if mv.amount < 0 and ("kart ödemesi" in low or "k.kartı ödeme" in low):
+        kind, desc, card = KART_ODEMESI, "Kredi kartı borç ödemesi", garanti.find_card(mv.description)
+        es = _es_kayit(db, (KART_ODEMESI,), tutar, mv.date, 3, used, card)
+        if es and card and not es["card"]:
+            db.update_transaction(es["id"], card=card)
+        res.payments += es is None
+    elif "transfer" in low or re.search(r"\b(hvl|eft|fast|havale)\b", low):
+        ad = re.sub(r"\s+", " ", mv.description.rsplit("-", 1)[-1]).strip()
+        giden = mv.amount < 0
+        kind = ODEME if giden else GELIR
+        desc = (f"Havale → {ad}" if giden else f"Gelen havale ← {ad}") if ad else ("Giden havale" if giden else "Gelen havale")
+        if isim_uyar(db.get_setting("kullanici_adi") or "", ad):
+            kind = AKTARIM
+        else:
+            kisi = _kime(db, ad)
+        es = _es_kayit(db, (ODEME if giden else GELIR, AKTARIM), tutar, mv.date, 1, used)
+        if es and es["source"] == "mail" and "*" in es["description"]:      # maskeli ad açığa çıktı
+            yeni = {"description": desc, "kind": kind}
+            if kisi and not es["person_id"] and not db.splits("islem", es["id"]):
+                yeni["person_id"] = kisi
+                res.people += 1
+            db.update_transaction(es["id"], **yeni)
+        res.people += bool(es is None and kisi)
+    else:
+        if mv.amount < 0 and "kredi" in low and "taksit" in low and db.loans():
+            db.mark_mail(mid, "islendi", mv.date, mv.description)           # Krediler'deki planda zaten var
+            return
+        cekim = mv.amount < 0 and ("atm" in low or "para çekme" in low or "nakit çek" in low)
+        kind = HARCAMA if cekim else ODEME if mv.amount < 0 else AKTARIM if "kredi" in low else GELIR    # çekilen kredi gelir değildir
+        desc = ("Nakit çekim - " if cekim else "") + (mv.description or mv.label)
+        if "maaş" in low and "maaş" not in garanti._low(desc):
+            desc = f"Maaş - {desc}"
+        tag = db.tag_id_by_name("Nakit Çekim") if cekim else None
+        es = _es_kayit(db, (kind,), tutar, mv.date, 1, used)
+    if es:
+        db.mark_mail(mid, "islendi", mv.date, mv.description)
+        return
+    if db.add_transaction(mv.date, desc, tutar, kind, card=card, source="mail", mail_id=mid, person_id=kisi, tag_id=tag):
+        res.added += 1
+
+
+def _hesap_maili(db: Database, body: str, res: SyncResult, used: set) -> bool:
+    h = garanti.parse_account(body)
+    if not h:
+        return False
+    hesap, hareketler, bakiye = h
+    for mv in hareketler:
+        _hesap_hareketi(db, mv, res, used)
+    gunler = {mv.date: mv.balance for mv in hareketler}         # dekont sırasında: günün son bakiyesi kalır
+    if bakiye:
+        gunler[bakiye[0]] = bakiye[1]
+    for gun, tutar in gunler.items():
+        db.set_account_balance(hesap, gun, tutar)
+    if min(gunler.values()) < 0 and not db.advances():
+        db.add_advance("Açık hesap", 0)                         # limiti kullanıcı yazar, borcu bakiyeden gelir
+    res.balance = db.conn.execute("SELECT balance_kurus FROM account_balances WHERE account=? ORDER BY date DESC",
+                                  (hesap,)).fetchone()[0]
+    return True
+
+
 def import_mails(db: Database, mails: list[RawMail]) -> SyncResult:
     res = SyncResult()
     known = db.known_mail_ids()
+    used: set = set()                 # bu çekmede hesap hareketiyle eşleşen kayıtlar
     for m in mails:
         if m.mail_id in known:
             res.skipped += 1
@@ -222,6 +324,13 @@ def import_mails(db: Database, mails: list[RawMail]) -> SyncResult:
                 else:
                     desc = f"Gelen havale ← {tr.counterparty}" if tr.counterparty else "Gelen havale"
                     kind = GELIR
+                if isim_uyar(db.get_setting("kullanici_adi") or "", tr.counterparty):
+                    kind = AKTARIM
+                # günlük hesap hareketleri daha önce okunduysa aynı havale oradan kayıtlıdır
+                if db.conn.execute("SELECT 1 FROM transactions WHERE mail_id LIKE 'hesap:%' AND kind IN (?,?) AND amount_kurus=? "
+                                   "AND date=?", (kind, AKTARIM, tr.amount, tr.date.isoformat())).fetchone():
+                    db.mark_mail(m.mail_id, "islendi", mdate, m.subject)
+                    continue
                 if db.add_transaction(tr.date.isoformat(), desc, tr.amount, kind, source="mail",
                                       mail_id=m.mail_id, note=tr.note or None):
                     res.transfers += 1
@@ -235,7 +344,12 @@ def import_mails(db: Database, mails: list[RawMail]) -> SyncResult:
                 db.set_card_available(lim.card, lim.available, m.date.isoformat(), "mail", lim.limit)
                 res.limits += 1
 
-            # 4) Günlük özet: işlemler zaten tek tek geliyor, tekrar sayılmaz
+            # 4) Günlük hesap hareketleri ve bakiye
+            if _hesap_maili(db, body, res, used):
+                db.mark_mail(m.mail_id, "islendi", mdate, m.subject)
+                continue
+
+            # 5) Günlük özet: işlemler zaten tek tek geliyor, tekrar sayılmaz
             if garanti.is_summary_mail(m.subject, body):
                 if lim:
                     db.mark_mail(m.mail_id, "islendi", mdate, m.subject)
@@ -244,13 +358,13 @@ def import_mails(db: Database, mails: list[RawMail]) -> SyncResult:
                     res.review += 1
                 continue
 
-            # 5) Bilgi amaçlı mailler
+            # 6) Bilgi amaçlı mailler
             if ek.is_ignorable(m.subject) or ("ekstre" in (m.subject or "").lower() and not m.attachments):
                 db.mark_mail(m.mail_id, "yoksayildi", mdate, m.subject)
                 res.ignored += 1
                 continue
 
-            # 6) Tek işlem bildirimi (Garanti her harcamada atıyor)
+            # 7) Tek işlem bildirimi (Garanti her harcamada atıyor)
             p = garanti.parse(m.subject, m.body, m.date)
             if p and p.kind == ODEME and "kredi" in garanti._low(body) and "taksit" in garanti._low(body) \
                     and db.loans():
@@ -276,5 +390,11 @@ def import_mails(db: Database, mails: list[RawMail]) -> SyncResult:
             if db.add_transaction(p.date, p.description, p.amount_kurus, p.kind, card=p.card,
                                   source="mail", mail_id=m.mail_id):
                 res.added += 1
+            else:
+                eski = db.get_transaction_by_mail(m.mail_id)      # işyeri okunamamış eski kayıt: adı ve etiketi tamamla
+                if eski and eski["description"] == ADSIZ_HARCAMA != p.description:
+                    db.update_transaction(eski["id"], description=p.description,
+                                          tag_id=eski["tag_id"] or db.match_tag(p.description))
+                    res.renamed += 1
     db.set_setting("son_mail_cekme", date.today().isoformat())
     return res

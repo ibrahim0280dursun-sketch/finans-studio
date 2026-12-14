@@ -4,11 +4,13 @@
 
 const DEV = location.search.includes("dev");     // tools/arayuz_dene.py: pencere yerine tarayıcıda dener
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const IKONLAR = { buay: "📅", plan: "🧭", takip: "🔔", analiz: "📊", borclar: "🧾", kartlar: "💳", krediler: "🏦", kisiler: "👥", kayitlar: "📋", etiketler: "🏷", tema: "🎨", ayarlar: "⚙" };
 const SAYFA = {};           // sayfalar.js doldurur
 const secim = {};           // sayfa -> seçim / süzgeç durumu (Python'a gider, düzeltilmiş hali geri gelir)
 const siralar = {};         // "sayfa:tablo" -> [sütun, ters mi]
 const genislik = {};        // "sayfa:tablo" -> sütun genişlikleri (px); veritabanında saklanır
 const isaretler = {};       // "sayfa:tablo" -> seçili satır kimlikleri
+const paneller = {};        // "sayfa:panel" -> yükseklik (px); veritabanında saklanır
 let D = null, acik = "buay", yil = 0, ay = 0, sayac = 0;
 const $ = id => document.getElementById(id);
 
@@ -25,7 +27,6 @@ async function yap(ad, ...args) {
   try {
     const r = await py(ad, ...args);
     if (r && r.mesaj) bildir(r.mesaj);
-    if (r && r.tema) temaUygula(r.tema);
     await yenile();
     return r;
   } catch (e) { bildir(e.message, "kotu"); }
@@ -45,8 +46,11 @@ function dugme(yazi, sinif, tikla) {
   return b;
 }
 function dizi(...ogeler) { const d = el("div", "dizi"); d.append(...ogeler); return d; }
+// Her panel alt kenarından uzatılabilir (panelleriHazirla); başlığı değişen panele ad verilir: kart({ baslik, ad }, ...)
 function kart(baslik, ...ogeler) {
   const k = el("section", "kart");
+  k.dataset.ad = baslik.ad || baslik || "liste";
+  baslik = baslik.baslik ?? baslik;
   if (baslik) k.append(el("h2", null, baslik));
   k.append(...ogeler);
   return k;
@@ -79,10 +83,12 @@ function kiyas(a, b) {
 
 // Tablo. v: Python'daki _t(...) çıktısı. o.ad: tablonun adı (sıralama ve seçim bununla hatırlanır).
 // o.sec: ana tablo: tıklanan satırın kimliği seçim[o.sec] olur ve sayfa yenilenir (tek seçim).
+// o.dugme: [yazı, f(kimlik)]: son sütundaki satır düğmesi (son başlık boş gelir).
 // Yoksa çoklu seçim (Ctrl / Shift). o.cift(kimlik): çift tıklama / Enter. o.renk: satır başına renkli nokta.
 // Sütun genişliği: başlığın sağ kenarı sürüklenir, hatırlanır; kenara çift tıklama ilk haline döndürür.
 // Dönen öğede .secili() seçili kimlikleri verir. Kimliği olmayan satır (ör. plan taksiti) seçilemez.
 function tablo(v, o = {}) {
+  if (o.dugme) v = { ...v, b: [...v.b, ""], s: v.s.map(r => [...r, ""]) };
   const anahtar = acik + ":" + o.ad, S = secim[acik];
   const kimlik = i => (v.k ? v.k[i] : null);
   const var_ = new Set(v.s.map((_, i) => kimlik(i)));
@@ -108,7 +114,8 @@ function tablo(v, o = {}) {
     tut.addEventListener("pointerdown", e => {
       e.preventDefault();
       tut.setPointerCapture(e.pointerId);
-      const w = [...bas.children].map(x => x.offsetWidth), x0 = e.clientX, w0 = w[c];
+      const w = [...bas.children].map(x => x.offsetWidth), x0 = e.clientX, w0 = w[c], son = w.length - 1;
+      if (c !== son) w[son] = Math.min(w[son], (genislik[anahtar] || [])[son] || 160);      // ekranda doldurduğu boşluk genişliği sayılmaz
       tut.onpointermove = m => { w[c] = Math.max(40, w0 + m.clientX - x0); enVer(w); };
       tut.onpointerup = () => {
         tut.onpointermove = tut.onpointerup = null;
@@ -119,10 +126,10 @@ function tablo(v, o = {}) {
     th.append(tut);
     bas.append(th);
   });
-  const enVer = w => {
+  const enVer = w => {                 // toplam panelden kısaysa son sütun kalan yeri doldurur (genişliği yazılmaz)
     t.classList.add("sabit-en");
     t.style.width = w.reduce((a, b) => a + b, 0) + "px";
-    [...bas.children].forEach((th, c) => { th.style.width = w[c] + "px"; });
+    [...bas.children].forEach((th, c) => { th.style.width = c < w.length - 1 ? w[c] + "px" : ""; });
   };
   const g = genislik[anahtar];
   if (g && g.length === v.b.length) enVer(g);      // sütun sayısı değiştiyse (ör. kişi eklendi) eskisi uygulanmaz
@@ -135,6 +142,7 @@ function tablo(v, o = {}) {
     v.s[i].forEach((h, c) => {
       const td = el("td", v.para.includes(c) ? "sag" : "",
         v.para.includes(c) && typeof h === "number" ? para(h) : v.tarih.includes(c) ? tarih(h) : h);
+      if (o.dugme && c === v.b.length - 1) td.append(dugme(o.dugme[0], "satir-dugme", e => { e.stopPropagation(); o.dugme[1](k); }));
       if (c === 0 && o.renk) { const n = el("span", "nokta"); n.style.background = o.renk[i]; td.prepend(n); }
       tr.append(td);
     });
@@ -265,7 +273,6 @@ async function formAc(ad, kimlik = null, ek = {}) {
       const r = await py("kaydet", ad, kimlik, degerler, ek);
       d.close();
       if (r.mesaj) bildir(r.mesaj);
-      if (acik === "ayarlar") temaUygula((await py("tema")).tema);
       await yenile();
     } catch (err) { hata.textContent = err.message; kaydet.disabled = false; }
   });
@@ -285,8 +292,8 @@ function onay(metin, evet = "Evet", tehlikeli = false) {
     d.showModal();
   });
 }
-async function silSor(tur, ids, metin) {
-  if (ids && ids.length && await onay(metin, "Sil", true)) await yap("sil", tur, ids);
+async function silSor(tur, ids, metin, evet = "Sil") {
+  if (ids && ids.length && await onay(metin, evet, true)) await yap("sil", tur, ids);
 }
 
 // Kopyalanacak metni gösterir (tema kodu).
@@ -310,16 +317,16 @@ function bildir(metin, tur) {
   kutu.showPopover();
   setTimeout(() => b.remove(), tur === "kotu" ? 12000 : 7000);
 }
-function durumYaz(metin, sinif) { const d = $("durum"); d.textContent = metin || ""; d.className = "durum " + (sinif || ""); }
-
-function temaUygula(tema) {
-  for (const [k, v] of Object.entries(tema)) document.documentElement.style.setProperty(k, v);
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(tema["--zemin"].slice(i, i + 2), 16));
-  document.documentElement.style.colorScheme = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55 ? "light" : "dark";
+function durumYaz(metin, sinif) {
+  const d = $("durum");
+  d.replaceChildren(...(metin ? [el("span", null, "● "), el("span", "ad", metin)] : []));
+  d.title = metin || "";
+  d.className = "durum " + (sinif || "");
 }
 
 // Açık sayfayı Python'dan yeniden okuyup çizer; kaydırma yeri ve yazılan kutu korunur.
 async function yenile() {
+  if (acik === "tema" && $("sayfa").querySelector(".tema-sayfa")) return;      // taslak ekranda: tema.js kendi yeniler
   const no = ++sayac, S = secim[acik] ??= {};
   let v;
   try { v = await py("sayfa", acik, yil, ay, S); } catch (e) { return bildir(e.message, "kotu"); }
@@ -327,12 +334,59 @@ async function yenile() {
   Object.assign(S, v.sec || {});
   const kok = $("sayfa"), y = kok.scrollTop, odak = document.activeElement, yer = odak && odak.selectionStart;
   kok.replaceChildren(el("h1", null, D.sayfalar.find(s => s[0] === acik)[1]), ...SAYFA[acik](v, S));
+  panelleriHazirla(kok);
   kok.scrollTop = y;
   const yeni = odak && odak.id && $(odak.id);
   if (yeni) { yeni.focus(); if (yer != null && yeni.setSelectionRange) yeni.setSelectionRange(yer, yer); }
 }
 
-function git(ad) {
+// Panellerin alt kenarı: aşağı / yukarı sürüklenir, yükseklik hatırlanır; çift tıklama (ya da Delete) ilk haline döndürür.
+// Yan yana duran paneller (.yan) tek gruptur: biri uzayınca komşusu da aynı boya gelir. Yeni eklenen panel de kendiliğinden girer.
+function panelleriHazirla(kok) {
+  for (const k of kok.querySelectorAll(".kart")) {
+    if (k.closest(".ozet, .tema-sayfa") || k.querySelector(":scope > .uzat")) continue;
+    const grup = k.parentElement.classList.contains("yan") ? [...k.parentElement.children].filter(x => x.classList.contains("kart")) : [k];
+    const anahtar = acik + ":" + grup.map(x => x.dataset.ad).join("+");
+    const boyVer = b => grup.forEach(x => { x.style.height = b ? b + "px" : ""; x.classList.toggle("boylu", !!b); });
+    const sakla = b => { if (b) paneller[anahtar] = b; else delete paneller[anahtar]; boyVer(b); py("panel", anahtar, b).catch(() => {}); };
+    for (const x of grup) {
+      const u = el("div", "uzat");
+      u.tabIndex = 0;
+      u.title = "Paneli uzatmak için aşağı sürükle; çift tıkla: ilk boyu";
+      u.setAttribute("role", "separator");
+      u.setAttribute("aria-orientation", "horizontal");
+      u.setAttribute("aria-label", "Panel yüksekliği");
+      u.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        u.setPointerCapture(e.pointerId);
+        u.classList.add("tutuldu");
+        const ekran = $("sayfa"), y0 = e.clientY + ekran.scrollTop, boy0 = x.offsetHeight;
+        let boy = 0;
+        u.onpointermove = m => {
+          boy = Math.round(Math.max(120, boy0 + m.clientY + ekran.scrollTop - y0));
+          boyVer(boy);
+          if (m.clientY > innerHeight - 30) ekran.scrollTop += 12;       // ekranın dibinde sayfa da kayar
+        };
+        u.onpointerup = u.onpointercancel = () => {
+          u.onpointermove = u.onpointerup = u.onpointercancel = null;
+          u.classList.remove("tutuldu");
+          if (boy) sakla(boy);
+        };
+      });
+      u.addEventListener("dblclick", () => sakla(null));
+      u.addEventListener("keydown", e => {
+        if (e.key === "Delete") sakla(null);
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sakla(Math.max(120, x.offsetHeight + (e.key === "ArrowDown" ? 30 : -30))); }
+      });
+      x.append(u);
+    }
+    if (paneller[anahtar]) boyVer(paneller[anahtar]);
+  }
+}
+
+async function git(ad) {
+  if (acik === "tema" && ad !== "tema" && !await temaSayfa.ayril()) return;       // kaydedilmemiş tema: kullanıcı sayfada kaldı
+  if (acik === "tema" && ad !== "tema") $("sayfa").replaceChildren();
   acik = ad;
   document.querySelectorAll(".menu-oge").forEach(b => {
     b.classList.toggle("secili", b.dataset.sayfa === ad);
@@ -353,7 +407,7 @@ function bugun() { [yil, ay] = D.bugun.split("-").map(Number); return ayDegis(0)
 async function mailCek(sessiz) {
   const b = $("cek");
   b.disabled = true;
-  b.textContent = "Çekiliyor…";
+  b.lastChild.textContent = " Çekiliyor…";
   try {
     const r = await py("mail_cek");
     durumYaz(r.mesaj, "ok");
@@ -362,7 +416,7 @@ async function mailCek(sessiz) {
   } catch (e) {
     durumYaz(e.message, "bad");
     if (!sessiz) { bildir(e.message, "kotu"); if (e.cevap && e.cevap.eksik) git("ayarlar"); }
-  } finally { b.disabled = false; b.textContent = "↻ Mailleri çek"; }
+  } finally { b.disabled = false; b.lastChild.textContent = " Mailleri çek"; }
 }
 
 async function guncellemeBak(sessiz) {
@@ -377,11 +431,16 @@ async function guncellemeBak(sessiz) {
 
 async function basla() {
   D = await py("durum");
-  temaUygula(D.tema);
+  gorunumYaz(D.gorunum);
   Object.assign(genislik, D.sutunlar);
+  Object.assign(paneller, D.paneller);
+  document.body.classList.toggle("dar", D.menu_dar);
+  $("menu-dar").addEventListener("click", () => py("ayar", "menu_dar", document.body.classList.toggle("dar")).catch(() => {}));
   $("surum").textContent = "Sürüm " + D.surum;
   for (const [id, ad] of D.sayfalar) {
-    const b = el("button", "menu-oge", ad);
+    const b = el("button", "menu-oge");
+    b.title = ad;
+    b.append(el("span", "ikon", IKONLAR[id] || "•"), el("span", "ad", ad));
     b.dataset.sayfa = id;
     b.addEventListener("click", () => git(id));
     $("menu-liste").append(b);

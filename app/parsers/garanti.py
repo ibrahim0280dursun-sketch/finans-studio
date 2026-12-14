@@ -24,6 +24,7 @@ _CARD_RE = re.compile(
     r"|(\d{4})\s*ile biten", re.I)
 _TAKSIT_RE = re.compile(r"(\d{1,2})\s*taksit", re.I)
 _MERCHANT_RES = [
+    re.compile(r"itibar[iı]yle\s+(.{2,60}?)\s+firmasından", re.I),
     re.compile(r"\b([A-Z0-9ÇĞİÖŞÜ][A-Z0-9ÇĞİÖŞÜ .&*'/\-]{2,60}?)\s+(?:isimli|adlı|unvanlı)?\s*"
                r"(?:üye\s*)?i[sş]yerin(?:de|den)", re.I),
     re.compile(r"(?:i[sş]yeri|üye i[sş]yeri|merchant)\s*[:\-]\s*([^\n\r]{3,60})", re.I),
@@ -103,6 +104,41 @@ def find_amount(text: str) -> int | None:
         return parse_tl(m.group(1))
     m = _AMOUNT_RE.search(text)
     return parse_tl(m.group(1)) if m else None
+
+
+@dataclass
+class AccountMove:
+    ref: str                  # dekont numarası (tekil)
+    date: str
+    description: str
+    label: str                # bankanın etiketi: "Kart Ödemesi", "Para Transferi"...
+    amount: int               # kuruş; eksi: hesaptan çıkan
+    balance: int
+
+
+_ACC_RE = re.compile(r"Hesap (?:Numarası|No)\s*:\s*[\d*]+\s*-\s*\**(\d{2,})")
+_SIGNED = r"(-?\d{1,3}(?:\.\d{3})*,\d{2})"
+_BALANCE_RE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4}) tarihine ait gün sonu bakiye.*?Gün Sonu Bakiye\s*:\s*" + _SIGNED, re.S)
+_MOVE_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})\n(.+)\n(?:(.+)\n)?" + _SIGNED + r"\n" + _SIGNED
+                      + r"\n(\d{4}-\d{2}-\d{2}-[\d.]+)$", re.M)
+
+
+def _signed(s: str) -> int:
+    return int(s.replace(".", "").replace(",", ""))
+
+
+def parse_account(text: str) -> tuple[str, list[AccountMove], tuple[str, int] | None] | None:
+    """Günlük bakiye / hesap hareketleri maili -> (hesap no sonu, hareketler, (gün, gün sonu bakiyesi)). Değilse None."""
+    text = "\n".join(ln for ln in (x.strip() for x in text.splitlines()) if ln)
+    acc = _ACC_RE.search(text)
+    if not acc:
+        return None
+    moves = [AccountMove(m[8], f"{m[3]}-{m[2]}-{m[1]}", m[4], m[5] or "", _signed(m[6]), _signed(m[7]))
+             for m in _MOVE_RE.finditer(text)]
+    b = _BALANCE_RE.search(text)
+    if not moves and not b:
+        return None
+    return acc[1], sorted(moves, key=lambda m: m.ref), (f"{b[3]}-{b[2]}-{b[1]}", _signed(b[4])) if b else None
 
 
 @dataclass

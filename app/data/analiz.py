@@ -8,7 +8,7 @@ import re
 from datetime import date
 
 from app.data import calc
-from app.data.db import GELIR, IADE, KART_ODEMESI, Database, _norm
+from app.data.db import AKTARIM, GELIR, IADE, KART_ODEMESI, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
 BIRIMLER = {"USD": "Dolar", "EUR": "Euro", "XAU": "Gram altın"}
@@ -178,11 +178,12 @@ def varliklar(db: Database) -> dict:
 # 7) Çoklu hesap yönetimi ------------------------------------------------------
 
 def hesap_ozeti(db: Database) -> dict:
-    """Kredi kartları ve avans hesapları (kendi ekranlarından gelir) + elle eklenen banka / nakit hesapları."""
-    otomatik = []
+    """Kartlar, banka bakiyesi ve avans hesapları (kendiliğinden gelir) + elle eklenen banka / nakit hesapları."""
+    otomatik = [[f"Garanti vadesiz **** {b.account}", "Banka", max(0, b.balance), ".".join(reversed(b.date.split("-"))) + " bildirimine göre"]
+                for b in calc.bank_accounts(db)]
     for c in calc.card_statuses(db):
         ad = f"{c.name} ({c.card})" if c.name else f"**** {c.card}"
-        otomatik.append([ad, "Kredi kartı" if c.card_type == "kredi" else "Banka kartı", -(c.used or 0),
+        otomatik.append([ad, "Kredi kartı" if c.card_type == "kredi" else "Banka kartı", -(c.debt or 0),
                          "" if c.used is not None else "Kartlar ekranında limit bilgisi yok"])
     for a in calc.advance_statuses(db):
         otomatik.append([a.name, "Avans", -a.debt, ""])
@@ -201,7 +202,7 @@ def kesintiler(db: Database, y: int) -> dict:
     aylik: dict[str, int] = {}
     satirlar = []
     for t in db.transactions(f"{y:04d}-01-01", f"{y:04d}-12-31"):
-        if t["kind"] in (GELIR, KART_ODEMESI):       # faiz geliri kesinti değildir
+        if t["kind"] in (GELIR, KART_ODEMESI, AKTARIM):       # faiz geliri kesinti değildir
             continue
         tutar = -t["amount_kurus"] if t["kind"] == IADE else t["amount_kurus"]
         n = _norm(t["description"])

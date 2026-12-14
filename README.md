@@ -2,14 +2,14 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.4.0**
+Sürüm: **0.5.0** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavuzu (PDF)](app/kilavuz.pdf), uygulamada **Ayarlar → Kullanım kılavuzu**.
 
 ## Kurulum (Windows)
 
 1. GitHub'daki **Releases** sayfasından en yeni sürümün **Source code (zip)** dosyasını indirip istediğin yere aç.
 2. **`Kurulum.bat`** dosyasına çift tıkla. Python yoksa kendisi kurar, paketleri program klasöründeki `.venv` içine yükler, klasöre ve (sorarak) masaüstüne **"Finans Studio"** kısayolunu koyar ve uygulamayı açar. Kurulum, adı ve simgesi Finans Studio olan bir çalıştırıcı da hazırlar (`.venv/calistir/Finans Studio.exe`): görev çubuğunda ve Görev Yöneticisi'nde uygulama kendi adıyla görünür. 0.3.0'ı kurduysan ya da Python'u güncellediysen simge / çalıştırıcı için `Kurulum.bat`'ı bir kez daha çalıştır.
 
-Tablolarda sütun genişliği, başlığın sağ kenarı sürüklenerek ayarlanır ve hatırlanır; kenara çift tıklamak ilk haline döndürür.
+Tablolarda sütun genişliği, başlığın sağ kenarı sürüklenerek ayarlanır ve hatırlanır; kenara çift tıklamak ilk haline döndürür. Son sütun kalan yeri doldurur. Her panel alt kenarından uzatılır; yan yana duran paneller birlikte uzar.
 
 Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Programı kaldır**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
 
@@ -28,15 +28,18 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 
 | Ekran | Ne var |
 |---|---|
-| **Bu Ay** | Gelir / Harcama / Ödeme / Kalan, etiket dağılımı, kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**, bu ay düşen taksitler |
+| **Bu Ay** | Nakit, açık hesap, kart borcu ve toplam borç; Gelir / Harcama / Ödeme / Kalan; gün gün harcama takvimi (tıkla: kişiye ata, böl, düzenle); harcama ve nakit pastaları; senin ve kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**, bu ay düşen taksitler |
 | **Plan** | 6 aylık nakit akışı tahmini, finansal takvim, "bunu alırsam?" senaryosu, kredi erken kapatma, beklenen gelirler |
 | **Takip** | Kategori bütçeleri, abonelikler ve zamlar, beklenen iadeler, alışılmadık ve mükerrer olabilecek kayıtlar |
 | **Analiz** | Yorumlar, net servet, sağlık puanı, maaş yeterliliği, aylık karşılaştırma, hedefler, döviz ve altın, hesaplar, kesintiler, kategori öğrenme, rapor |
 | **Borçlar** | Taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, bilinmeyen tarih/tutar hesaplayıcısı |
-| **Kişiler** | Kişi listesi, para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
+| **Kredi kartları** | Kart ekle / çıkar, güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama |
+| **Krediler** | Krediler, ödeme planı, açık (ek) hesap |
+| **Kişiler** | Kişi listesi ve sen, **Sağlama** (toplam borcun nakit, kredi, kart kalemleri), para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
 | **Kayıtlar** | Tüm işlemler, filtre ve arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma, **İncelenecek mailler** |
 | **Etiketler** | Etiketler ve otomatik kurallar (ör. "MIGROS" geçerse → Market) |
-| **Ayarlar** | Gmail, gelir, tema (Karanlık / Aydınlık / RGB Studio / Özel), Excel, güncelleme, yedek, programı kaldır |
+| **Tema** | Renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
+| **Ayarlar** | Gmail, gelir, kullanım kılavuzu, Excel, güncelleme, yedek, programı kaldır |
 
 ## Hesap mantığı
 
@@ -52,6 +55,7 @@ Garanti her harcama için ayrı mail atmıyor; harcamalar aylık **ekstre mailin
 - **Kredi kartı ekstresi** PDF'ini satır satır okur: harcamalar, iadeler, kart borcu ödemeleri ve taksitler (`611,29x9=5.500,00 3.Taksit` → 9 aylık taksit planı, ileriye dönük takvime eklenir). Ekstredeki dönem borcu, asgari tutar ve son ödeme tarihi "Kart ekstreleri" panelinde görünür.
 - **Paracard hesap özeti** PDF'inden alışveriş ve nakit çekimleri okur.
 - **Para Transferi Bilgilendirmesi** maillerinden giden ve gelen havaleleri okur. Bir havale aslında birine verdiğin borçsa: Kayıtlar → seç → **Kişiye verdim yap**.
+- **Günlük hesap hareketleri ve bakiye** maillerinden kart ödemesini (harcama sayılmaz, kart borcundan düşer), havaleleri, nakit çekimi, eldeki nakdi ve açık hesap kullanımını okur. Adı uyan kişiye giden havale onun borcuna yazılır.
 - Dekont, faiz bilgilendirmesi, poliçe gibi işlem içermeyen mailleri sessizce geçer.
 
 - Uygulama Gmail'de **hiçbir şeyi değiştirmez**: okundu yapmaz, taşımaz, silmez.

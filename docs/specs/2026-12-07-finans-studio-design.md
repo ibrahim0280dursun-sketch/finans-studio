@@ -225,3 +225,16 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - **Arayüz:** PySide6 kaldırıldı. Arayüz HTML/CSS/JS; RGB Studio'daki gibi pywebview (WebView2) penceresinde açılır ve onun görsel dilini kullanır (cam kartlar, aynı CSS değişken adları, ortak tema galerisi). Veri, hesap, mail ve ayrıştırıcı kodu değişmedi. Ekranlar ve özellikler aynı; tablo sütun genişliklerinin saklanması bırakıldı (HTML tablo kendisi sığdırır).
 - **Güncelleme:** Release'e zip konmaz. Uygulama yeni sürümün dosya listesini okur, yalnızca değişen dosyaları doğrudan depodan indirir ve doğrular.
 - **Kurulum / kaldırma:** RGB Studio düzeni (`Kurulum.bat` + `kurulum.py`, `Kaldir.bat` + `kaldirma.py`, `kurulum_kaydi.json`). Fark: paketler bilgisayardaki Python'a değil program klasöründeki `.venv`'e kurulur; RGB Studio'daki adı ve simgesi değiştirilmiş exe hazırlanmaz.
+
+## Ek (2026-12-14, v0.5.0): otomasyon, takvim, Tema sayfası, kılavuz
+
+İbrahim'in isteğiyle; yukarıdaki ilgili bölümlerin yerine geçer.
+
+- **Otomasyon:** Günlük hesap hareketleri ve bakiye mailleri okunur. Dekont numarası tekildir. Kart ödemesi harcama sayılmaz. Kendi hesapları arasındaki para yeni `aktarim` türüdür ve hiçbir toplama girmez. Adı uyan kişiye havale o kişiye yazılır; maskeli ya da eksik adda yalnızca net eşleşme kabul edilir.
+- **Nakit ve açık hesap:** Bankanın gün sonu bakiyesi + sonraki kayıtlar. Eksi bakiye açık hesap borcudur ve elle hareket istemez; limiti kullanıcı yazar.
+- **Borç:** Kartın borcu ekstre toplamı değil güncel borçtur; ekstreye yapılan ödeme düşülür. Limiti ortak kartlarda limit bir kez sayılır. "Toplam borcum" = kart + kredi anaparası + açık hesap − kişilerin payı ve borcu. Kişide ve kullanıcıda toplam, "Sağlama" penceresindeki kalemlerin toplamına eşittir (testte kontrol edilir).
+- **Kredi kartları:** Elle kart ekleme / çıkarma (işlemler silinmez) ve elle borç ödemesi. Aynı ödemenin ±3 gün içindeki maili ikinci kez yazılmaz.
+- **Bu Ay:** Gün gün harcama takvimi (kayda tıkla: kişiye ata, böl, düzenle, sil), harcama ve nakit pastaları, kişiler listesinde "Ben".
+- **Tema:** Ayrı sayfa; RGB Studio'nun Tema sayfasıyla aynı. Temalar ortak klasörde ve aynı kod biçiminde.
+- **Panel düzeni:** Sol menü daralır. Her panel alt kenarından uzatılır ve hatırlanır; aynı satırdaki paneller eş boydadır. Son sütun kalan yeri doldurur.
+- **Kılavuz:** `app/kilavuz.pdf`, `tools/kilavuz.py` ile üretilir. Her sürümde değil, yalnızca İbrahim isteyince yenilenir.
