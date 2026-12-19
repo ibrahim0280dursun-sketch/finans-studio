@@ -30,7 +30,6 @@
   --parilti: .45;                        /* vurgu renginin parıltısı (0 = kapalı) */
   --yazi-boyu: 14px;
   --menu-genislik: 210px;
-  --dugme-boy: 36px;
   --tablo-yukseklik: 420px;              /* uzun tablolar bundan sonra kendi içinde kayar; panel uzatılınca sınır kalkar */
 }
 
@@ -211,8 +210,7 @@ dialog.pencere.gun-pencere { width: 760px; }
   background: var(--cam); border: var(--dugme-cerceve) solid var(--cam-cizgi); text-align: center;
   transition: filter var(--gecis), transform var(--gecis), border-color var(--gecis), box-shadow var(--gecis), background-color var(--gecis), opacity var(--gecis);
 }
-.dugme:hover { border-color: color-mix(in srgb, var(--vurgu) 80%, transparent); }
-.dugme:hover { filter: brightness(var(--ustune)); }
+.dugme:hover { border-color: color-mix(in srgb, var(--vurgu) 80%, transparent); filter: brightness(var(--ustune)); }
 .dugme:active { filter: brightness(var(--basinca)); }
 .dugme:disabled { opacity: .5; pointer-events: none; }
 .dugme.kucuk { padding: 6px 11px; font-size: .92em; }
@@ -230,6 +228,7 @@ input, select, textarea {
   font: inherit; color: var(--yazi); background: color-mix(in srgb, var(--yuzey) 70%, transparent);
   border: 1px solid var(--cam-cizgi); border-radius: var(--kose-kucuk); padding: 7px 10px; outline: none; user-select: text;
 }
+select { background: var(--kart-dolu); padding: 8px 10px; cursor: pointer; }
 input[type=range] { padding: 0; flex: 1; min-width: 80px; cursor: pointer; }
 input:focus, select:focus, textarea:focus { border-color: var(--vurgu); }
 select option { background: var(--kart-dolu); color: var(--yazi); }
@@ -275,9 +274,8 @@ dialog.pencere {
 dialog.pencere::backdrop { background: rgba(0, 0, 0, .5); }
 dialog.pencere.genis { width: 720px; }
 dialog.pencere .alt .sol { margin-right: auto; }
-dialog.pencere .alt { align-items: center; }
 dialog.pencere h3 { margin: 0 0 14px; font-size: 1.15em; }
-dialog.pencere .alt { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+dialog.pencere .alt { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 18px; }
 dialog.pencere .hata { margin: 10px 0 0; min-height: 1.4em; }
 
 /* ---- Bildirimler ---- */
@@ -310,19 +308,16 @@ input[type=range].rs-ton { display: block; width: 100%; margin: 16px 0; backgrou
 .kaydirici[hidden] { display: none; }
 .kaydirici > label { width: 6.5em; opacity: .7; flex: none; }
 .kaydirici > .deger { width: 5.5em; text-align: right; font-weight: 600; color: var(--vurgu); flex: none; }
-.kaydirici.kapali { opacity: .35; pointer-events: none; }
 
 /* ---- Kaydırıcı: köşeli ray, kare tutamak ---- */
 input[type=range] {
-  -webkit-appearance: none; appearance: none; height: 8px; border-radius: 0; outline: 1px solid var(--cam-cizgi);
+  -webkit-appearance: none; appearance: none; height: 16px; border-radius: 0; outline: 1px solid var(--cam-cizgi);
   background: linear-gradient(to right, var(--vurgu) var(--dolu, 0%), color-mix(in srgb, var(--yuzey) 80%, #000) var(--dolu, 0%));
 }
 input[type=range]::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 14px; height: 20px; border-radius: 0; cursor: pointer;
+  -webkit-appearance: none; width: 12px; height: 16px; border-radius: 0; cursor: pointer;
   background: var(--yazi); border: 2px solid var(--vurgu);
 }
-input[type=range] { height: 16px; }
-input[type=range]::-webkit-slider-thumb { width: 12px; height: 16px; }
 
 /* ---- Hareketli arka planlar (Tema sayfası > Arka plan): bütün sayfaların arkasında, body'nin iki sahte öğesi.
    Yalnızca transform canlandırılır (ekran kartında döner, sayfa yeniden boyanmaz). ---- */
@@ -371,8 +366,7 @@ body[data-arkaplan=spektrum]::before {
 /* ---- Tema sayfası (tema.js) ---- */
 .tema-sayfa { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: var(--bosluk); align-items: start; }
 .tema-sayfa > .kart { margin: 0; }
-.tema-sayfa > .kart:first-child { position: sticky; top: 0; }
-.tema-sayfa > .kart:first-child { display: flex; flex-direction: column; max-height: calc(100vh - 2 * var(--bosluk)); overflow-y: auto; }
+.tema-sayfa > .kart:first-child { position: sticky; top: 0; max-height: calc(100vh - 2 * var(--bosluk)); overflow-y: auto; }
 .tema-liste { flex: 1 1 auto; min-height: 150px; overflow-y: auto; padding-right: 4px; }
 .tema-oge { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; margin-bottom: 8px; padding: 10px 12px;
   border: 2px solid; border-radius: var(--kose-kucuk); }
@@ -398,9 +392,6 @@ body[data-arkaplan=spektrum]::before {
 .tema-renk .damali { width: 32px; height: 32px; border: 1px solid var(--cam-cizgi); }
 .tema-sayfa .kaydirici > label { width: 13.5em; }
 .tema-sayfa .aciklama.etiket { margin: 12px 0 8px; }
-select { font: inherit; color: var(--yazi); background: var(--kart-dolu); border: 1px solid var(--cam-cizgi); border-radius: var(--kose-kucuk);
-  padding: 8px 10px; cursor: pointer; outline: none; }
-select:focus { border-color: var(--vurgu); }
 .tema-font select { flex: 1; min-width: 180px; }
 /* şeffaf renk görünsün diye damalı zemin: <span class="damali"><i style="background: renk"> */
 .damali { display: block; flex: none; background: repeating-conic-gradient(#888 0 25%, #ccc 0 50%) 0 0 / 10px 10px; }

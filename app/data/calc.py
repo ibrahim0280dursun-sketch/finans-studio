@@ -18,12 +18,11 @@ Kurallar:
 """
 
 import re
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 
 from .db import (AKTARIM, ALDIM, AVANS_KULLANIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI,
-                 PAY_TAKSIT, TURLER, VERDIM, Database, _norm)
+                 PAY_TAKSIT, TURLER, VERDIM, Database, _norm, bellekli)
 from .money import add_months, month_bounds, month_key
 
 
@@ -101,6 +100,7 @@ def _cap(shares, total):
     return out
 
 
+@bellekli
 def dues_in_month(db: Database, year: int, month: int) -> list[DueItem]:
     key = f"{year:04d}-{month:02d}"
     tag_colors = {t["id"]: t["color"] for t in db.tags()}
@@ -124,6 +124,7 @@ def dues_in_month(db: Database, year: int, month: int) -> list[DueItem]:
     return out
 
 
+@bellekli
 def kisi_transferleri(db: Database) -> dict[int, str]:
     """{işlem: 'verdim' | 'aldim' | 'cift'}: kişiyle aramızda giden / gelen para olan işlemler.
     'cift': aynı para ayrıca elle kişi hareketi olarak da yazılmış; yalnızca hareket sayılır."""
@@ -281,6 +282,7 @@ class PersonEntry:
     grup: str = "nakit"   # nakit | kart | kredi
 
 
+@bellekli
 def person_entries(db: Database) -> list[PersonEntry]:
     """Tüm kişilerin borç kalemleri (geçmiş ve gelecek): kart harcaması / ödeme / iade payları, havaleler,
     taksit ve kredi payları (vade tarihiyle), para verdim / geri aldım."""
@@ -564,6 +566,7 @@ def card_movement_since(db: Database, card: str, after: str | None) -> tuple[int
     return spent, freed
 
 
+@bellekli
 def card_statuses(db: Database) -> list[CardStatus]:
     latest, gruplar = {r["card"]: r for r in db.latest_statements()}, limit_gruplari(db)
     out, satir = [], {c["card"]: c for c in db.cards()}

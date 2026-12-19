@@ -71,7 +71,7 @@ function deneme(eylem, alanlar, yazi) {
   }), cikti];
 }
 
-const kisaPara = t => (t / 100).toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+const kisaPara = t => SAYI.format(t / 100);
 // Ay takvimi: her gün bir kutu; günün toplamı ve ilk kayıtları görünür. Güne ya da kayda tıklayınca ayrıntı penceresi açılır.
 // gunler: { "2026-12-08": [kayıt] }; kayıt: {kimlik: "islem:3" | "taksit:1" | "kredi:2" | null, ad, tutar, sayilan, tur, renk, ...}
 // toplamYaz(kayıtlar) -> günün köşesindeki yazı; kisiler verilirse penceredeki kayıtlar kişiye atanabilir.
