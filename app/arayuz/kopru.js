@@ -57,10 +57,12 @@ function kart(baslik, ...ogeler) {
 }
 function yan(sinif, ...ogeler) { const d = el("div", "yan " + (sinif || "")); d.append(...ogeler); return d; }
 
+// tek nesne: toLocaleString / localeCompare her çağrıda yenisini kurar, uzun tabloda yavaştır
+const SAYI = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }), HARF = new Intl.Collator("tr", { numeric: true });
 function para(k) {
   if (k === "" || k == null) return "";
   const lira = Math.floor(Math.abs(k) / 100), kr = Math.abs(k) % 100;
-  return (k < 0 ? "-" : "") + lira.toLocaleString("tr-TR") + (kr ? "," + String(kr).padStart(2, "0") : "") + " ₺";
+  return (k < 0 ? "-" : "") + SAYI.format(lira) + (kr ? "," + String(kr).padStart(2, "0") : "") + " ₺";
 }
 function tarih(s) {
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || "");
@@ -78,7 +80,7 @@ function kiyas(a, b) {
   const ba = a === "" || a == null, bb = b === "" || b == null;
   if (ba || bb) return ba - bb;       // boşlar sonda
   if (typeof a === "number" && typeof b === "number") return a - b;
-  return String(a).localeCompare(String(b), "tr", { numeric: true });
+  return HARF.compare(String(a), String(b));
 }
 
 // Tablo. v: Python'daki _t(...) çıktısı. o.ad: tablonun adı (sıralama ve seçim bununla hatırlanır).
@@ -294,18 +296,6 @@ function onay(metin, evet = "Evet", tehlikeli = false) {
 }
 async function silSor(tur, ids, metin, evet = "Sil") {
   if (ids && ids.length && await onay(metin, evet, true)) await yap("sil", tur, ids);
-}
-
-// Kopyalanacak metni gösterir (tema kodu).
-function metinGoster(baslik, metin) {
-  const d = pencere(baslik), t = el("textarea"), alt = el("div", "alt");
-  t.value = metin;
-  t.readOnly = true;
-  alt.append(dugme("Kopyala", "ana", () => { t.select(); document.execCommand("copy"); bildir("Panoya kopyalandı."); }),
-    dugme("Kapat", "", () => d.close()));
-  d.append(t, alt);
-  d.showModal();
-  t.select();
 }
 
 function bildir(metin, tur) {

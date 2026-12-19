@@ -30,6 +30,7 @@
 
 - Gmail'de **asla** yazma işlemi yapma (readonly select + `BODY.PEEK`). Banka maillerine dokunulmaz.
 - pywebview her JS çağrısını ayrı iş parçacığında yapar: tek SQLite bağlantısı `Kopru._kilit` ile sıraya girer (dosyanın sonundaki `_kilitli`). Ağ işleri (`mail_cek`, `guncelle`) kilidi yalnızca veritabanına dokunurken alır.
+- Sık okunan sorgu ve hesaplar `db.bellekli` ile veritabanı değişene kadar saklanır. Dönen liste ortaktır: yerinde değiştirme (`sorted(...)` kullan). `today`'e bağlı hesaba koyma.
 - `webview.start()` özel modda kalmalı: `private_mode=False` sabit 42001 portunu kullanır ve açık RGB Studio ile çakışır.
 - Panel `kart(başlık, ...)` ile yapılır: alttan uzatma, yan yana eş boy ve hatırlama `panelleriHazirla` ile kendiliğinden gelir. Başlığı aya ya da seçime göre değişen panele sabit ad ver: `kart({ baslik, ad }, ...)`. Tabloda son sütun kalan yeri doldurur.
 - **Kılavuz PDF'i her sürümde yenilenmez; yalnızca İbrahim isteyince** `python tools/kilavuz.py` ile yeniden üret (yeni panelin açıklaması `METIN`'e yazılmalı).

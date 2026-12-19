@@ -185,3 +185,30 @@ def test_surum_yukseltme():
     assert next_version("0.2.0", ["v0.1.1", "v0.2.0"]) == "0.2.1"      # birleştirmede yama artar
     assert next_version("0.2.0", ["v0.2.9", "v0.2.10"]) == "0.2.11"    # sayısal karşılaştırma
     assert next_version("0.3.0", ["v0.2.5", "eski"]) == "0.3.0"        # elle yükseltilen sürüm korunur
+
+
+def test_bellek_yazinca_yenilenir(db, tmp_path):
+    db.add_transaction("2026-12-01", "MIGROS", 1000)
+    ilk = db.transactions()
+    assert db.transactions() is ilk                                       # değişiklik yokken yeniden okunmaz
+    db.conn.execute("UPDATE transactions SET amount_kurus=2000")          # sınıfın yöntemlerinden geçmeyen yazma da görülür
+    assert db.transactions()[0]["amount_kurus"] == 2000
+    db.conn.commit()
+    yedek = db.backup(tmp_path / "yedek")
+    baska = Database(db.path)                                             # başka bağlantının yazdığı
+    baska.add_transaction("2026-12-02", "SHELL", 500)
+    baska.close()
+    assert len(db.transactions()) == 2
+    db.restore(yedek)
+    assert len(db.transactions()) == 1
+
+
+def test_bellek_kart_ve_kisi_hesabini_bayatlatmaz(db):
+    db.upsert_card("1234", limit_kurus=100000, avail_kurus=100000, avail_date="2026-12-01")
+    kisi = db.add_person("Ayşe")
+    assert calc.card_statuses(db)[0].used == 0 and calc.person_entries(db) == []
+    no = db.add_transaction("2026-12-02", "MIGROS", 3000, card="1234")
+    db.update_transaction(no, person_id=kisi)
+    assert calc.card_statuses(db)[0].used == 3000 and calc.person_entries(db)[0].amount == 3000
+    db.delete_transaction(no)
+    assert calc.card_statuses(db)[0].used == 0 and calc.person_entries(db) == []

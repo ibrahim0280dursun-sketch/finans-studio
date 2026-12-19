@@ -3,6 +3,7 @@
 Tutarlar kuruş (int), tarihler 'YYYY-AA-GG' metin olarak tutulur.
 """
 
+import functools
 import json
 import shutil
 import sqlite3
@@ -227,13 +228,36 @@ def new_uid() -> str:
     return uuid.uuid4().hex
 
 
+def bellekli(f):
+    """Okuma sonucunu veritabanı değişene kadar saklar: bir ekran aynı listeyi onlarca kez ister. İlk parametre `db`.
+    Dönen liste / sözlük ortaktır, çağıran değiştirmemeli; bugünün tarihine göre değişen hesapta kullanma."""
+    @functools.wraps(f)
+    def sarili(db, *a, **k):
+        surum = db._surum()
+        if surum != db._bellek_surum:
+            db._bellek, db._bellek_surum = {}, surum
+        anahtar = (f, a, tuple(sorted(k.items())))
+        if anahtar not in db._bellek:
+            sonuc = f(db, *a, **k)
+            if db._surum() != surum:        # okurken yazıldı (ör. cards() yeni kart ekledi): bir dahaki sefere saklanır
+                return sonuc
+            db._bellek[anahtar] = sonuc
+        return db._bellek[anahtar]
+    return sarili
+
+
 class Database:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
+        self._bellek, self._bellek_surum = {}, None       # bellekli() sonuçları
         self._init()
+
+    def _surum(self):
+        """Her yazmada değişir: bu bağlantının yazdıkları, başka bağlantınınkiler ve yedekten yüklemede yeni bağlantı."""
+        return self.conn, self.conn.total_changes, self.conn.execute("PRAGMA data_version").fetchone()[0]
 
     # ---------- kurulum ----------
     def _init(self):
@@ -346,6 +370,7 @@ class Database:
         self.set_setting(key, json.dumps(value, ensure_ascii=False))
 
     # ---------- etiketler ----------
+    @bellekli
     def tags(self):
         return self.conn.execute("SELECT * FROM tags ORDER BY name COLLATE NOCASE").fetchall()
 
@@ -402,6 +427,7 @@ class Database:
         return n
 
     # ---------- kişiler ----------
+    @bellekli
     def people(self, include_inactive: bool = False):
         q = "SELECT * FROM people"
         if not include_inactive:
@@ -425,10 +451,6 @@ class Database:
         self.conn.execute("UPDATE people SET active=? WHERE id=?", (1 if active else 0, person_id))
         self.conn.commit()
 
-    def person_id_by_name(self, name: str):
-        row = self.conn.execute("SELECT id FROM people WHERE name=? COLLATE NOCASE", (name,)).fetchone()
-        return row["id"] if row else None
-
     def add_person_move(self, person_id: int, date: str, amount_kurus: int, kind: str,
                         method: str = "nakit", note: str = "", uid: str | None = None) -> int:
         if kind not in (VERDIM, ALDIM):
@@ -440,6 +462,7 @@ class Database:
         self.conn.commit()
         return cur.lastrowid
 
+    @bellekli
     def person_moves(self, person_id: int | None = None):
         q = ("SELECT m.*, p.name AS person_name FROM person_moves m "
              "JOIN people p ON p.id=m.person_id")
@@ -494,6 +517,7 @@ class Database:
         self.conn.execute("DELETE FROM transactions WHERE id=?", (tx_id,))
         self.conn.commit()
 
+    @bellekli
     def transactions(self, start: str | None = None, end: str | None = None,
                      search: str | None = None, tag_id: int | None = None,
                      person_id: int | None = None, kind: str | None = None):
@@ -550,6 +574,7 @@ class Database:
         self.conn.commit()
         return cur.lastrowid
 
+    @bellekli
     def plans(self):
         return self.conn.execute(
             "SELECT pl.*, g.name AS tag_name, p.name AS person_name FROM installment_plans pl "
@@ -592,6 +617,7 @@ class Database:
                               [fields[k] for k in sets] + [loan_id])
             self.conn.commit()
 
+    @bellekli
     def loans(self):
         return self.conn.execute("SELECT * FROM loans ORDER BY first_date").fetchall()
 
@@ -647,6 +673,7 @@ class Database:
                           "avail_kurus=COALESCE(?,avail_kurus) WHERE key=?", (limit_kurus, avail_kurus, key))
         self.conn.commit()
 
+    @bellekli
     def statements(self, card_type: str | None = "kredi"):
         q = "SELECT * FROM card_statements WHERE (card IS NULL OR card NOT IN (SELECT card FROM cards WHERE hidden=1))"
         args = ()
@@ -655,6 +682,7 @@ class Database:
             args = (card_type,)
         return self.conn.execute(q + " ORDER BY cut_date DESC", args).fetchall()
 
+    @bellekli
     def latest_statements(self):
         """Her kartın en son ekstresi."""
         rows = self.conn.execute(
@@ -710,6 +738,7 @@ class Database:
             "SELECT s.*, p.name AS person_name FROM splits s JOIN people p ON p.id=s.person_id "
             "WHERE s.target=? AND s.target_id=? ORDER BY p.name COLLATE NOCASE", (target, target_id)).fetchall()
 
+    @bellekli
     def all_splits(self, target: str) -> dict[int, list]:
         out: dict[int, list] = {}
         for r in self.conn.execute(
