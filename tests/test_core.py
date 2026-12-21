@@ -7,6 +7,7 @@ from app.data import calc
 from app.data.db import ALDIM, HARCAMA, KART_ODEMESI, VERDIM, Database
 from app.data.money import add_months, fmt_tl, parse_tl
 from app.mail.imap_client import RawMail
+from app.kopru import Kopru
 from app.mail.sync import import_mails
 from app.parsers import garanti
 from app.share import excel_export, share_file
@@ -116,6 +117,14 @@ def test_import_mails(db):
     assert (r.added, r.review, r.skipped) == (1, 1, 1)
     r = import_mails(db, mails)  # ikinci kez: çift kayıt yok
     assert r.added == 0 and r.review == 0
+
+
+def test_silinen_mail_kaydi_geri_gelmez(db):
+    mails = [RawMail("<a@x>", "bilgilendirme@garantibbva.com.tr", "Harcama", date(2026, 12, 5), SAMPLE_HTML)]
+    import_mails(db, mails)
+    db.delete_transaction(db.transactions()[0]["id"])
+    Kopru(db).bastan_cek()
+    assert import_mails(db, mails).added == 0 and not db.transactions()
 
 
 def test_excel_and_share(db, tmp_path):

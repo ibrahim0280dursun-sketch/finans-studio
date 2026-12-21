@@ -70,6 +70,7 @@ def ornek_veri(db):
     db.set_json("hedefler", [{"ad": "Tatil", "tutar": 4000000, "biriken": 1000000,
                               "tarih": add_months(date.today(), 8).isoformat()}])
     db.set_json("kurlar", {"USD": 4000, "EUR": 4500, "XAU": 500000})       # örnek sayılar, gerçek kur değil
+    db.set_setting("acilista_kur", 0)
     db.set_json("varliklar", [{"tur": "USD", "miktar": 50000}, {"tur": "XAU", "miktar": 1250}])
     db.set_json("hesaplar", [{"ad": "Vadesiz hesap", "tur": "Banka", "bakiye": 2350000},
                              {"ad": "Cüzdan", "tur": "Nakit", "bakiye": 180000}])

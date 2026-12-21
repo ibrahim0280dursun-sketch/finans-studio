@@ -97,7 +97,8 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 │ Sefa    bu ay     0 ₺   toplam 1.500 ₺                       │
 └──────────────────────────────────────────────────────────────┘
 ```
-1b. **Analiz (v0.4.0):** Sağlık puanı (tasarruf 40 + borç yükü 30 + nakit akışı 30), maaş yeterliliği (o ayın taksit ve kredisi + geçmiş dolu ayların ortalama fatura ve harcaması), etiket bazında önceki aylarla karşılaştırma, hedef birikim, döviz ve altın, hesaplar, vergi ve kesintiler, kategori öğrenme, Excel / CSV / yazdırılabilir rapor. Kurlar ve banka / nakit bakiyeleri elle girilir. Aynı işletme iki kez aynı etiketi alınca kural kendiliğinden eklenir (kapatılabilir). Listeler `settings` tablosunda JSON durur; yeni tablo yok.
+1b. **Analiz (v0.4.0):** Sağlık puanı (tasarruf 40 + borç yükü 30 + nakit akışı 30), maaş yeterliliği (o ayın taksit ve kredisi + geçmiş dolu ayların ortalama fatura ve harcaması), etiket bazında önceki aylarla karşılaştırma, hedef birikim, döviz ve altın, hesaplar, vergi ve kesintiler, kategori öğrenme, Excel / CSV / yazdırılabilir rapor. Giderlerde yalnızca kullanıcının payı sayılır (bütçeler de öyle). Dolar, euro ve gram altın kuru her açılışta finans.truncgil.com'dan çekilir (alış fiyatı; Ayarlar'dan kapatılabilir, o zaman elle girilir). Banka / nakit bakiyeleri elle girilir. Aynı işletme iki kez aynı etiketi alınca kural kendiliğinden eklenir (kapatılabilir). Listeler `settings` tablosunda JSON durur; yeni tablo yok.
+1c. **Grafikler (2026-12-21):** Kayıtlardan sekiz dağılım (pasta / halka / yatay çubuk / sütun) ve dört seri (sütun / çizgi / yatay çubuk). Kullanıcı kendi pastasını ya da grafiğini satır satır elle girer, hazır olanı kopyalayıp düzenler. Elle girilen veri yalnızca grafiktir; kayıtlara ve toplamlara karışmaz. `settings` tablosunda JSON durur.
 1c. **Plan (v0.4.0):** İleriye dönük her şey tek ekranda.
    - *Nakit akışı tahmini (6 ay):* banka ve nakit − birikmiş kart borcu ile başlar; maaş (maaş günü ayarı), beklenen gelirler, kişilerin payı eklenir; taksit, kredi, abonelik ve geçmiş dolu 3 ayın ortalama harcaması düşülür. Abonelikler ortalamaya ikinci kez girmez. İçinde bulunulan ayın yalnızca kalan günleri sayılır.
    - *Finansal takvim:* maaş, beklenen gelir, kredi, abonelik, kart son ödeme. **İki tarih ayrıdır:** harcama ayı (taksitin düştüğü ay; Bu Ay, bütçe ve tahmin buna bakar) ve para çıkış günü (kartın son ödemesi; takvim buna bakar). Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam alışveriş tutarı hiçbir yerde tek seferde gider sayılmaz; bu ay çıkan ile gelecek yükümlülük ayrı sütundur.
@@ -207,7 +208,9 @@ finans-studio/
 Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 
 1. **IMAP + uygulama şifresi** (Gmail API yerine): Daha basit kurulum, yine ücretsiz.
-2. **Aylık gelir elle girilir:** "Kalan" hesabı için gerekli. Maaş mailden gelmiyor.
+2. **Aylık gelir elle girilir:** "Kalan" hesabı için gerekli. Maaş mailden gelmiyor. Gelir değişince seçilen aydan itibaren geçerli olur, önceki aylar eski gelirle kalır.
+2b. **Silinen kayıt geri gelmez:** Mailden gelen işlem ya da taksit planı silinince maili "silindi" diye işaretlenir. Aynı alışveriş ay sonu ekstresinde ayrı satır olarak gelirse yeniden eklenir.
+2c. **Bildirimle gelen banka hesabı** elle de yazılmışsa bir kez sayılır (formda sorulur; seçilmediyse adında Garanti geçen aynı sayılır).
 3. **Krediler büyük ölçüde elle tanımlanır,** mailler yalnızca ödeme yapıldığını işaretler.
 4. **v1 sadece Garanti:** Yapı Kredi ve Papara sonra eklenir.
 5. **Otomatik etiket kuralları:** "Migros = Market" bir kez söylenir, sonra hep uygulanır.

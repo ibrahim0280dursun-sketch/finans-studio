@@ -99,6 +99,9 @@ def test_import_statement_mail(db, monkeypatch):
     r2 = import_mails(db, mails)
     assert r2.added == 0 and r2.plans == 0 and r2.statements == 0
 
+    # Silinen taksit planı sonraki ekstreyle geri gelmez
+    db.delete_plan(next(p["id"] for p in db.plans() if "EUREKO" in p["description"]))
+
     # Bir sonraki ayın ekstresi aynı taksitleri gösterirse yeni plan açılmaz
     nxt = SAMPLE.replace("04 Aralık 2026", "03 Ocak 2027").replace("3.Taksit", "4.Taksit") \
                 .replace("1.Taksit 0,84", "2.Taksit 0,84").replace("4.Taksit 1.373,61", "5.Taksit 1.373,61")

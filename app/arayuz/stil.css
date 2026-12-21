@@ -155,7 +155,24 @@ body.dar #cek { padding-left: 0; padding-right: 0; }
 .sutun.secili > span { opacity: 1; }
 .sutun:focus-visible { outline: 2px solid var(--vurgu); }
 .eksen { display: flex; gap: 2px; margin-top: 6px; font-size: .8em; opacity: .65; }
-.eksen span { flex: 1; text-align: center; }
+.eksen span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* çizgi: aynı sütunlar dokunma alanıdır, dolgu yerine nokta çizilir; çizgi arkada SVG */
+.cizgi-alan { position: relative; }
+.cizgi-alan svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cizgi-alan polyline { fill: none; stroke: var(--vurgu); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cizgi .alan-ciz, .cizgi .eksen { gap: 0; }
+.cizgi .alan-ciz { position: relative; }
+.cizgi .sutun > span, .cizgi .sutun.eksi > span { width: 8px; height: 8px; border-radius: 50%; translate: -50% 50%; opacity: 0; box-shadow: 0 0 0 2px var(--kart-dolu); }
+.cizgi .sutun.secili > span { opacity: 1; }
+/* Grafikler ekranı: tür seçimi ile düğme aynı boyda; düzenleme penceresinin satırları */
+.kart > .dizi.esit > :is(select, .dugme) { height: 38px; padding-top: 0; padding-bottom: 0; width: 100%; display: grid; place-items: center; }
+.grafik-satirlar { display: grid; gap: 6px; margin: 12px 0 8px; max-height: 26vh; overflow-y: auto; }
+.grafik-satir { display: grid; grid-template-columns: minmax(0, 1fr) 9em 5em; gap: 8px; }
+.grafik-satirlar.renkli .grafik-satir { grid-template-columns: 3.2em minmax(0, 1fr) 9em 5em; }
+.grafik-satirlar:not(.renkli) input[type=color] { display: none; }
+.grafik-satirlar .grafik-satir > * { width: 100%; min-width: 0; height: 36px; box-sizing: border-box; }
+.grafik-satir > .dugme { padding: 0; display: grid; place-items: center; }
+.onizleme { margin-top: 14px; }
 /* ay takvimi (sayfalar.js: ayTakvimi): her gün bir kutu, içinde o günün kayıtları */
 .takvim { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--cam-cizgi); border-radius: var(--kose-kucuk); overflow: hidden; }
 .takvim .gun-adi { font-size: .85em; opacity: .75; padding: 6px 8px; border-bottom: 1px solid var(--cam-cizgi); }
@@ -187,21 +204,23 @@ dialog.pencere.gun-pencere { width: 760px; }
 .gun-kayit .alt-yazi { opacity: .65; font-size: .92em; grid-column: 1 / -1; }
 .gun-kayit .dizi { grid-column: 1 / -1; }
 /* pasta: dilimler arasında zemin renginde 2 px boşluk; ad, tutar ve yüzde yanındaki listede */
-.pasta { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr); gap: 20px; align-items: center; }
-.pasta svg { width: 100%; display: block; overflow: visible; }
+.pasta { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: center; }      /* dar kartta liste alta iner, adlar kaybolmaz */
+.pasta svg { flex: 0 1 200px; min-width: 130px; display: block; overflow: visible; }
 .pasta path, .pasta circle { stroke: var(--kart-dolu); stroke-width: 2; transition: opacity var(--gecis); }
+.pasta circle.delik { fill: var(--kart-dolu); stroke: none; }
+.pasta text { fill: var(--yazi); font-size: 20px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .pasta .sonuk { opacity: .3; }
-.pasta ul { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.pasta ul { flex: 1 1 260px; min-width: 0; list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
 .pasta li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 3.2em; gap: 8px; align-items: center; padding: 4px 6px; border-radius: var(--kose-kucuk); }
 .pasta li > i { width: 12px; height: 12px; border-radius: 3px; }
 .pasta li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pasta li > span:nth-child(3), .pasta li > span:nth-child(4) { text-align: right; }
+.pasta li > span:nth-child(3), .pasta li > span:nth-child(4) { text-align: right; white-space: nowrap; }
 .pasta li > span:nth-child(4) { opacity: .65; }
 .pasta li:hover { background: color-mix(in srgb, var(--vurgu) 14%, transparent); }
 .cubuk .dolu.uygun { background: var(--vurgu); } .cubuk .dolu.yakin { background: #f59e0b; } .cubuk .dolu.asildi { background: var(--tehlike); }
 .yorum, .uyari { margin-bottom: 0; }
 .uyari + .dugme { margin-top: 10px; }
-.kart > :is(.dizi, .tablo-kutu, .buyuk) + .aciklama { margin-top: 12px; }
+.kart > :is(.dizi, .tablo-kutu, .buyuk, .pasta, .grafik, .cubuk) + .aciklama, .kart > .dizi + .cubuk, .grafik-satirlar + .dugme + .aciklama { margin-top: 12px; }
 .uyari::before { content: "!"; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-right: 8px; border-radius: 50%; background: #f59e0b; color: #111; font-weight: 700; font-size: .85em; }
 
 /* ---- Düğmeler ---- */

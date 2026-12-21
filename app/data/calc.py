@@ -152,7 +152,23 @@ def aylik_gelir(db: Database, year: int, month: int) -> int:
     start, end = month_bounds(year, month)
     if any("MAAS" in _norm(t["description"]) for t in db.transactions(start, end, kind=GELIR)):
         return 0
-    return int(db.get_setting("aylik_gelir", "0") or 0)
+    return gelir_ayari(db, year, month)
+
+
+def gelir_ayari(db: Database, year: int, month: int) -> int:
+    """O ay geçerli olan aylık gelir. 'gelir_gecmisi': {"YYYY-AA": kuruş}, değişikliğin başladığı ay; "0000-00" en eskisi."""
+    gecmis = db.get_json("gelir_gecmisi", {})
+    uyan = [a for a in gecmis if a <= f"{year:04d}-{month:02d}"]
+    return gecmis[max(uyan)] if uyan else int(db.get_setting("aylik_gelir", "0") or 0)
+
+
+def gelir_yaz(db: Database, kurus: int, bas: date):
+    """Aylık geliri bas ayından itibaren değiştirir; önceki aylar eski gelirle kalır. İlk yazılan gelir her aya uygulanır."""
+    eski, ay = int(db.get_setting("aylik_gelir", "0") or 0), f"{bas.year:04d}-{bas.month:02d}"
+    gecmis = db.get_json("gelir_gecmisi", {}) or ({"0000-00": eski} if eski else {})
+    if gecmis:
+        db.set_json("gelir_gecmisi", {**{a: t for a, t in gecmis.items() if a < ay}, ay: kurus})
+    db.set_setting("aylik_gelir", kurus)
 
 
 @dataclass
@@ -256,6 +272,17 @@ def gunluk_kalemler(db: Database, year: int, month: int) -> list[dict]:
 def benim_payim(kalem: dict) -> int:
     """Kalemin kişilere yazılmayan kısmı (iade eksi)."""
     return kalem["sayilan"] - sum(a for _p, _n, a in kalem["paylar"]) if kalem["sayilan"] else 0
+
+
+def etiket_payim(db: Database, year: int, month: int, son_gun: int = 31) -> dict[str, int]:
+    """{etiket: ayın son_gun'üne kadar benim payıma düşen harcama ve ödeme}. Kişilerin payı girmez: o para borçlarıdır."""
+    out: dict[str, int] = {}
+    for k in gunluk_kalemler(db, year, month):
+        pay = benim_payim(k)
+        if pay and int(k["gun"][8:]) <= son_gun:
+            ad = k["etiket"] or "Etiketsiz"
+            out[ad] = out.get(ad, 0) + pay
+    return out
 
 
 @dataclass

@@ -4,7 +4,7 @@
 
 const DEV = location.search.includes("dev");     // tools/arayuz_dene.py: pencere yerine tarayıcıda dener
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-const IKONLAR = { buay: "📅", plan: "🧭", takip: "🔔", analiz: "📊", borclar: "🧾", kartlar: "💳", krediler: "🏦", kisiler: "👥", kayitlar: "📋", etiketler: "🏷", tema: "🎨", ayarlar: "⚙" };
+const IKONLAR = { buay: "📅", plan: "🧭", takip: "🔔", analiz: "📊", grafikler: "📈", borclar: "🧾", kartlar: "💳", krediler: "🏦", kisiler: "👥", kayitlar: "📋", etiketler: "🏷", tema: "🎨", ayarlar: "⚙" };
 const SAYFA = {};           // sayfalar.js doldurur
 const secim = {};           // sayfa -> seçim / süzgeç durumu (Python'a gider, düzeltilmiş hali geri gelir)
 const siralar = {};         // "sayfa:tablo" -> [sütun, ters mi]
@@ -409,6 +409,10 @@ async function mailCek(sessiz) {
   } finally { b.disabled = false; b.lastChild.textContent = " Mailleri çek"; }
 }
 
+async function kurCek() {
+  try { await py("kur_cek"); await yenile(); } catch (e) { durumYaz(e.message, "bad"); }
+}
+
 async function guncellemeBak(sessiz) {
   let r;
   try { r = await py("guncelleme_bak"); } catch (e) { if (!sessiz) bildir(e.message, "kotu"); return; }
@@ -445,6 +449,7 @@ async function basla() {
   await git("buay");
   const a = await py("acilis");
   if (a.mesaj) durumYaz(a.mesaj);
+  if (D.acilista_kur) kurCek();
   if (D.acilista_cek) mailCek(true);
   guncellemeBak(true);
 }

@@ -193,15 +193,17 @@ DEFAULT_TAGS = [
     ("Giyim", "#ec4899", "harcama"),
     ("Eğlence", "#6366f1", "harcama"),
     ("Sağlık", "#14b8a6", "harcama"),
-    ("Kredi", "#64748b", "odeme"),
-    ("Diğer", "#94a3b8", "her_ikisi"),
+    ("Kredi", "#9a5b34", "odeme"),
+    ("Diğer", "#8a9a1f", "her_ikisi"),
     ("Alışveriş", "#f43f5e", "harcama"),
     ("Abonelik", "#8b5cf6", "harcama"),
     ("Eğitim", "#0891b2", "harcama"),
-    ("Sigorta", "#78716c", "odeme"),
+    ("Sigorta", "#3b5bb5", "odeme"),
     ("Transfer", "#06b6d4", "odeme"),
-    ("Nakit Çekim", "#a3a3a3", "harcama"),
+    ("Nakit Çekim", "#c9a27a", "harcama"),
 ]
+# İlk sürümlerin birbirinden ayırt edilemeyen gri etiketleri; gri yalnızca "Etiketsiz"e kaldı
+ESKI_GRI = {"Kredi": "#64748b", "Diğer": "#94a3b8", "Sigorta": "#78716c", "Nakit Çekim": "#a3a3a3"}
 
 DEFAULT_RULES = [
     ("MIGROS", "Market"), ("A101", "Market"), ("BIM", "Market"), ("ŞOK", "Market"),
@@ -281,6 +283,11 @@ class Database:
         """Sürüm yükseltmelerinde eksik etiket/kuralları ekler, gerekiyorsa mailleri yeniden çektirir."""
         for name, color, kind in DEFAULT_TAGS:
             self.conn.execute("INSERT OR IGNORE INTO tags(name,color,kind) VALUES (?,?,?)", (name, color, kind))
+        if self.get_setting("gri_etiketler") is None:           # bir kez: kullanıcının sonradan seçtiği griye dokunulmaz
+            yeni = {name: color for name, color, _k in DEFAULT_TAGS}
+            for name, eski in ESKI_GRI.items():
+                self.conn.execute("UPDATE tags SET color=? WHERE name=? AND lower(color)=?", (yeni[name], name, eski))
+            self.set_setting("gri_etiketler", "1")
         existing = {_norm(r["pattern"]) for r in self.conn.execute("SELECT pattern FROM tag_rules")}
         for pattern, tag in DEFAULT_RULES:
             if _norm(pattern) not in existing:
@@ -512,7 +519,17 @@ class Database:
             [fields[k] for k in sets] + [tx_id])
         self.conn.commit()
 
+    def _silineni_unutma(self, tablo: str, kimlik: int):
+        """Mailden gelen kayıt silinince maili / ekstre satırı işaretlenir: yeniden okununca kayıt geri gelmez."""
+        r = self.conn.execute(f"SELECT mail_id, description FROM {tablo} WHERE id=?", (kimlik,)).fetchone()
+        if r and r["mail_id"]:
+            self.mark_mail(r["mail_id"], "silindi", None, r["description"])
+
+    def silindi(self, mail_id: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM review_mails WHERE mail_id=? AND status='silindi'", (mail_id,)).fetchone() is not None
+
     def delete_transaction(self, tx_id: int):
+        self._silineni_unutma("transactions", tx_id)
         self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_ISLEM, tx_id))
         self.conn.execute("DELETE FROM transactions WHERE id=?", (tx_id,))
         self.conn.commit()
@@ -595,6 +612,7 @@ class Database:
         self.conn.commit()
 
     def delete_plan(self, plan_id: int):
+        self._silineni_unutma("installment_plans", plan_id)
         self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_TAKSIT, plan_id))
         self.conn.execute("DELETE FROM installment_plans WHERE id=?", (plan_id,))
         self.conn.commit()

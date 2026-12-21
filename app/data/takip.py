@@ -9,7 +9,7 @@ from statistics import median
 
 from app.data import analiz, calc
 from app.data.analiz import GENEL, _kalip
-from app.data.db import HARCAMA, IADE, ODEME, Database, _norm
+from app.data.db import HARCAMA, IADE, ODEME, PAY_ISLEM, TURLER, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
 GUNLER = ("pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi", "pazar")
@@ -47,9 +47,9 @@ def yoksay(db: Database, anahtar: str):
 # Kategori bütçeleri -----------------------------------------------------------
 
 def butceler(db: Database, y: int, m: int) -> list[dict]:
-    """Etiket başına aylık sınır ve seçili ayda kullanılan. Silinmiş etiketin satırı da durur: kimlik = listedeki sıra."""
+    """Etiket başına aylık sınır ve seçili ayda kullanılan (kişilerin payı hariç). Silinmiş etiketin satırı da durur: kimlik = listedeki sıra."""
     adlar = {t["id"]: t["name"] for t in db.tags()}
-    harcanan = {ad: a for ad, _, a in calc.tag_breakdown(db, y, m)}
+    harcanan = calc.etiket_payim(db, y, m)
     out = []
     for b in db.get_json("butceler", []):
         ad = adlar.get(b["etiket"])
@@ -198,29 +198,12 @@ def uyarilar(db: Database, y: int, m: int, today: date | None = None) -> list[st
     return out
 
 
-def _etiket_toplami(db: Database, y: int, m: int, gun: int) -> dict[str, int]:
-    """Ayın ilk 'gun' günündeki etiket toplamları (o güne dek düşen taksit ve kredi dahil)."""
-    bas, bit = month_bounds(y, m)
-    bit = min(bit, f"{y:04d}-{m:02d}-{gun:02d}")
-    out: dict[str, int] = {}
-    for t in db.transactions(bas, bit):
-        isaret = {HARCAMA: 1, ODEME: 1, IADE: -1}.get(t["kind"], 0)
-        if isaret and t["plan_id"] is None:
-            ad = t["tag_name"] or "Etiketsiz"
-            out[ad] = out.get(ad, 0) + isaret * t["amount_kurus"]
-    for d in calc.dues_in_month(db, y, m):
-        if d.due.isoformat() <= bit:
-            ad = d.tag_name or "Etiketsiz"
-            out[ad] = out.get(ad, 0) + d.amount
-    return out
-
-
 def yorumlar(db: Database, y: int, m: int, today: date | None = None) -> list[str]:
     """Rakamların kısa cümleleri. Süren ay, geçen ayın aynı gününe kadar olan kısmıyla karşılaştırılır."""
     today, out = today or date.today(), []
     suruyor = (y, m) == (today.year, today.month)
     gun = today.day if suruyor else 31
-    bu, gecen = _etiket_toplami(db, y, m, gun), _etiket_toplami(db, *analiz._onceki(y, m, 1), gun)
+    bu, gecen = calc.etiket_payim(db, y, m, gun), calc.etiket_payim(db, *analiz._onceki(y, m, 1), gun)
     # süren ayda hiç görünmeyen etiket (ör. kira) azalmış değil, henüz ödenmemiş olabilir
     farklar = [(bu.get(ad, 0) - eski, ad, eski) for ad, eski in gecen.items()
                if eski > 0 and ad != "Etiketsiz" and not (suruyor and not bu.get(ad))]
@@ -230,7 +213,7 @@ def yorumlar(db: Database, y: int, m: int, today: date | None = None) -> list[st
                        f"{'arttı' if fark > 0 else 'azaldı'} ({fmt_tl(eski)} → {fmt_tl(bu.get(ad, 0))}).")
     uc_ay: dict[str, int] = {}
     for i in range(3):
-        for ad, _, a in calc.tag_breakdown(db, *analiz._onceki(y, m, i)):
+        for ad, a in calc.etiket_payim(db, *analiz._onceki(y, m, i)).items():
             if ad != "Etiketsiz":
                 uc_ay[ad] = uc_ay.get(ad, 0) + a
     if uc_ay:
@@ -239,12 +222,12 @@ def yorumlar(db: Database, y: int, m: int, today: date | None = None) -> list[st
     mk = analiz.maas_yeterliligi(db, y, m)
     if mk["gelir"] > 0 and mk["taksit_kredi"]:
         out.append(f"Maaşının %{round(mk['taksit_kredi'] * 100 / mk['gelir'])} kadarı kredi ve taksitlere gidiyor.")
-    bas, bit = month_bounds(*analiz._onceki(y, m, 2))[0], month_bounds(y, m)[1]
-    harcama = [t for t in _giderler(db) if t["kind"] == HARCAMA and bas <= t["date"] <= bit]
+    harcama = [k for i in range(3) for k in calc.gunluk_kalemler(db, *analiz._onceki(y, m, i))
+               if k["hedef"] == PAY_ISLEM and k["tur"] == TURLER[HARCAMA] and calc.benim_payim(k)]
     if len(harcama) >= 10:
         gunluk = [0] * 7
         for t in harcama:
-            gunluk[_d(t["date"]).weekday()] += t["amount_kurus"]
+            gunluk[_d(t["gun"]).weekday()] += calc.benim_payim(t)
         out.append(f"Son üç ayda en fazla harcama yaptığın gün {GUNLER[gunluk.index(max(gunluk))]}.")
     if not out:
         out.append(f"{month_label(y, m)} için yorum yapacak kadar kayıt yok.")
