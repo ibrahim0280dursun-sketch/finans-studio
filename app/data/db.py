@@ -5,6 +5,7 @@ Tutarlar kuruş (int), tarihler 'YYYY-AA-GG' metin olarak tutulur.
 
 import functools
 import json
+import re
 import shutil
 import sqlite3
 import uuid
@@ -76,7 +77,8 @@ CREATE TABLE IF NOT EXISTS installment_plans (
     person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
     tag_id INTEGER REFERENCES tags(id) ON DELETE SET NULL,
     mail_id TEXT UNIQUE,
-    note TEXT
+    note TEXT,
+    purchase_date TEXT
 );
 CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY,
@@ -299,6 +301,8 @@ class Database:
         if "mail_id" not in cols:
             self.conn.execute("ALTER TABLE installment_plans ADD COLUMN mail_id TEXT")
             self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_plan_mail ON installment_plans(mail_id)")
+        if "purchase_date" not in cols:                 # elle girilen taksitte alışveriş günü; boşsa ilk taksit günüdür
+            self.conn.execute("ALTER TABLE installment_plans ADD COLUMN purchase_date TEXT")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(card_statements)")}
         for col in ("limit_kurus", "avail_kurus"):
             if col not in cols:
@@ -418,7 +422,10 @@ class Database:
     def match_tag(self, description: str):
         text = _norm(description)
         for r in self.rules():
-            if _norm(r["pattern"]) in text:
+            kalip = _norm(r["pattern"])
+            kisa = kalip.strip()
+            # üç harfe kadar olanlar kelimenin içinde sayılmaz: ŞOK, SOKAK değildir
+            if (re.search(rf"(?<![A-Z]){re.escape(kisa)}(?![A-Z])", text) if len(kisa) <= 3 else kalip in text):
                 return r["tag_id"]
         return None
 
@@ -573,7 +580,7 @@ class Database:
     def add_plan(self, description: str, total_kurus: int, count: int, first_date: str,
                  monthly_kurus: int | None = None, card: str | None = None,
                  person_id: int | None = None, tag_id: int | None = None, note: str | None = None,
-                 mail_id: str | None = None) -> int | None:
+                 mail_id: str | None = None, purchase_date: str | None = None) -> int | None:
         if count < 1:
             raise ValueError("taksit sayısı en az 1")
         if monthly_kurus is None:
@@ -583,9 +590,9 @@ class Database:
         try:
             cur = self.conn.execute(
                 "INSERT INTO installment_plans(description,total_kurus,count,monthly_kurus,first_date,"
-                "card,person_id,tag_id,note,mail_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "card,person_id,tag_id,note,mail_id,purchase_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (description.strip(), total_kurus, count, monthly_kurus, first_date, card, person_id,
-                 tag_id, note, mail_id))
+                 tag_id, note, mail_id, purchase_date))
         except sqlite3.IntegrityError:
             return None
         self.conn.commit()
@@ -600,7 +607,7 @@ class Database:
 
     def update_plan(self, plan_id: int, **fields):
         allowed = {"description", "total_kurus", "count", "monthly_kurus", "first_date",
-                   "card", "person_id", "tag_id", "note"}
+                   "card", "person_id", "tag_id", "note", "purchase_date"}
         sets = [k for k in fields if k in allowed]
         if not sets:
             return

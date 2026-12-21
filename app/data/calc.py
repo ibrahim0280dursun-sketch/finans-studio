@@ -3,7 +3,8 @@
 Kurallar:
 - Taksitli alışverişler "taksit planı" olarak tutulur; o aya düşen taksit o ayın harcamasıdır.
 - Kart borcu ödemesi (kart_odemesi) toplamlara katılmaz; harcama zaten sayıldı, çift sayım olmasın.
-- Kalan = Gelir - Harcama - Ödeme - (kişilere verilen - kişilerden geri alınan)
+- Harcama, ödeme, etiket toplamları ve Kalan yalnızca benim payımdır: Kalan = Gelir - Harcama - Ödeme. Kişiler adına ödenen
+  ve kişilerle para alışverişi onların borcudur, ayrı durur (kisiler_adina, kisilere_net).
 - Paylar (bölme): bir işlem, taksit ya da kredi tutar bazında kişilere bölünebilir
   (ör. 17.500 ₺ kredi: 6.000 Beyti, 6.000 Mirac, kalan 5.500 ben). Pay varsa kaydın
   tek kişiye atanması yerine paylar geçerlidir. Kişiye düşen pay o kişinin bana borcudur.
@@ -18,6 +19,7 @@ Kurallar:
 """
 
 import re
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -147,12 +149,38 @@ def kisi_transferleri(db: Database) -> dict[int, str]:
     return out
 
 
+def maas_gunu(db: Database, year: int, month: int) -> date:
+    return date(year, month, min(int(db.get_setting("maas_gunu", "1") or 1), monthrange(year, month)[1]))
+
+
+def maas_mi(db: Database, t) -> bool:
+    """Banka kaydındaki gelen para maaş mı? Açıklamasında yazar; yazmıyorsa tutarı aylık gelire (±%10), günü de yazılmışsa
+    maaş gününe (±7) yakın olmalıdır. Kişilerden gelen para maaş değildir."""
+    if t["kind"] != GELIR:
+        return False
+    if "MAAS" in _norm(f"{t['description']} {t['note'] or ''}"):
+        return True
+    g = _d(t["date"])
+    gelir = gelir_ayari(db, g.year, g.month)
+    if not gelir or t["id"] in kisi_transferleri(db) or abs(t["amount_kurus"] - gelir) * 10 > gelir:
+        return False
+    aylar = [add_months(g.replace(day=1), i) for i in (-1, 0, 1)]
+    return db.get_setting("maas_gunu") is None or any(abs((maas_gunu(db, a.year, a.month) - g).days) <= 7 for a in aylar)
+
+
 def aylik_gelir(db: Database, year: int, month: int) -> int:
     """Ayarlardaki aylık gelir; maaş o ay banka kaydı olarak geldiyse 0 (iki kez sayılmasın)."""
-    start, end = month_bounds(year, month)
-    if any("MAAS" in _norm(t["description"]) for t in db.transactions(start, end, kind=GELIR)):
+    if any(maas_mi(db, t) for t in db.transactions(*month_bounds(year, month), kind=GELIR)):
         return 0
     return gelir_ayari(db, year, month)
+
+
+def maas(db: Database, year: int, month: int) -> int:
+    """Ayın maaşı: bankaya yatan, yatmadıysa ayarlardaki gelir. Parça parça yatmış olabilir; sonraki ayın maaşı erken yattıysa
+    iki maaş toplanmaz: toplam ile en büyüğünden ayardaki gelire yakın olan alınır."""
+    ayar = gelir_ayari(db, year, month)
+    yatan = [t["amount_kurus"] for t in db.transactions(*month_bounds(year, month), kind=GELIR) if maas_mi(db, t)]
+    return min((max(yatan), sum(yatan)), key=lambda x: abs(x - ayar)) if yatan else ayar
 
 
 def gelir_ayari(db: Database, year: int, month: int) -> int:
@@ -162,12 +190,15 @@ def gelir_ayari(db: Database, year: int, month: int) -> int:
     return gecmis[max(uyan)] if uyan else int(db.get_setting("aylik_gelir", "0") or 0)
 
 
-def gelir_yaz(db: Database, kurus: int, bas: date):
-    """Aylık geliri bas ayından itibaren değiştirir; önceki aylar eski gelirle kalır. İlk yazılan gelir her aya uygulanır."""
+def gelir_yaz(db: Database, kurus: int, bas: date, sonrakini_koru: bool = False):
+    """Aylık geliri bas ayından itibaren değiştirir; önceki aylar eski gelirle kalır. İlk yazılan gelir her aya uygulanır.
+    sonrakini_koru: bas ayından sonra yazılmış değişiklikler (zamlar) durur; yeni gelir ilkine kadar geçerlidir."""
     eski, ay = int(db.get_setting("aylik_gelir", "0") or 0), f"{bas.year:04d}-{bas.month:02d}"
     gecmis = db.get_json("gelir_gecmisi", {}) or ({"0000-00": eski} if eski else {})
     if gecmis:
-        db.set_json("gelir_gecmisi", {**{a: t for a, t in gecmis.items() if a < ay}, ay: kurus})
+        gecmis = {**{a: t for a, t in gecmis.items() if a < ay or sonrakini_koru}, ay: kurus}
+        db.set_json("gelir_gecmisi", gecmis)
+        kurus = gecmis[max(gecmis)]
     db.set_setting("aylik_gelir", kurus)
 
 
@@ -176,9 +207,10 @@ class MonthSummary:
     year: int
     month: int
     gelir: int = 0
-    harcama: int = 0
-    odeme: int = 0
-    kisilere_net: int = 0
+    harcama: int = 0          # benim payım
+    odeme: int = 0            # benim payım
+    kisiler_adina: int = 0    # harcama ve ödemelerin kişilere yazılan kısmı
+    kisilere_net: int = 0     # kişilere verilen - geri alınan para
     kalan: int = 0
     dues: list = field(default_factory=list)
 
@@ -189,64 +221,34 @@ def month_summary(db: Database, year: int, month: int) -> MonthSummary:
     s.gelir = aylik_gelir(db, year, month)
     transfer = kisi_transferleri(db)
     for t in db.transactions(start, end):
-        k = t["kind"]
         if t["id"] in transfer:
             s.kisilere_net += {VERDIM: 1, ALDIM: -1}.get(transfer[t["id"]], 0) * t["amount_kurus"]
-        elif k == GELIR:
+        elif t["kind"] == GELIR:
             s.gelir += t["amount_kurus"]
-        elif k == HARCAMA and t["plan_id"] is None:
-            s.harcama += t["amount_kurus"]
-        elif k == IADE:
-            s.harcama -= t["amount_kurus"]
-        elif k == ODEME:
-            s.odeme += t["amount_kurus"]
-    s.dues = dues_in_month(db, year, month)
-    for d in s.dues:
-        if d.kind == "taksit":
-            s.harcama += d.amount
+    for g in gunluk_kalemler(db, year, month):
+        pay = benim_payim(g)
+        if g["tur"] in (TURLER[ODEME], "Kredi"):
+            s.odeme += pay
         else:
-            s.odeme += d.amount
+            s.harcama += pay
+        s.kisiler_adina += g["sayilan"] - pay
+    s.dues = dues_in_month(db, year, month)
     for m in db.person_moves():
         if start <= m["date"] <= end:
             s.kisilere_net += m["amount_kurus"] if m["kind"] == VERDIM else -m["amount_kurus"]
-    s.kalan = s.gelir - s.harcama - s.odeme - s.kisilere_net
+    s.kalan = s.gelir - s.harcama - s.odeme
     return s
 
 
 def tag_breakdown(db: Database, year: int, month: int) -> list[tuple[str, str, int]]:
-    """[(etiket, renk, tutar)] büyükten küçüğe. Etiketsizler 'Etiketsiz'."""
-    start, end = month_bounds(year, month)
-    totals: dict[str, list] = {}
-
-    def add(name, color, amount):
-        name = name or "Etiketsiz"
-        color = color or "#94a3b8"
-        if name not in totals:
-            totals[name] = [color, 0]
-        totals[name][1] += amount
-
-    transfer = kisi_transferleri(db)
-    for t in db.transactions(start, end):
-        if t["id"] in transfer:
-            continue
-        if t["kind"] in (HARCAMA, ODEME) and t["plan_id"] is None:
-            add(t["tag_name"], t["tag_color"], t["amount_kurus"])
-        elif t["kind"] == IADE:
-            add(t["tag_name"], t["tag_color"], -t["amount_kurus"])
-    kredi_color = next((t["color"] for t in db.tags() if t["name"] == "Kredi"), "#64748b")
-    for d in dues_in_month(db, year, month):
-        if d.kind == "taksit":
-            add(d.tag_name, d.tag_color, d.amount)
-        else:
-            add("Kredi", kredi_color, d.amount)
-    rows = [(n, c, a) for n, (c, a) in totals.items() if a != 0]
-    rows.sort(key=lambda r: r[2], reverse=True)
-    return rows
+    """[(etiket, renk, benim payım)] büyükten küçüğe. Etiketsizler 'Etiketsiz'."""
+    renk = {"Etiketsiz": "#94a3b8", "Kredi": "#64748b", **{t["name"]: t["color"] for t in db.tags()}}
+    return sorted(((ad, renk.get(ad) or "#94a3b8", t) for ad, t in etiket_payim(db, year, month).items() if t), key=lambda r: -r[2])
 
 
 def gunluk_kalemler(db: Database, year: int, month: int) -> list[dict]:
-    """Bu Ay takvimi ve kişi dökümü: ayın her kaydı, kendi gününde. "sayilan" ay özetindeki harcama + ödemeye giren tutardır
-    (iade eksi; gelen para, kart ödemesi ve kişilerle para alışverişi 0): toplamı özetle aynıdır."""
+    """Bu Ay takvimi ve kişi dökümü: ayın her kaydı, kendi gününde. "sayilan" harcama ve ödemenin kişilerin payı düşülmemiş
+    tutarıdır (iade eksi; gelen para, kart ödemesi ve kişilerle para alışverişi 0); ay özetine benim_payim girer."""
     start, end = month_bounds(year, month)
     transfer, splits, out = kisi_transferleri(db), db.all_splits(PAY_ISLEM), []
     for t in db.transactions(start, end):
@@ -542,7 +544,7 @@ class CardStatus:
     paid_since: int = 0        # son kesimden sonra yapılan kart ödemesi
     group: str = ""            # limiti ortak kartlar aynı değeri taşır
     shared: list = field(default_factory=list)   # limiti ortak olan diğer kartlar
-    debt: int | None = None    # bu kartın borcu; ortak limitte used kartlara dağıtılır (toplamı used)
+    debt: int | None = None    # bu kartın borcu; ortak limitte used kartlara dağıtılır (toplamı used), limit yoksa ekstreden
 
     @property
     def statement_left(self) -> int:
@@ -588,7 +590,7 @@ def card_movement_since(db: Database, card: str, after: str | None) -> tuple[int
         elif t["kind"] in (IADE, KART_ODEMESI):
             freed += t["amount_kurus"]
     if after:
-        for pl in db.conn.execute("SELECT * FROM installment_plans WHERE card=? AND first_date>?", (card, after)):
+        for pl in db.conn.execute("SELECT * FROM installment_plans WHERE card=? AND COALESCE(purchase_date, first_date)>?", (card, after)):
             spent += pl["total_kurus"]
     return spent, freed
 
@@ -624,7 +626,12 @@ def card_statuses(db: Database) -> list[CardStatus]:
         out.append(cs)
     for grup in dict.fromkeys(c.group for c in out):
         uyeler = [c for c in out if c.group == grup]
-        if uyeler[0].used is None or uyeler[0].card_type != "kredi":
+        if uyeler[0].used is None:                      # limit bilinmiyor: borç ekstre ve sonraki kayıtlardan
+            for c in uyeler:
+                if c.card_type == "kredi" and c.statement_total is not None:
+                    c.debt = _kart_borcu(db, c.card, latest[c.card])
+            continue
+        if uyeler[0].card_type != "kredi":
             continue
         kendi = [_kart_borcu(db, c.card, latest.get(c.card)) if len(uyeler) > 1 else 1 for c in uyeler]
         kalan = uyeler[0].used
@@ -645,6 +652,11 @@ class BankAccount:
     balance: int           # sonraki hareketlerle güncel tahmin
 
 
+def paracardlar(db: Database) -> set[str]:
+    """Banka kartları: harcaması borç yazılmaz, hesaptan hemen çıkar."""
+    return {r[0] for r in db.conn.execute("SELECT card FROM cards WHERE card_type='paracard'")}
+
+
 def bank_accounts(db: Database) -> list[BankAccount]:
     son = {r["account"]: r for r in db.account_balances()}
     out = [BankAccount(a, r["date"], r["balance_kurus"], r["balance_kurus"]) for a, r in son.items()]
@@ -652,10 +664,13 @@ def bank_accounts(db: Database) -> list[BankAccount]:
         # hesabı yazmayan kayıtlar en son bilgi gelen hesaba sayılır. shortcut: tek vadesiz hesap varsayar; ikinci
         # hesabın bildirimi gelirse işlemlere hesap sütunu ekle.
         ana = max(out, key=lambda b: b.date)
-        for t in db.conn.execute("SELECT * FROM transactions WHERE date>? AND (kind=? OR (source='mail' AND card IS NULL))",
-                                 (ana.date, KART_ODEMESI)):
+        for t in db.conn.execute("SELECT * FROM transactions WHERE date>? AND (kind=? OR (source='mail' AND card IS NULL) "
+                                 "OR card IN (SELECT card FROM cards WHERE card_type='paracard'))", (ana.date, KART_ODEMESI)):
             giden = t["kind"] in (ODEME, KART_ODEMESI, HARCAMA) or (t["kind"] == "aktarim" and "←" not in t["description"])
             ana.balance += -t["amount_kurus"] if giden else t["amount_kurus"]
+        # 'Kişiye verdim yap' ile kişi hareketine çevrilmiş banka kayıtları (Kopru._k_tasi): para yine hesaptan çıktı
+        ana.balance -= db.conn.execute("SELECT COALESCE(SUM(amount_kurus),0) FROM person_moves WHERE uid LIKE 'tx:%' AND date>?",
+                                       (ana.date,)).fetchone()[0]
     return out
 
 
@@ -705,6 +720,22 @@ class LoanRow:
     amount: int
     paid: bool
     shares: list
+
+
+def kredi_kayitlarini_ayir(db: Database) -> int:
+    """Kredi eklenmeden önce mailden 'ödeme' olarak yazılmış taksitler plandan da sayılır. Kayıt silinmez, hesaplar arası
+    (aktarim) yapılır. Tutar aynı, günü taksite yakın (±5) ve açıklaması kredi / taksit olmalı; kişiye yazılmışa dokunulmaz."""
+    adaylar = [t for t in db.transactions(kind=ODEME) if t["source"] == "mail" and not t["person_id"] and not db.splits(PAY_ISLEM, t["id"])
+               and any(k in _norm(t["description"]) for k in ("KREDI", "TAKSIT"))]
+    n = 0
+    for ln in db.loans() if adaylar else ():
+        for g in plan_dates(ln["first_date"], ln["term_count"]):
+            es = next((t for t in adaylar if t["amount_kurus"] == ln["monthly_kurus"] and abs((_d(t["date"]) - g).days) <= 5), None)
+            if es:
+                adaylar.remove(es)
+                db.update_transaction(es["id"], kind=AKTARIM)
+                n += 1
+    return n
 
 
 def loan_schedule(db: Database, loan, today: date | None = None) -> list[LoanRow]:

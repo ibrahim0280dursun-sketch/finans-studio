@@ -4,7 +4,7 @@
 
 const DEV = location.search.includes("dev");     // tools/arayuz_dene.py: pencere yerine tarayıcıda dener
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-const IKONLAR = { buay: "📅", plan: "🧭", takip: "🔔", analiz: "📊", grafikler: "📈", borclar: "🧾", kartlar: "💳", krediler: "🏦", kisiler: "👥", kayitlar: "📋", etiketler: "🏷", tema: "🎨", ayarlar: "⚙" };
+const IKONLAR = { buay: "📅", kayitlar: "📋", kisiler: "👥", borclar: "💳", plan: "🧭", varliklar: "💰", analiz: "📊", ayarlar: "⚙" };
 const SAYFA = {};           // sayfalar.js doldurur
 const secim = {};           // sayfa -> seçim / süzgeç durumu (Python'a gider, düzeltilmiş hali geri gelir)
 const siralar = {};         // "sayfa:tablo" -> [sütun, ters mi]
@@ -314,6 +314,21 @@ function durumYaz(metin, sinif) {
   d.className = "durum " + (sinif || "");
 }
 
+const ekrani = sayfa => D.ekranlar.find(e => e[2].some(s => s[0] === sayfa));      // sayfanın menüdeki ekranı: [kimlik, ad, sekmeler]
+// Ekranın sekmeleri; her sekme ayrı bir sayfadır. rozet: {sayfa: adının yanındaki sayı}
+function sekmeler(rozet) {
+  const liste = ekrani(acik)[2];
+  if (liste.length < 2) return [];
+  const d = el("div", "sekmeler");
+  d.style.setProperty("--n", liste.length);
+  for (const [id, ad] of liste) {
+    const b = dugme(ad + (rozet[id] ? ` (${rozet[id]})` : ""), acik === id ? "secili" : "", () => git(id));
+    b.setAttribute("aria-current", acik === id ? "page" : "false");
+    d.append(b);
+  }
+  return [d];
+}
+
 // Açık sayfayı Python'dan yeniden okuyup çizer; kaydırma yeri ve yazılan kutu korunur.
 async function yenile() {
   if (acik === "tema" && $("sayfa").querySelector(".tema-sayfa")) return;      // taslak ekranda: tema.js kendi yeniler
@@ -323,7 +338,7 @@ async function yenile() {
   if (no !== sayac) return;         // bu arada yeni bir istek çıktı
   Object.assign(S, v.sec || {});
   const kok = $("sayfa"), y = kok.scrollTop, odak = document.activeElement, yer = odak && odak.selectionStart;
-  kok.replaceChildren(el("h1", null, D.sayfalar.find(s => s[0] === acik)[1]), ...SAYFA[acik](v, S));
+  kok.replaceChildren(el("h1", null, ekrani(acik)[1]), ...sekmeler(v.rozet), ...SAYFA[acik](v, S));
   panelleriHazirla(kok);
   kok.scrollTop = y;
   const yeni = odak && odak.id && $(odak.id);
@@ -379,8 +394,9 @@ async function git(ad) {
   if (acik === "tema" && ad !== "tema") $("sayfa").replaceChildren();
   acik = ad;
   document.querySelectorAll(".menu-oge").forEach(b => {
-    b.classList.toggle("secili", b.dataset.sayfa === ad);
-    b.setAttribute("aria-current", b.dataset.sayfa === ad ? "page" : "false");
+    const secili = b.dataset.sayfa === ekrani(ad)[0];
+    b.classList.toggle("secili", secili);
+    b.setAttribute("aria-current", secili ? "page" : "false");
   });
   $("sayfa").scrollTop = 0;
   return yenile();
@@ -431,7 +447,7 @@ async function basla() {
   document.body.classList.toggle("dar", D.menu_dar);
   $("menu-dar").addEventListener("click", () => py("ayar", "menu_dar", document.body.classList.toggle("dar")).catch(() => {}));
   $("surum").textContent = "Sürüm " + D.surum;
-  for (const [id, ad] of D.sayfalar) {
+  for (const [id, ad] of D.ekranlar) {
     const b = el("button", "menu-oge");
     b.title = ad;
     b.append(el("span", "ikon", IKONLAR[id] || "•"), el("span", "ad", ad));

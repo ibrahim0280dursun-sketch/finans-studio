@@ -137,8 +137,8 @@ def test_grafikler_hazir_ve_elle_girilen(k):
     hazir = {g["kimlik"]: {s[0]: s[1] for s in g["satirlar"]} for g in v["hazir"]}
     ozet = calc.month_summary(k._db, 2026, 12)
     for ad in ("etiket", "kisi", "kart"):                    # dağılımların toplamı ay özetini tutar
-        assert sum(hazir[ad].values()) == ozet.harcama + ozet.odeme, ad
-    assert hazir["kisi"]["Beyto"] == 100000 and hazir["isyeri"] == {"MIGROS": 125050, "BIM": 100000}
+        assert sum(hazir[ad].values()) == ozet.harcama + ozet.odeme + (ozet.kisiler_adina if ad == "kisi" else 0), ad
+    assert hazir["kisi"]["Beyto"] == 100000 and hazir["isyeri"] == {"MIGROS": 125050}      # BIM Beyto'nun
 
     d = {"ad": "Ev", "tur": "pasta", "satirlar": [["Kira", "12.000", "#338ced"], ["", "", ""], ["Market", "4.500,50", "kirmizi"]]}
     assert k.kaydet("grafik", None, d) == {}

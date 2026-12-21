@@ -35,98 +35,107 @@ EN = 1240        # sayfa görüntüsünün genişliği (px)
 # sayfa: (başlık, sayfanın ne işe yaradığı, {panel: açıklama}); panel adı arayüzdeki data-ad değeridir.
 METIN = {
     "buay": ("Bu Ay", "Açılış ekranı: seçili ayın parası, harcaması, borcu. Ay, üstteki oklarla değişir; 'Bugün' içinde bulunulan aya döner.", {
-        "ozet": "İlk satır maillerden kendiliğinden dolar. <b>Nakitim</b>: bankanın günlük bakiye bildirimi ile ondan sonraki hareketler. "
-                "<b>Açık hesaptan harcanan</b>: bakiye eksiye düştüyse ek hesaptan kullanılan tutar. <b>Kart borçları</b>: bütün kredi kartları. "
-                "<b>Toplam borcum</b>: kart, kredi ve açık hesap borcu eksi kişilerin sana olan borcu ve payları.<br>İkinci satır ayın özetidir: "
-                "<b>Kalan = Gelir − Harcama − Ödeme − kişilere net verilen</b>. Kart borcu ödemesi harcama sayılmaz, çünkü o harcama zaten sayılmıştır. "
-                "Üçüncü satır bugünden sonraki yükümlülüklerdir.",
-        "Dikkat": "Bütçe aşımı, zamlanan abonelik, eksik gelen iade, alışılmadık ya da iki kez gelmiş olabilecek kayıt. Uyarı yoksa panel görünmez.",
-        "Takvim: gün gün harcama": "Her kutu bir gündür; köşesindeki sayı o günün harcama ve ödeme toplamıdır. Kayda tıklarsan yalnızca o kayıt, "
-            "kutunun boş yerine tıklarsan günün bütün kayıtları açılır. Açılan pencerede kayıt bir <b>kişiye atanır</b>, <b>kişilere bölünür</b>, "
-            "<b>düzenlenir</b> ya da silinir; aynı güne elle işlem eklenir. Soluk kayıtlar (kart ödemesi, gelen para, kişilerle havale) toplama girmez.",
+        "ozet": "<b>Nakitim</b>: bankanın bildirdiği bakiye, ondan sonraki hareketler ve elle yazdığın hesaplar. <b>Toplam borcum</b>: kart, "
+            "kredi ve açık hesap borcu eksi kişilerin sana olan borcu ve payları. Harcama ve ödeme yalnızca senin payındır: <b>Kalan = "
+            "Gelir − Harcama − Ödeme</b>. Kişiler adına ödediğin ve kişilere verdiğin para altında ayrıca yazar. Kart borcu ödemesi "
+            "harcama sayılmaz, çünkü o harcama zaten sayılmıştır.",
+        "Dikkat": "Bütçe aşımı, zamlanan abonelik, eksik gelen iade, alışılmadık ya da iki kez gelmiş olabilecek kayıt. Uyarı yoksa panel "
+            "görünmez.",
+        "Takvim: gün gün harcama": "Her kutu bir gündür; köşesindeki sayı o gün senin payına düşen harcama ve ödemedir. Kayda tıklarsan yalnızca o kayıt, kutunun"
+            " boş yerine tıklarsan günün bütün kayıtları açılır. Açılan pencerede kayıt bir <b>kişiye atanır</b>, <b>kişilere bölünür</b>,"
+            " <b>düzenlenir</b> ya da silinir; aynı güne elle işlem eklenir. Soluk kayıtlar (kart ödemesi, gelen para, kişilerle havale) "
+            "toplama girmez.",
         "Harcamalar nereye gitti?": "Ayın harcama ve ödemeleri etiketlere göre pasta olarak. En büyük beş etiket ayrı dilimdir, gerisi 'Diğer'de toplanır.",
-        "Nakit nereye gitti?": "Hesabından ve cebinden çıkan para: kart ödemesi, havale, nakit çekim, kişilere verilen, fatura, kredi taksidi. "
-            "Kartla yapılan harcama burada değil, kart ödemesi olarak görünür.",
-        "Harcama ve ödemeler, son 12 ay": "Aylık toplamlar. Sütunun üstüne gelince tutarı yazar.",
-        "Ay sonunda elde kalan (tahmin)": "Plan ekranındaki nakit akışı tahmininin özeti.",
-        "Etiketlere göre": "Bütün etiketler ve bu ayki tutarları.",
-        "Kişiler bu ay": "İlk satır <b>Ben</b>: ayın harcama ve ödemelerinden kişilere yazılmayan kısım ve toplam borcun. Diğer satırlarda kişinin bu ay oluşan "
-            "borcu ve toplam borcu. <b>Sağlama</b> düğmesi toplamın hangi kalemlerden oluştuğunu açar. 'Para verdim' ve 'Geri aldım' elden para içindir; "
-            "havaleler mailden gelir.",
+        "Kişiler bu ay": "İlk satır <b>Ben</b>: ayın harcama ve ödemelerinden kişilere yazılmayan kısım ve toplam borcun. Diğer satırlarda kişinin bu "
+            "ay oluşan borcu ve toplam borcu. <b>Sağlama</b> düğmesi toplamın hangi kalemlerden oluştuğunu açar. 'Para verdim' ve 'Geri "
+            "aldım' elden para içindir; havaleler mailden gelir.",
         "Kart ekstreleri (ödenecek)": "Her kartın son ekstresi, ona yapılan ödemeler ve kalan. Ödeme banka mailinden ya da '+ Borç ödedim' ile girer.",
-        "Bu ay düşen taksit ve krediler": "Seçili ayda vadesi gelen taksit ve kredi taksitleri.",
-        "Son hareketler": "Ayın en son 15 kaydı."}),
-    "plan": ("Plan", "Önümüzdeki ayların tahmini. Harcama ayı ile paranın çıktığı gün ayrıdır: kartla harcanan para, kartın son ödeme gününde çıkar.", {
-        "Nakit akışı tahmini": "Eldeki para ve kart borcundan başlar; her ay maaş, kişilerden gelecek paylar, taksit, kredi, abonelik ve ortalama harcama "
-            "hesaba katılır. Aylık gelirini 'Maaş ve maaş günü' ile yaz.",
-        "Finansal takvim": "Ayın para hareketleri. Yeşil giriş, kırmızı çıkış, soluk olanlar karta yazılan ama parası o gün çıkmayan kalemlerdir. Ekstrenin "
-            "ödenen kısmı düşülür, son ödeme gününde yalnızca kalan görünür. Güne tıklayınca ayrıntı açılır.",
-        "Takvimdeki hareketlerin listesi": "Takvimdeki kayıtların tablo hali.",
-        "Senaryo: bunu alırsam?": "Bir alışverişin sonraki 6 aya etkisini gösterir. Hiçbir şey kaydedilmez.",
-        "Borç kapatma": "Krediye ara ödeme yapılırsa kaç ay erken biteceği ve yaklaşık faiz kazancı. Kesin tutarı banka söyler.",
-        "Borcun azalışı": "Ay sonlarında kalan taksit ve kredi ödemesi; altında her kredinin kalan anaparası.",
-        "Beklenen gelirler": "Maaş dışında bir kez gelecek para (ikramiye, satış). Tahmine ve takvime girer.",
-        "Taksitlerde tarih ve tutarlar": "Her taksitin işlem, taksit, hesap kesim ve son ödeme günü ayrı ayrı."}),
-    "takip": ("Takip", "Bütçe, abonelik, iade ve şüpheli kayıtlar.", {
-        "Kategori bütçeleri": "Etikete aylık sınır konur. %80'ine gelince ve aşılınca Bu Ay ekranında uyarı çıkar.",
-        "Abonelikler ve düzenli ödemeler": "Tutarı son ödemeden güncellenir; zam ve görünmeyen ödeme yazılır. Her ay gelen ödemeler abonelik olarak önerilir.",
+        "Bu ay düşen taksit ve krediler": "Seçili ayda vadesi gelen taksit ve kredi taksitleri."}),
+    "kayitlar": ("Kayıtlar", "Bütün işlemler.", {
+        "liste": "Arama, etiket, kişi, tür ve ay süzgeci. Seçilen kayıtlara toplu etiket verilir, kişiye atanır, silinir ya da paylaşılır. "
+            "'Kişiye verdim yap' bir havaleyi ya da nakit çekimi kişinin borcuna çevirir."}),
+    "kontrol": ("Kayıtlar: Kontrol et", "Okunamayan mailler, şüpheli kayıtlar ve iadeler.", {
+        "İncelenecek mailler": "Uygulamanın okuyamadığı banka mailleri: işleme çevir ya da yoksay.",
         "Kontrol edilecek kayıtlar": "Aynı gün aynı tutarda iki kayıt ya da alışılmışın çok üstünde bir tutar. 'Sorun yok' dersen bir daha sorulmaz.",
         "İade ve iptal": "Beklediğin iade yazılır; aynı işletmeden iade gelince eşleşir, eksik gelirse uyarır."}),
-    "analiz": ("Analiz", "Ayın yorumu, net servet, hedefler ve rapor.", {
-        "Bu ay ne oldu?": "Ayın öne çıkan değişiklikleri, cümle olarak.",
-        "Net servet": "Banka, nakit, döviz, altın ve alacaklar eksi kart, kredi, açık hesap ve diğer borçlar.",
-        "Finansal sağlık puanı": "Birikim, borç yükü, bütçe gibi ölçütlerden 100 üzerinden puan ve nedeni.",
-        "Maaş yeterliliği": "Maaşın taksit, kredi, fatura ve ortalama harcamayı karşılayıp karşılamadığı.",
-        "Harcama karşılaştırması": "Etiket etiket bu ay ile önceki ayların farkı.",
-        "Hedef birikim": "Hedef tutar ve vade yazılır; ayda ne kadar ayırman gerektiği ve maaşın yetip yetmediği hesaplanır.",
-        "Döviz ve altın": "Miktar elle girilir. Kurlar her açılışta internetten gelir; Ayarlar'dan kapatılırsa elle girilir.",
-        "Hesaplar": "Banka hesabın, kartlar ve açık hesap kendiliğinden gelir. Maili gelmeyen hesap ve cüzdandaki nakit elle eklenir.",
-        "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar.",
-        "Otomatik kategori öğrenme": "Aynı işletmeyi iki kez aynı etiketle işaretlersen kural kendiliğinden eklenir.",
-        "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir."}),
+    "etiketler": ("Kayıtlar: Etiketler ve kurallar", "Harcama türleri ve otomatik kurallar.", {
+        "Etiketler": "Etiketin adı, rengi, türü ve bu ayki tutarı.",
+        "Otomatik etiket kuralları": "Açıklamada kelime geçerse etiket kendiliğinden verilir (ör. MIGROS → Market). Kural eski etiketsiz kayıtlara da "
+            "uygulanabilir. Üç harfe kadar olan kelimeler tek başına geçmelidir.",
+        "Otomatik kategori öğrenme": "Aynı işletmeyi iki kez aynı etiketle işaretlersen kural kendiliğinden eklenir."}),
+    "kisiler": ("Kişiler", "Kimin sana ne kadar borcu var, neden.", {
+        "liste": "Harcama (kartından harcadığı ve payları), verdiğin para, ödediği, gelecek ay ve sonrası, toplam borç. En altta <b>Ben</b> "
+            "satırı. <b>Sağlama</b>: toplam borcun nakit, kredi ve kart kalemlerini tek tek açar ve toplar. Adı tam uyan kişiye yapılan "
+            "havale kendiliğinden onun hesabına yazılır. 'Ortak harcama' tutarı eşit böler, 'Borcu kapat' kalan borcu tek hareketle "
+            "sıfırlar, 'Paylaş' kişiye gönderilecek .fstudio dosyası hazırlar.",
+        "hareketler": "Seçili kişinin kalemleri: seçili ay, gelecek ay ya da tümü. Elle girilen para hareketi buradan silinir."}),
     "borclar": ("Borçlar", "Bütün taksitli alışveriş ve krediler tek yerde.", {
-        "liste": "Süren ve biten borçlar: toplam, aylık, ödenen, kalan, bitiş. Ekstrelerdeki taksitler kendiliğinden eklenir. Çift tıklayınca düzenlenir.",
+        "ozet": "Toplam borcun ve parçaları: kartlar, açık hesap, kalan taksit ve kredi, bugünden sonraki ödemeler.",
+        "liste": "Süren ve biten borçlar: toplam, aylık, ödenen, kalan, bitiş. Ekstrelerdeki taksitler kendiliğinden eklenir. Çift tıklayınca "
+            "düzenlenir.",
         "Önümüzdeki 12 ay": "Her ayın taksit ve kredi yükü, kişi sütunlarında kime ne düştüğü. Aya tıklayınca aşağıda kalemleri açılır.",
         "Hesaplayıcı (bilinmeyen tarih / tutar)": "Aylıktan toplamı, toplamdan aylığı, son ya da sonraki taksitten ilk taksit tarihini bulur.",
         "ay odemeleri": "Seçilen ayda ödenecekler. 'Kişilere böl' aylık tutarı kişilere paylaştırır; kalan senindir.",
+        "Borcun azalışı": "Ay sonlarında kalan taksit ve kredi ödemesi.",
         "Kart ekstreleri geçmişi": "Gelen bütün ekstreler."}),
-    "kartlar": ("Kredi kartları", "Kartların borcu, limiti ve işlemleri. Kartlar ekstre geldikçe kendiliğinden eklenir.", {
+    "kartlar": ("Borçlar: Kredi kartları", "Kartların borcu, limiti ve işlemleri. Kartlar ekstre geldikçe kendiliğinden eklenir.", {
         "liste": "",
-        "Kartlarım": "<b>+ Kart</b> elle kart ekler; <b>Kartı çıkar</b> listeden kaldırır, işlemleri silmez. <b>+ Borç ödedim</b> kart ödemesini elle yazar: "
-            "harcama sayılmaz, borç düşer. Aynı ödemenin banka maili gelirse ikinci kez yazılmaz. <b>Güncel borç</b>, bankanın son limit bilgisinden "
-            "sonraki harcama ve ödemelerle hesaplanır. Aynı limiti paylaşan kartlar ekstrelerinden tanınır, limit bir kez sayılır; kart formundan değiştirilebilir.",
+        "Kartlarım": "<b>+ Kart</b> elle kart ekler; <b>Kartı çıkar</b> listeden kaldırır, işlemleri silmez. <b>+ Borç ödedim</b> kart ödemesini "
+            "elle yazar: harcama sayılmaz, borç düşer. Aynı ödemenin banka maili gelirse ikinci kez yazılmaz. <b>Güncel borç</b>, bankanın"
+            " son limit bilgisinden sonraki harcama ve ödemelerle hesaplanır. Aynı limiti paylaşan kartlar ekstrelerinden tanınır, limit "
+            "bir kez sayılır; kart formundan değiştirilebilir.",
         "islemler": "Seçili kartın kayıtları. Satır seçip (Ctrl ya da Shift ile birkaç tane) kişiye ata, kişilere böl ya da kendine al.",
         "Bu karttaki taksitler": "Karttaki taksit planları ve kimin olduğu. Plan bir kişiye atanırsa sonraki taksitler de onun borcuna yazılır."}),
-    "krediler": ("Krediler", "Banka kredileri ve açık (ek) hesap.", {
+    "krediler": ("Borçlar: Krediler ve açık hesap", "Banka kredileri ve açık (ek) hesap.", {
         "liste": "Her kredinin aylık tutarı, ödenen ve kalan taksitleri. 'Kişilere böl' ile taksit paylaştırılır.",
         "Ödeme planı": "Seçili kredinin bütün taksitleri; ödenen ve bekleyen.",
-        "Açık avans hesabı": "Bakiye maili geliyorsa borç kendiliğinden okunur ve 'otomatik' yazar; yalnızca limit ve faiz oranını gir. "
-            "Maili gelmeyen hesapta '+ Kullandım' ve '+ Ödedim' kullanılır."}),
-    "kisiler": ("Kişiler", "Kimin sana ne kadar borcu var, neden.", {
-        "liste": "Harcama (kartından harcadığı ve payları), verdiğin para, ödediği, gelecek ay ve sonrası, toplam borç. En altta <b>Ben</b> satırı. "
-            "<b>Sağlama</b>: toplam borcun nakit, kredi ve kart kalemlerini tek tek açar ve toplar. Adı tam uyan kişiye yapılan havale kendiliğinden "
-            "onun hesabına yazılır. 'Ortak harcama' tutarı eşit böler, 'Borcu kapat' kalan borcu tek hareketle sıfırlar, "
-            "'Paylaş' kişiye gönderilecek .fstudio dosyası hazırlar.",
-        "hareketler": "Seçili kişinin kalemleri: seçili ay, gelecek ay ya da tümü. Elle girilen para hareketi buradan silinir."}),
-    "kayitlar": ("Kayıtlar", "Bütün işlemler ve okunamayan mailler.", {
-        "liste": "Arama, etiket, kişi, tür ve ay süzgeci. Seçilen kayıtlara toplu etiket verilir, kişiye atanır, silinir ya da paylaşılır. 'Kişiye verdim yap' "
-            "bir havaleyi ya da nakit çekimi kişinin borcuna çevirir. <b>İncelenecek mailler</b> sekmesinde uygulamanın okuyamadığı banka mailleri durur: "
-            "işleme çevir ya da yoksay."}),
-    "etiketler": ("Etiketler", "Harcama türleri ve otomatik kurallar.", {
-        "Etiketler": "Etiketin adı, rengi, türü ve bu ayki tutarı.",
-        "Otomatik etiket kuralları": "Açıklamada kelime geçerse etiket kendiliğinden verilir (ör. MIGROS → Market). Kural eski etiketsiz kayıtlara da uygulanabilir."}),
-    "tema": ("Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
-        "Temalar": "Hazır temalar ve kendi temaların. Tıklanan hemen uygulanır. Yeni tema, kopyala, içe ve dışa aktar buradadır. "
-            "Wallpaper Engine klasörü Steam'den bulunur ya da elle seçilir.",
-        "Seçili tema": "Renkler (görünürlükleriyle), yazı tipi, köşeler, düğme animasyonları, kaydırıcı biçimleri, arka plan (düz, aurora, spektrum, Wallpaper Engine). "
-            "Değişiklik ekranda hemen görünür; <b>Kaydet</b> kalıcı yapar, <b>Vazgeç</b> geri alır. Hazır tema değişmez, kaydedince kopyası oluşur."}),
+        "Borç kapatma": "Krediye ara ödeme yapılırsa kaç ay erken biteceği ve yaklaşık faiz kazancı. Kesin tutarı banka söyler. Altında her kredinin "
+            "kalan anaparası; çekilen tutar yazılmadıysa 'bilinmiyor' yazar.",
+        "Açık avans hesabı": "Bakiye maili geliyorsa borç kendiliğinden okunur ve 'otomatik' yazar; yalnızca limit ve faiz oranını gir. Maili gelmeyen "
+            "hesapta '+ Kullandım' ve '+ Ödedim' kullanılır."}),
+    "plan": ("Plan", "Önümüzdeki ayların tahmini.", {
+        "Nakit akışı tahmini": "Eldeki para ve kart borcundan başlar; her ay maaş, kişilerden gelecek paylar, taksit, kredi, abonelik ve ortalama harcama "
+            "hesaba katılır. Aylık gelirini 'Maaş ve maaş günü' ile yaz.",
+        "Senaryo: bunu alırsam?": "Bir alışverişin sonraki 6 aya etkisini gösterir. Hiçbir şey kaydedilmez.",
+        "Beklenen gelirler": "Maaş dışında bir kez gelecek para (ikramiye, satış). Tahmine ve takvime girer."}),
+    "takvim": ("Plan: Takvim", "Paranın girdiği ve çıktığı günler. Kartla harcanan para, kartın son ödeme gününde çıkar.", {
+        "Finansal takvim": "Ayın para hareketleri. Yeşil giriş, kırmızı çıkış, soluk olanlar karta yazılan ama parası o gün çıkmayan kalemlerdir. "
+            "Ekstrenin ödenen kısmı düşülür, son ödeme gününde yalnızca kalan görünür. Güne tıklayınca ayrıntı açılır.",
+        "Takvimdeki hareketlerin listesi": "Takvimdeki kayıtların tablo hali.",
+        "Nakit nereye gitti?": "Hesabından ve cebinden çıkan para: kart ödemesi, havale, nakit çekim, kişilere verilen, fatura, kredi taksidi. Kredi kartıyla"
+            " yapılan harcama burada değil, kart ödemesi olarak görünür.",
+        "Taksitlerde tarih ve tutarlar": "Her taksitin işlem, taksit, hesap kesim ve son ödeme günü ayrı ayrı."}),
+    "butce": ("Plan: Bütçe ve abonelikler", "Aylık sınırlar ve düzenli ödemeler.", {
+        "Kategori bütçeleri": "Etikete aylık sınır konur. %80'ine gelince ve aşılınca Bu Ay ekranında uyarı çıkar.",
+        "Abonelikler ve düzenli ödemeler": "Tutarı son ödemeden güncellenir; zam ve görünmeyen ödeme yazılır. Her ay gelen ödemeler abonelik olarak önerilir."}),
+    "varliklar": ("Varlıklar", "Neyin var, neyin borç, neye biriktiriyorsun.", {
+        "Net servet": "Banka, nakit, döviz, altın ve alacaklar eksi kart, kredi, açık hesap ve diğer borçlar.",
+        "Hesaplar": "Banka hesabın, kartlar ve açık hesap kendiliğinden gelir. Maili gelmeyen hesap ve cüzdandaki nakit elle eklenir.",
+        "Döviz ve altın": "Miktar elle girilir. Kurlar her açılışta internetten gelir; Ayarlar'dan kapatılırsa elle girilir.",
+        "Hedef birikim": "Hedef tutar ve vade yazılır; ayda ne kadar ayırman gerektiği ve maaşın yetip yetmediği hesaplanır."}),
+    "analiz": ("Analiz", "Ayın yorumu ve karşılaştırmalar; yalnızca senin payın sayılır.", {
+        "Bu ay ne oldu?": "Ayın öne çıkan değişiklikleri, cümle olarak.",
+        "Finansal sağlık puanı": "Birikim, borç yükü, bütçe gibi ölçütlerden 100 üzerinden puan ve nedeni.",
+        "Maaş yeterliliği": "Maaşın taksit, kredi, fatura ve ortalama harcamayı karşılayıp karşılamadığı.",
+        "Harcama karşılaştırması": "Etiket etiket bu ay ile önceki ayların farkı."}),
+    "kesinti": ("Analiz: Kesintiler ve rapor", "Vergi, faiz, komisyon ve dışa aktarma.", {
+        "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar.",
+        "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir."}),
     "ayarlar": ("Ayarlar", "Bağlantı, yedek ve güncelleme.", {
-        "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)": "Gmail adresi ve 16 haneli uygulama şifresi. Şifre Windows Kimlik Bilgisi Yöneticisi'nde durur. "
-            "'Baştan çek' son günlerin maillerini yeniden okur; kayıtlar çift olmaz.",
-        "Genel": "Adın (kendi hesapların arasındaki havaleyi tanımak için de kullanılır) ve aylık gelirin. Maaş o ay bankadan kayıt olarak geldiyse gelir iki kez sayılmaz.",
+        "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)": "Gmail adresi ve 16 haneli uygulama şifresi. Şifre Windows Kimlik Bilgisi Yöneticisi'nde durur. 'Baştan çek' son günlerin "
+            "maillerini yeniden okur; kayıtlar çift olmaz.",
+        "Genel": "Adın (kendi hesapların arasındaki havaleyi tanımak için de kullanılır) ve aylık gelirin. Maaş o ay bankadan kayıt olarak "
+            "geldiyse gelir iki kez sayılmaz.",
         "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
         "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
-        "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır. 'Programı kaldır' verilerini sormadan silmez."}),
+        "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır. 'Programı kaldır' verilerini sormadan "
+            "silmez."}),
+    "tema": ("Ayarlar: Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
+        "Temalar": "Hazır temalar ve kendi temaların. Tıklanan hemen uygulanır. Yeni tema, kopyala, içe ve dışa aktar buradadır. Wallpaper Engine"
+            " klasörü Steam'den bulunur ya da elle seçilir.",
+        "Seçili tema": "Renkler (görünürlükleriyle), yazı tipi, köşeler, düğme animasyonları, kaydırıcı biçimleri, arka plan (düz, aurora, spektrum, "
+            "Wallpaper Engine). Değişiklik ekranda hemen görünür; <b>Kaydet</b> kalıcı yapar, <b>Vazgeç</b> geri alır. Hazır tema "
+            "değişmez, kaydedince kopyası oluşur."}),
 }
 EK = [("Kayda ya da güne tıklayınca", "buay", "document.querySelectorAll('.takvim .gun:not(.disi)')[%d].click()" % (date.today().day - 1),
        "Takvim penceresi: kişi kutusundan seçim hemen kaydedilir."),
@@ -155,7 +164,7 @@ BETIK = """<script>addEventListener("load", async () => {
   const kutu = e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
   const ust = k => {                     // panelin hemen üstündeki düğme satırı da görüntüye girsin
     const o = k.previousElementSibling, r = kutu(k);
-    if (o && !o.matches("h1, .kart, .ozet, .yan")) { const y = kutu(o)[1]; r[3] += r[1] - y; r[1] = y; }
+    if (o && !o.matches("h1, .sekmeler, .kart, .ozet, .yan")) { const y = kutu(o)[1]; r[3] += r[1] - y; r[1] = y; }
     return r;
   };
   const d = document.querySelector("dialog"), liste = [];

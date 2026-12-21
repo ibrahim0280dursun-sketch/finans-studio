@@ -74,6 +74,8 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 
 ## 8. Ekranlar
 
+> **Güncel düzen için belgenin sonundaki "Ek (2026-12-21): tek tanım ve 8 ekran" bölümüne bak.** Aşağıdakiler panellerin ilk tarifidir; panellerin yeri değişti.
+
 ```
 ┌──────────────────────────────────────────────────────────┐
 │ Finans Studio            [◀ Aralık 2026 ▶]   [↻ Mailleri Çek] │
@@ -241,3 +243,25 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - **Tema:** Ayrı sayfa; RGB Studio'nun Tema sayfasıyla aynı. Temalar ortak klasörde ve aynı kod biçiminde.
 - **Panel düzeni:** Sol menü daralır. Her panel alt kenarından uzatılır ve hatırlanır; aynı satırdaki paneller eş boydadır. Son sütun kalan yeri doldurur.
 - **Kılavuz:** `app/kilavuz.pdf`, `tools/kilavuz.py` ile üretilir. Her sürümde değil, yalnızca İbrahim isteyince yenilenir.
+
+## Ek (2026-12-21): çift ve eksik sayımlar
+
+- Elle eklenen taksitte kart ve alışveriş günü seçilir. Alışveriş, bankanın limit bilgisinden sonraysa limitten düşer; aynı taksit ekstrede gelince yeniden eklenmez.
+- Limiti bilinmeyen kartın borcu her ekranda aynıdır (ekstre + sonraki kayıtlar) ve vadesi geçince silinmez.
+- Adında "maaş" yazmayan maaş tutarından (±%10) ve yazılmışsa maaş gününden (±7 gün) tanınır. Gününden önce yatan maaş ve beklenen gelir (±10 gün) tahminde yeniden sayılmaz.
+- Kredi eklenince ona ait eski taksit ödemesi kayıtları silinmez, 'Hesaplar arası' yapılır.
+- Paracard harcaması hesaptan hemen çıkar; hesap maili ile Paracard özeti aynı işlemi bir kez yazar.
+- Geçmiş bir ayın geliri düzeltilirken sonraki değişikliklerin durup durmayacağı formda sorulur (varsayılan: durur).
+
+## Ek (2026-12-21): tek tanım ve 8 ekran
+
+**Tanımlar** (her ekranda aynı):
+- Harcama, Ödeme, etiket toplamları, grafikler ve **Kalan** yalnızca kullanıcının payıdır. Kişiler adına ödenen ve kişilere verilen para onların borcudur; Kalan'dan düşülmez, altında ayrıca yazar. Kayıtlar listesinin "gider" toplamı kayıtların tam tutarıdır, yanında "senin payın" yazar.
+- **Nakitim**, banka bildirimine elle yazılan banka / nakit hesaplarını da ekler.
+- **Kişinin borcu** her yerde ayın sonuna kadardır ("Borcu kapat" ve net servet dahil).
+- **Maaş yeterliliği ve sağlık puanı** o ay yatan maaşı kullanır; yatmadıysa ayardakini.
+- Kişiyle elden para alışverişi finansal takvimde de görünür. Paylaşılan aboneliğin kişi payı tahminde "Kişilerden" sütununa girer.
+- Çekilen tutarı yazılmamış kredide anapara gösterilmez ("bilinmiyor"); borcu faiziyle sayılır ve bu yazılır.
+- Üç harfe kadar olan etiket kuralı yalnızca tek başına geçen kelimeye uyar (ŞOK, SOKAK değildir). Kesintilerde havale alıcısının adına bakılmaz.
+
+**Ekranlar** (önce her gün bakılanlar): Bu Ay · Kayıtlar (Tüm kayıtlar, Kontrol et, Etiketler ve kurallar) · Kişiler · Borçlar (Genel, Kredi kartları, Krediler ve açık hesap) · Plan (Nakit akışı, Takvim, Bütçe ve abonelikler) · Varlıklar · Analiz (Özet, Grafikler, Kesintiler ve rapor) · Ayarlar (Genel, Tema).

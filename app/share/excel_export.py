@@ -49,8 +49,8 @@ def export_month(db: Database, year: int, month: int, path: Path) -> Path:
     s = calc.month_summary(db, year, month)
     ws["A1"] = f"{month_label(year, month)} özeti"
     ws["A1"].font = Font(bold=True, size=14)
-    rows = [("Gelir", s.gelir), ("Harcama", s.harcama), ("Ödeme", s.odeme),
-            ("Kişilere verilen (net)", s.kisilere_net), ("Kalan", s.kalan)]
+    rows = [("Gelir", s.gelir), ("Harcama (senin payın)", s.harcama), ("Ödeme (senin payın)", s.odeme), ("Kalan", s.kalan),
+            ("Kişiler adına ödenen", s.kisiler_adina), ("Kişilere verilen (net)", s.kisilere_net)]
     for i, (k, v) in enumerate(rows, 3):
         ws.cell(row=i, column=1, value=k).font = Font(bold=(k == "Kalan"))
         ws.cell(row=i, column=2, value=_tl(v))

@@ -28,27 +28,25 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 
 | Ekran | Ne var |
 |---|---|
-| **Bu Ay** | Nakit, açık hesap, kart borcu ve toplam borç; Gelir / Harcama / Ödeme / Kalan; gün gün harcama takvimi (tıkla: kişiye ata, böl, düzenle); harcama ve nakit pastaları; senin ve kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**, bu ay düşen taksitler |
-| **Plan** | 6 aylık nakit akışı tahmini, finansal takvim, "bunu alırsam?" senaryosu, kredi erken kapatma, beklenen gelirler |
-| **Takip** | Kategori bütçeleri, abonelikler ve zamlar, beklenen iadeler, alışılmadık ve mükerrer olabilecek kayıtlar |
-| **Analiz** | Yorumlar, net servet, sağlık puanı, maaş yeterliliği, aylık karşılaştırma, hedefler, döviz ve altın (kurlar açılışta internetten gelir, Ayarlar'dan kapatılabilir), hesaplar, kesintiler, kategori öğrenme, rapor |
-| **Grafikler** | Etikete, kişiye, karta, işyerine, borca ve varlığa göre pastalar; aylık, haftalık ve gün gün grafikler. Her biri kopyalanıp düzenlenebilir; **+ Yeni pasta / + Yeni grafik** ile verisi elle girilir |
-| **Borçlar** | Taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, bilinmeyen tarih/tutar hesaplayıcısı |
-| **Kredi kartları** | Kart ekle / çıkar, güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama |
-| **Krediler** | Krediler, ödeme planı, açık (ek) hesap |
+| **Bu Ay** | Nakit, toplam borç, Gelir / Harcama / Ödeme / Kalan; uyarılar; gün gün harcama takvimi (tıkla: kişiye ata, böl, düzenle); harcama pastası; senin ve kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**; ödenecek ekstreler, bu ay düşen taksitler |
+| **Kayıtlar** | *Tüm kayıtlar:* filtre, arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma. *Kontrol et:* incelenecek mailler, alışılmadık ve mükerrer olabilecek kayıtlar, beklenen iadeler. *Etiketler ve kurallar:* ör. "MIGROS" geçerse → Market, kategori öğrenme |
 | **Kişiler** | Kişi listesi ve sen, **Sağlama** (toplam borcun nakit, kredi, kart kalemleri), para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
-| **Kayıtlar** | Tüm işlemler, filtre ve arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma, **İncelenecek mailler** |
-| **Etiketler** | Etiketler ve otomatik kurallar (ör. "MIGROS" geçerse → Market) |
-| **Tema** | Renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
-| **Ayarlar** | Gmail, gelir, kullanım kılavuzu, Excel, güncelleme, yedek, programı kaldır |
+| **Borçlar** | *Genel:* borç kutuları, taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, borcun azalışı, bilinmeyen tarih/tutar hesaplayıcısı. *Kredi kartları:* güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama. *Krediler ve açık hesap:* ödeme planı, erken kapatma, açık (ek) hesap |
+| **Plan** | *Nakit akışı:* 6 aylık tahmin, "bunu alırsam?" senaryosu, beklenen gelirler. *Takvim:* paranın girdiği ve çıktığı günler, nakit pastası. *Bütçe ve abonelikler:* kategori sınırları, zamlar |
+| **Varlıklar** | Net servet, hesaplar, döviz ve altın (kurlar açılışta internetten gelir, Ayarlar'dan kapatılabilir), hedefler |
+| **Analiz** | *Özet:* yorumlar, sağlık puanı, maaş yeterliliği, aylık karşılaştırma. *Grafikler:* hazır pasta ve grafikler, **+ Yeni pasta / + Yeni grafik** ile kendi grafiğin. *Kesintiler ve rapor:* vergi ve faiz, Excel / CSV / PDF raporu |
+| **Ayarlar** | *Genel:* Gmail, gelir, kullanım kılavuzu, Excel, güncelleme, yedek, programı kaldır. *Tema:* renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
 
 ## Hesap mantığı
 
 - **Harcama** = bu ayki kart harcamaları + bu aya düşen taksitler − iadeler
 - **Ödeme** = fatura ve benzeri ödemeler + bu aya düşen kredi taksitleri
 - **Kart borcu ödemesi** toplama katılmaz (harcama zaten sayıldı, çift sayım olmasın)
-- **Kalan** = Gelir − Harcama − Ödeme − (kişilere verilen − kişilerden geri alınan)
-- **Kişinin borcu** = ona atanan kart harcamaları (taksitler dahil) + verdiğin para − geri aldığın para
+- Harcama, Ödeme, etiket toplamları ve Kalan **yalnızca senin payındır**: **Kalan** = Gelir − Harcama − Ödeme. Kişiler adına ödediğin ve kişilere verdiğin para Kalan'ın altında ayrıca yazar
+- **Kart borcu**: limit biliniyorsa limit − kullanılabilir; bilinmiyorsa son ekstre + sonraki kayıtlar. Son ödeme günü geçince silinmez, ödeme yazılınca düşer
+- **Maaş** banka kaydı olarak geldiyse Ayarlar'daki aylık gelir o ay ayrıca eklenmez (açıklamada "maaş" yazar ya da tutarı ±%10 yakındır)
+- **Kişinin borcu** = ona atanan kart harcamaları (taksitler dahil) + verdiğin para − geri aldığın para; her ekranda ayın sonuna kadar
+- **Nakitim** = bankanın bildirdiği bakiye + elle yazdığın banka ve nakit hesapları
 
 ## Mail okuma hakkında
 
@@ -61,7 +59,7 @@ Garanti her harcama için ayrı mail atmıyor; harcamalar aylık **ekstre mailin
 
 - Uygulama Gmail'de **hiçbir şeyi değiştirmez**: okundu yapmaz, taşımaz, silmez.
 - Yalnızca `garantibbva.com.tr` ve `garanti.com.tr` adreslerinden gelen mailleri okur.
-- Okuyamadığı bir mail olursa **Kayıtlar → İncelenecek mailler** listesine düşer. Oradan tek tıkla işleme çevrilebilir.
+- Okuyamadığı bir mail olursa **Kayıtlar → Kontrol et → İncelenecek mailler** listesine düşer. Oradan tek tıkla işleme çevrilebilir.
 - Aynı ekstre ya da mail ikinci kez işlenmez; sonraki ayın ekstresindeki aynı taksit yeni plan açmaz.
 
 ## Veriler nerede?

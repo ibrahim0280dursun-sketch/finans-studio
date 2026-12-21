@@ -1,4 +1,4 @@
-"""Analiz ekranının hesapları (prototip). Tutarlar kuruş (int), tarihler ISO metin.
+"""Analiz ve Varlıklar ekranlarının hesapları. Tutarlar kuruş (int), tarihler ISO metin.
 
 Çoğu fonksiyon yalnızca işlemleri okur. Elle girilen şeyler (hedefler, döviz/altın, elle hesaplar, kurlar)
 ayarlar tablosunda JSON olarak durur. Harcamalarda yalnızca kullanıcının payı sayılır (calc.benim_payim).
@@ -35,7 +35,7 @@ def _yazi(kurus: int) -> str:
 
 def ay_ozeti(db: Database, y: int, m: int) -> dict:
     """Ayın geliri ve benim payıma düşen giderler; taksit ve kredi ayrı durur çünkü gelecek aylarda da kesin düşer.
-    Kişilerin payı ve kişilerle para alışverişi "kalan"a girmez: ikisi birden sayılırsa geri ödenen pay gelir görünür."""
+    Toplamları calc.month_summary ile aynıdır; burada giderin türü ayrılır."""
     o = {"gelir": calc.month_summary(db, y, m).gelir, "degisken": 0, "fatura": 0, "taksit_kredi": 0}
     for k in calc.gunluk_kalemler(db, y, m):
         tur = "taksit_kredi" if k["hedef"] != PAY_ISLEM else "fatura" if k["tur"] == TURLER[ODEME] else "degisken"
@@ -80,7 +80,7 @@ def kategori_onerileri(db: Database, en_az: int = 2) -> list[dict]:
 
 
 def ogren(db: Database) -> list[str]:
-    """Bütün önerileri kurala çevirir (ayar açıksa). Kurallar Etiketler ekranında görünür ve silinebilir."""
+    """Bütün önerileri kurala çevirir (ayar açıksa). Kurallar Kayıtlar → Etiketler ve kurallar'da görünür ve silinebilir."""
     if db.get_setting("otomatik_ogren", "1") != "1":
         return []
     oneriler = kategori_onerileri(db)
@@ -99,7 +99,7 @@ def maas_yeterliligi(db: Database, y: int, m: int, geriye: int = 3) -> dict:
     bu = ay_ozeti(db, y, m)
     gecmis = [ay_ozeti(db, *a) for a in _dolu_aylar(db, y, m, geriye)]
     fatura, degisken = (sum(o[k] for o in gecmis or [bu]) // len(gecmis or [bu]) for k in ("fatura", "degisken"))
-    gelir = calc.gelir_ayari(db, y, m)
+    gelir = calc.maas(db, y, m)
     kayit = bool(gecmis or db.transactions(*month_bounds(y, m)))
     yuk = bu["taksit_kredi"] + fatura + degisken
     oran = round(yuk * 100 / gelir) if gelir > 0 and kayit else None
@@ -194,6 +194,11 @@ def elle_hesaplar(db: Database) -> list[dict]:
             for h in db.get_json("hesaplar", [])]
 
 
+def elle_nakit(db: Database, turler=("Banka", "Nakit")) -> int:
+    """Elle yazılan banka / nakit hesaplarındaki para; bankanın bildirimiyle zaten gelen hesap sayılmaz."""
+    return sum(h["bakiye"] for h in elle_hesaplar(db) if h["tur"] in turler and not h["ayni"])
+
+
 def hesap_ozeti(db: Database) -> dict:
     """Kartlar, banka bakiyesi ve avans hesapları (kendiliğinden gelir) + elle eklenen banka / nakit hesapları."""
     otomatik = [[f"Garanti vadesiz **** {b.account}", "Banka", max(0, b.balance), ".".join(reversed(b.date.split("-"))) + " bildirimine göre"]
@@ -201,7 +206,8 @@ def hesap_ozeti(db: Database) -> dict:
     for c in calc.card_statuses(db):
         ad = f"{c.name} ({c.card})" if c.name else f"**** {c.card}"
         otomatik.append([ad, "Kredi kartı" if c.card_type == "kredi" else "Banka kartı", -(c.debt or 0),
-                         "" if c.used is not None else "Kartlar ekranında limit bilgisi yok"])
+                         "" if c.used is not None or c.card_type != "kredi" else "Limit bilgisi yok; borç son ekstre ve kayıtlardan" if c.debt is not None
+                         else "Limit bilgisi ve ekstre yok; borcu bilinmiyor"])
     for a in calc.advance_statuses(db):
         otomatik.append([a.name, "Avans", -a.debt, ""])
     elle, oto = elle_hesaplar(db), bool(calc.bank_accounts(db))
@@ -224,7 +230,7 @@ def kesintiler(db: Database, y: int) -> dict:
         if t["kind"] in (GELIR, KART_ODEMESI, AKTARIM):       # faiz geliri kesinti değildir
             continue
         tutar = -t["amount_kurus"] if t["kind"] == IADE else t["amount_kurus"]
-        n = _norm(t["description"])
+        n = re.sub(r"\bFAIZE\b", "", _norm(t["description"].split("→")[0]))      # okun sağı kişi adıdır; Faize de addır
         anahtar = next((k for k in KESINTI_ANAHTAR if k in n), None)
         if anahtar:
             aylik[t["date"][:7]] = aylik.get(t["date"][:7], 0) + tutar
