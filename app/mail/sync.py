@@ -168,8 +168,8 @@ def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResu
             n = occurrence.get(base, 0)
             occurrence[base] = n + 1
             key = _plan_key(st.card, ln.description, ln.taksit, n)
-            if db.plan_by_key(key):
-                continue  # önceki ekstreden zaten biliniyor
+            if db.plan_by_key(key) or db.silindi(key):
+                continue  # önceki ekstreden zaten biliniyor ya da kullanıcı sildi
             if _same_as_mail_plan(db, st.card, ln):
                 continue  # anlık bildirim mailinden zaten eklendi
             first = add_months(ln.date, -(ln.taksit.no - 1))

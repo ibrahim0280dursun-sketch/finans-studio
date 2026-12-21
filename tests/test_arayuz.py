@@ -7,6 +7,7 @@ import pytest
 
 import kaldirma
 from app import updater
+from app.data import calc
 from app.data.db import PAY_ISLEM, Database
 from app.kopru import SAYFALAR, Kopru
 
@@ -128,3 +129,26 @@ def test_sutun_genisligi_hatirlanir(k):
     assert k.durum()["sutunlar"] == {"buay:islemler": [120, 40, 2000]}
     k.sutun("buay:islemler", None)
     assert k.durum()["sutunlar"] == {}
+
+
+def test_grafikler_hazir_ve_elle_girilen(k):
+    k._db.add_transaction("2026-12-09", "BIM", 100000, person_id=1)
+    v = k.sayfa("grafikler", 2026, 12)
+    hazir = {g["kimlik"]: {s[0]: s[1] for s in g["satirlar"]} for g in v["hazir"]}
+    ozet = calc.month_summary(k._db, 2026, 12)
+    for ad in ("etiket", "kisi", "kart"):                    # dağılımların toplamı ay özetini tutar
+        assert sum(hazir[ad].values()) == ozet.harcama + ozet.odeme, ad
+    assert hazir["kisi"]["Beyto"] == 100000 and hazir["isyeri"] == {"MIGROS": 125050, "BIM": 100000}
+
+    d = {"ad": "Ev", "tur": "pasta", "satirlar": [["Kira", "12.000", "#338ced"], ["", "", ""], ["Market", "4.500,50", "kirmizi"]]}
+    assert k.kaydet("grafik", None, d) == {}
+    benim = k.sayfa("grafikler", 2026, 12)["benim"]
+    assert benim == [{"ad": "Ev", "tur": "pasta", "satirlar": [["Kira", 1200000, "#338ced"], ["Market", 450050, ""]]}]
+    for bozuk in ({"ad": ""}, {"tur": "x"}, {"satirlar": []}, {"satirlar": [["a", "beş", ""]]}, {"satirlar": [["a", "inf", ""]]},
+                  {"satirlar": [["", "5", ""]]}, {"satirlar": [["a", "-5", ""], ["b", "9", ""]]}):
+        assert "hata" in k.kaydet("grafik", None, {**d, **bozuk}), bozuk
+    assert k.kaydet("grafik", 0, {"ad": "Ev", "tur": "cizgi", "satirlar": [["Oca", "-500", ""], ["Şub", "900", ""]]}) == {}
+    assert k.sayfa("grafikler", 2026, 12)["benim"][0]["satirlar"][0][1] == -50000
+    assert calc.month_summary(k._db, 2026, 12) == ozet       # elle girilen grafik hesaplara karışmaz
+    k.sil("grafik", [0])
+    assert k.sayfa("grafikler", 2026, 12)["benim"] == []

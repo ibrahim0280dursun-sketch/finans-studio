@@ -1,19 +1,20 @@
 """Analiz ekranının hesapları (prototip). Tutarlar kuruş (int), tarihler ISO metin.
 
 Çoğu fonksiyon yalnızca işlemleri okur. Elle girilen şeyler (hedefler, döviz/altın, elle hesaplar, kurlar)
-ayarlar tablosunda JSON olarak durur. Aylık toplamlar Bu Ay ekranıyla aynı yerden (calc.month_summary) gelir.
+ayarlar tablosunda JSON olarak durur. Harcamalarda yalnızca kullanıcının payı sayılır (calc.benim_payim).
 """
 
 import re
 from datetime import date
 
 from app.data import calc
-from app.data.db import AKTARIM, GELIR, IADE, KART_ODEMESI, Database, _norm
+from app.data.db import AKTARIM, GELIR, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, TURLER, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
 BIRIMLER = {"USD": "Dolar", "EUR": "Euro", "XAU": "Gram altın"}
 LISTELER = {"hedef": "hedefler", "varlik": "varliklar", "hesap": "hesaplar",
-            "butce": "butceler", "abonelik": "abonelikler", "iade": "iadeler", "beklenen": "beklenenler"}   # silme / düzenleme anahtarı -> ayar
+            "butce": "butceler", "abonelik": "abonelikler", "iade": "iadeler", "beklenen": "beklenenler",
+            "grafik": "grafikler"}   # silme / düzenleme anahtarı -> ayar
 # tek başına işletmeyi anlatmayan başlangıçlar: bunlardan kural öğrenilmez
 GENEL = ("HAVALE", "EFT", "FAST", "PARA", "ODEME", "NAKIT", "ATM", "TRANSFER", "GELEN", "GIDEN")
 KESINTI_ANAHTAR = ("BSMV", "KKDF", "VERGI", "STOPAJ", "DAMGA", "FAIZ", "KOMISYON")
@@ -33,12 +34,13 @@ def _yazi(kurus: int) -> str:
 
 
 def ay_ozeti(db: Database, y: int, m: int) -> dict:
-    """Bu Ay ekranıyla aynı toplamlar; taksit ve kredi ayrı durur çünkü gelecek aylarda da kesin düşer."""
-    s = calc.month_summary(db, y, m)
-    taksit = sum(d.amount for d in s.dues if d.kind == "taksit")
-    kredi = sum(d.amount for d in s.dues if d.kind == "kredi")
-    return {"gelir": s.gelir, "degisken": s.harcama - taksit, "fatura": s.odeme - kredi,
-            "taksit_kredi": taksit + kredi, "kalan": s.kalan}
+    """Ayın geliri ve benim payıma düşen giderler; taksit ve kredi ayrı durur çünkü gelecek aylarda da kesin düşer.
+    Kişilerin payı ve kişilerle para alışverişi "kalan"a girmez: ikisi birden sayılırsa geri ödenen pay gelir görünür."""
+    o = {"gelir": calc.month_summary(db, y, m).gelir, "degisken": 0, "fatura": 0, "taksit_kredi": 0}
+    for k in calc.gunluk_kalemler(db, y, m):
+        tur = "taksit_kredi" if k["hedef"] != PAY_ISLEM else "fatura" if k["tur"] == TURLER[ODEME] else "degisken"
+        o[tur] += calc.benim_payim(k)
+    return {**o, "kalan": o["gelir"] - o["degisken"] - o["fatura"] - o["taksit_kredi"]}
 
 
 def _dolu_aylar(db: Database, y: int, m: int, geriye: int) -> list[tuple[int, int]]:
@@ -97,10 +99,11 @@ def maas_yeterliligi(db: Database, y: int, m: int, geriye: int = 3) -> dict:
     bu = ay_ozeti(db, y, m)
     gecmis = [ay_ozeti(db, *a) for a in _dolu_aylar(db, y, m, geriye)]
     fatura, degisken = (sum(o[k] for o in gecmis or [bu]) // len(gecmis or [bu]) for k in ("fatura", "degisken"))
-    gelir = int(db.get_setting("aylik_gelir", "0") or 0)
+    gelir = calc.gelir_ayari(db, y, m)
+    kayit = bool(gecmis or db.transactions(*month_bounds(y, m)))
     yuk = bu["taksit_kredi"] + fatura + degisken
-    oran = round(yuk * 100 / gelir) if gelir > 0 else None
-    durum = ("gelir yazılmamış" if oran is None else "yeterli" if yuk <= gelir * 0.8
+    oran = round(yuk * 100 / gelir) if gelir > 0 and kayit else None
+    durum = ("gelir yazılmamış" if gelir <= 0 else "kayıt yok" if not kayit else "yeterli" if yuk <= gelir * 0.8
              else "sınırda" if yuk <= gelir else "yetersiz")
     return {"gelir": gelir, "taksit_kredi": bu["taksit_kredi"], "fatura": fatura, "degisken": degisken,
             "yuk": yuk, "kalan": gelir - yuk, "oran": oran, "durum": durum, "gecmis_ay": len(gecmis)}
@@ -115,6 +118,8 @@ def saglik_puani(db: Database, y: int, m: int) -> dict:
     if mk["gelir"] <= 0:
         return {"puan": None, "mesaj": "Önce Ayarlar'dan aylık gelirini yaz; puan gelire göre hesaplanır.",
                 "parcalar": []}
+    if mk["oran"] is None:
+        return {"puan": None, "mesaj": "Bu ayda ve önceki üç ayda kayıt yok; puan hesaplanamaz.", "parcalar": []}
     tasarruf, yuk = mk["kalan"] / mk["gelir"], mk["taksit_kredi"] / mk["gelir"]
     kalanlar = [ay_ozeti(db, *a)["kalan"] for a in _dolu_aylar(db, y, m, 3)] or [mk["kalan"]]
     arti = sum(k >= 0 for k in kalanlar)
@@ -131,7 +136,7 @@ def saglik_puani(db: Database, y: int, m: int) -> dict:
 def harcama_karsilastirma(db: Database, y: int, m: int, geriye: int = 3) -> dict:
     """Etiket başına bu ay, önceki dolu aylar, ortalamaları ve değişim yüzdesi (ortalama yoksa None)."""
     aylar = _dolu_aylar(db, y, m, geriye)
-    bu, *onceki = [{ad: a for ad, _, a in calc.tag_breakdown(db, *ay)} for ay in [(y, m), *aylar]]
+    bu, *onceki = [calc.etiket_payim(db, *ay) for ay in [(y, m), *aylar]]
     satirlar = []
     for ad in set(bu).union(*onceki):
         gecmis = [o.get(ad, 0) for o in onceki]
@@ -147,24 +152,28 @@ def _ay_farki(bas: date, bit: date) -> int:
     return (bit.year - bas.year) * 12 + bit.month - bas.month
 
 
-def hedefler(db: Database, y: int, m: int) -> dict:
+def hedefler(db: Database, y: int, m: int, today: date | None = None) -> dict:
     """Her hedef için vadeye kadar aylık gereken birikim; maaştan beklenen kalanla karşılaştırır.
-    Hedefler aynı paradan beslenir: sıradaki hedefe öncekilerden artan kalır."""
+    Hedefler aynı paradan beslenir: sıradaki hedefe öncekilerden artan kalır. Vadesi geçen hedef pay almaz."""
+    today = today or date.today()
+    bugun = today if (y, m) == (today.year, today.month) else date(y, m, 1)
     beklenen = maas_yeterliligi(db, y, m)["kalan"]
     out, kullanilan = [], 0
     for h in db.get_json("hedefler", []):
         kalan = max(0, h["tutar"] - h["biriken"])
+        gecti = kalan > 0 and date.fromisoformat(h["tarih"]) < bugun
         ay = max(1, _ay_farki(date(y, m, 1), date.fromisoformat(h["tarih"])))
-        gereken = -(-kalan // ay)                              # yukarı yuvarla
+        gereken = 0 if gecti else -(-kalan // ay)              # yukarı yuvarla
         kullanilan += gereken
-        out.append({**h, "kalan": kalan, "ay": ay, "gereken": gereken, "yeter": kullanilan <= max(beklenen, 0)})
+        out.append({**h, "kalan": kalan, "ay": ay, "gereken": gereken, "gecti": gecti,
+                    "yeter": not gecti and kullanilan <= max(beklenen, 0)})
     return {"beklenen": beklenen, "satirlar": out}
 
 
 # 6) Döviz ve altın varlıkları -------------------------------------------------
 
 def varliklar(db: Database) -> dict:
-    """Miktar 'kuruş ölçekli' (100 = 1 birim) tutulur. Kurlar: birim başına kuruş (elle girilir, ağa çıkmaz)."""
+    """Miktar 'kuruş ölçekli' (100 = 1 birim) tutulur. Kurlar: birim başına kuruş (elle girilir ya da app/kur.py çeker)."""
     kur = db.get_json("kurlar", {})
     satirlar = []
     for v in db.get_json("varliklar", []):
@@ -177,6 +186,14 @@ def varliklar(db: Database) -> dict:
 
 # 7) Çoklu hesap yönetimi ------------------------------------------------------
 
+def elle_hesaplar(db: Database) -> list[dict]:
+    """Elle eklenen hesaplar. "ayni": bankanın bildirimiyle zaten gelen hesap; hiçbir toplama girmez. Kullanıcı
+    seçmediyse adında Garanti ya da hesap numarası geçen banka hesabı aynı sayılır."""
+    oto = [b.account for b in calc.bank_accounts(db)]
+    return [{**h, "ayni": bool(oto) and h["tur"] == "Banka" and h.get("ayni", "GARANTI" in _norm(h["ad"]) or any(o in h["ad"] for o in oto))}
+            for h in db.get_json("hesaplar", [])]
+
+
 def hesap_ozeti(db: Database) -> dict:
     """Kartlar, banka bakiyesi ve avans hesapları (kendiliğinden gelir) + elle eklenen banka / nakit hesapları."""
     otomatik = [[f"Garanti vadesiz **** {b.account}", "Banka", max(0, b.balance), ".".join(reversed(b.date.split("-"))) + " bildirimine göre"]
@@ -187,8 +204,10 @@ def hesap_ozeti(db: Database) -> dict:
                          "" if c.used is not None else "Kartlar ekranında limit bilgisi yok"])
     for a in calc.advance_statuses(db):
         otomatik.append([a.name, "Avans", -a.debt, ""])
-    elle = db.get_json("hesaplar", [])
-    satirlar = otomatik + [[h["ad"], h["tur"], -h["bakiye"] if h["tur"] == "Diğer borç" else h["bakiye"], ""] for h in elle]
+    elle, oto = elle_hesaplar(db), bool(calc.bank_accounts(db))
+    satirlar = otomatik + [[h["ad"], h["tur"], 0 if h["ayni"] else -h["bakiye"] if h["tur"] == "Diğer borç" else h["bakiye"],
+                            f"Banka bildirimiyle geliyor; elle yazılan {fmt_tl(h['bakiye'])} sayılmaz" if h["ayni"]
+                            else "Garanti'den ayrı bir hesap olarak sayılıyor" if oto and h["tur"] == "Banka" else ""] for h in elle]
     kimlik = [None] * len(otomatik) + list(range(len(elle)))
     return {"satirlar": satirlar, "kimlik": kimlik, "toplam": sum(r[2] for r in satirlar)}
 

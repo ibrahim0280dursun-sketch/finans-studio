@@ -14,7 +14,10 @@
 - `app/parsers/garanti.py` → anlık işlem bildirimi ayrıştırıcı ve maildeki kullanılabilir limit (`parse_limit`). Emin değilse `None` döner, mail "incelenecek" listesine düşer. Günlük özet mailleri işlem olarak sayılmaz. Ekstre satırı, anlık mailden eklenmiş aynı işlemi çiftlemez (`sync.py`).
 - `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası.
 - `app/data/analiz.py` → Analiz ekranının hesapları; `app/share/rapor.py` → aynı bölümlerin Excel / CSV / HTML raporu.
+- Aylık geliri `calc.gelir_yaz` ile değiştir, bir ayın gelirini `calc.gelir_ayari` ile oku (geçmişi `gelir_gecmisi` ayarında). Elle yazılan hesapları `analiz.elle_hesaplar` ile oku: `ayni` olan toplama girmez.
+- `app/kur.py` → döviz ve altın kuru (açılışta `Kopru.kur_cek`; ayar `acilista_kur`). Analiz ve Bütçe yalnızca kullanıcının payını sayar: `calc.benim_payim`, `calc.etiket_payim`.
 - `app/data/tahmin.py` → Plan ekranı (nakit akışı, takvim, senaryo, borç kapatma, net servet); `app/data/takip.py` → Takip ekranı (bütçe, abonelik, iade, şüpheli kayıt) ile uyarı ve yorum cümleleri. Harcama ayı ile para çıkış günü ayrıdır (tahmin.py başındaki not); elle girilen listeler `analiz.LISTELER`.
+- `app/data/grafikler.py` → Grafikler ekranının kayıtlardan gelen pasta ve grafikleri. Kullanıcının elle girdiği grafikler `analiz.LISTELER["grafik"]`; hesaplara girmez. Çizim `sayfalar.js`: `cizim(tür, [[ad, kuruş, renk]])`.
 - `tools/web_prototip.py` → uygulamayı örnek veriyle, sunucusuz web sayfası olarak `build/web`'e paketler (Pyodide).
 - `app/theme/` → `tema.py` (RGB Studio'nun `studio/tema.py`'siyle aynı biçim, sınırlar ve kod; `css()` temayı CSS değişkenlerine çevirir), `gallery.py` (ortak klasör), `duvar.py` (Wallpaper Engine için yerel sunucu), `yazitipi.py`. Sayfaya giden hali `Kopru._gorunum()`; arayüzü `app/arayuz/tema.js`. Yeni tema alanı eklersen RGB Studio ile uyumu koru.
 - Günlük hesap maili (`garanti.parse_account` → `sync._hesap_maili`): dekont numarası `mail_id` olur (`hesap:<no>`), tekrar okunsa çiftlenmez. Kart ödemesi `kart_odemesi`, kendi hesaplar arası `aktarim` (hiçbir toplama girmez), kişinin adına giden havale kişiye yazılır. Bakiyeler `account_balances`; nakit ve açık hesap buradan (`calc.bank_accounts`, `calc.overdraft`).
@@ -29,7 +32,7 @@
 ## Kurallar
 
 - Gmail'de **asla** yazma işlemi yapma (readonly select + `BODY.PEEK`). Banka maillerine dokunulmaz.
-- pywebview her JS çağrısını ayrı iş parçacığında yapar: tek SQLite bağlantısı `Kopru._kilit` ile sıraya girer (dosyanın sonundaki `_kilitli`). Ağ işleri (`mail_cek`, `guncelle`) kilidi yalnızca veritabanına dokunurken alır.
+- pywebview her JS çağrısını ayrı iş parçacığında yapar: tek SQLite bağlantısı `Kopru._kilit` ile sıraya girer (dosyanın sonundaki `_kilitli`). Ağ işleri (`mail_cek`, `kur_cek`, `guncelle`) kilidi yalnızca veritabanına dokunurken alır.
 - Sık okunan sorgu ve hesaplar `db.bellekli` ile veritabanı değişene kadar saklanır. Dönen liste ortaktır: yerinde değiştirme (`sorted(...)` kullan). `today`'e bağlı hesaba koyma.
 - `webview.start()` özel modda kalmalı: `private_mode=False` sabit 42001 portunu kullanır ve açık RGB Studio ile çakışır.
 - Panel `kart(başlık, ...)` ile yapılır: alttan uzatma, yan yana eş boy ve hatırlama `panelleriHazirla` ile kendiliğinden gelir. Başlığı aya ya da seçime göre değişen panele sabit ad ver: `kart({ baslik, ad }, ...)`. Tabloda son sütun kalan yeri doldurur.

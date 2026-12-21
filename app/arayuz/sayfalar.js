@@ -12,7 +12,7 @@ const sureli = (S, anahtar, liste, etiket, sayi = true) =>
 const planGirdi = { taksit: 6 }, planSonuc = {};         // Plan > senaryo ve borç kapatma: yenilemede silinmesin
 
 // --- Plan ve Takip'in ortak parçaları
-const lira = t => para(t) || "0 ₺";
+const lira = t => para(t) || "0 ₺", SVG = "http://www.w3.org/2000/svg";
 const aciklama = yazi => el("p", "aciklama", yazi);
 const buyuk = (yazi, sinif = "") => el("div", "buyuk " + sinif, yazi);
 // Elle girilen liste: çift tıkla düzenle, seçip sil
@@ -22,9 +22,11 @@ const liste = (tur, veri, ekle, bos) => {
   return [t, dizi(dugme(ekle, "ana kucuk", () => formAc(tur)), dugme("Düzenle", "kucuk", sec(ids => formAc(tur, ids[0]))),
     dugme("Sil", "tehlike kucuk", sec(ids => silSor(tur, ids, "Seçili kayıt silinsin mi?"))))];
 };
-// Tek serilik sütun grafik. seri: [[ay, kuruş]]. Üstüne gelince / dokununca değeri üstte yazar; secili: ilk yazılan sıra.
-function grafik(seri, ad, secili = seri.length - 1) {
-  const kutu = el("div", "grafik"), okuma = el("p", "okuma"), alan = el("div", "alan-ciz"), eksen = el("div", "eksen");
+// Eksen yazısı: "Ocak 2026" -> "Oca", "12 Aralık" -> "12"; ötekiler olduğu gibi (sığmazsa üç nokta)
+const eksenAdi = s => { const ilk = s.split(" ")[0]; return AYLAR.includes(ilk) ? ilk.slice(0, 3) : /^\d{1,2} \D/.test(s) ? ilk : s; };
+// Tek serilik sütun (ya da cizgi: true ile çizgi) grafik. seri: [[ay, kuruş]]. Üstüne gelince / dokununca değeri üstte yazar; secili: ilk yazılan sıra.
+function grafik(seri, ad, secili = seri.length - 1, cizgi = false) {
+  const kutu = el("div", "grafik" + (cizgi ? " cizgi" : "")), okuma = el("p", "okuma"), alan = el("div", "alan-ciz"), eksen = el("div", "eksen");
   const ust = Math.max(0, ...seri.map(s => s[1])), alt = Math.min(0, ...seri.map(s => s[1])), boy = ust - alt || 1;
   alan.setAttribute("role", "group");
   alan.setAttribute("aria-label", ad);
@@ -36,15 +38,25 @@ function grafik(seri, ad, secili = seri.length - 1) {
     const b = el("button", "sutun" + (t < 0 ? " eksi" : "")), dolu = el("span");
     b.type = "button";
     b.setAttribute("aria-label", `${ay}: ${lira(t)}`);
-    dolu.style.height = Math.abs(t) / boy * 100 + "%";
-    dolu.style.bottom = (t < 0 ? (t - alt) : -alt) / boy * 100 + "%";
+    dolu.style.height = cizgi ? "" : Math.abs(t) / boy * 100 + "%";
+    dolu.style.bottom = (cizgi || t < 0 ? t - alt : -alt) / boy * 100 + "%";
     b.append(dolu);
     for (const o of ["mouseenter", "focus", "click"]) b.addEventListener(o, () => oku(i));
     alan.append(b);
-    eksen.append(el("span", null, ay.slice(0, 3)));
+    eksen.append(el("span", null, i % Math.ceil(seri.length / 16) ? "" : eksenAdi(ay)));
   });
   alan.style.setProperty("--sifir", -alt / boy * 100 + "%");
   kutu.append(okuma, alan, eksen);
+  if (cizgi) {
+    const svg = document.createElementNS(SVG, "svg"), yol = document.createElementNS(SVG, "polyline"), sar = el("div", "cizgi-alan");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    yol.setAttribute("points", seri.map((s, i) => `${(i + .5) / seri.length * 100},${(ust - s[1]) / boy * 100}`).join(" "));
+    svg.append(yol);
+    alan.replaceWith(sar);
+    sar.append(svg, alan);
+  }
   if (seri.length) oku(Math.min(secili, seri.length - 1));
   return kutu;
 }
@@ -138,13 +150,14 @@ function gunPenceresi(iso, kayitlar, kisiler) {
   d.showModal();
 }
 
-// Pasta: [[ad, tutar, renk]]. En büyük 5 dilim + "Diğer"; renk verilmezse sıradaki renk. Ad, tutar ve yüzde yanda yazar.
+// Pasta: [[ad, tutar, renk]]. En büyük 5 dilim + "Kalan ... kalem"; renk verilmezse sıradaki renk. Ad, tutar ve yüzde yanda yazar.
+// halka: ortası boş çizilir ve toplam ortaya yazılır.
 const PASTA_RENK = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef"];
-function pasta(dilimler, ad) {
+function pasta(dilimler, ad, halka = false) {
   const art = dilimler.filter(d => d[1] > 0), top = art.reduce((t, d) => t + d[1], 0), kutu = el("div", "pasta"), liste_ = el("ul");
   if (!top) return aciklama("Bu ay gösterilecek kayıt yok.");
-  const goster = art.length > 6 ? [...art.slice(0, 5), ["Diğer", art.slice(5).reduce((t, d) => t + d[1], 0), "#8a93a6"]] : art;
-  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), parcalar = [];
+  const goster = art.length > 6 ? [...art.slice(0, 5), [`Kalan ${art.length - 5} kalem`, art.slice(5).reduce((t, d) => t + d[1], 0), "#596273"]] : art;
+  const ns = SVG, svg = document.createElementNS(ns, "svg"), parcalar = [];
   svg.setAttribute("viewBox", "0 0 200 200");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", `${ad}: ` + goster.map(d => `${d[0]} %${Math.round(d[1] / top * 100)}`).join(", "));
@@ -170,8 +183,28 @@ function pasta(dilimler, ad) {
     liste_.append(s);
     aci = son;
   });
+  if (halka) {
+    const delik = document.createElementNS(ns, "circle"), yazi = document.createElementNS(ns, "text");
+    for (const [k, d] of [["cx", 100], ["cy", 100], ["r", 58], ["class", "delik"]]) delik.setAttribute(k, d);
+    for (const [k, d] of [["x", 100], ["y", 100]]) yazi.setAttribute(k, d);
+    yazi.textContent = kisaPara(top) + " ₺";
+    svg.append(delik, yazi);
+  }
   kutu.append(svg, liste_);
   return kutu;
+}
+// Yatay çubuklar: satirlar [[ad, kuruş, renk]]; en uzunu en büyük tutardır, eksi tutar kırmızıdır
+function yatayCubuk(satirlar) {
+  const enCok = Math.max(1, ...satirlar.map(s => Math.abs(s[1])));
+  return satirlar.map(([ad, tutar, renk]) => {
+    const s = el("div", "cubuk"), yol = el("div", "yol"), dolu = el("div", "dolu"), isim = el("span", "isim", ad);
+    dolu.style.width = Math.abs(tutar) / enCok * 100 + "%";
+    dolu.style.background = tutar < 0 ? "var(--tehlike)" : renk || "var(--vurgu)";
+    isim.title = ad;
+    yol.append(dolu);
+    s.append(isim, yol, el("span", "tutar", lira(tutar)));
+    return s;
+  });
 }
 
 // Kişinin "Toplam borç" sağlaması: nakit, kart, kredi kalemleri ve toplam
@@ -254,23 +287,21 @@ SAYFA.takip = v => {
 };
 
 SAYFA.buay = v => {
-  const ozet = el("div", "ozet");
-  for (const [ad, tutar, alt, sinif] of [...v.nakit, ...v.ozet, ...v.gosterge]) {
-    const k = el("section", "kart");
-    k.append(el("div", "ad", ad), el("div", "deger " + sinif, para(tutar) || "0 ₺"), el("div", "alt", alt));
-    ozet.append(k);
-  }
-  const enCok = Math.max(1, ...v.etiketler.map(e => Math.abs(e[2])));
-  const cubuklar = v.etiketler.map(([ad, renk, tutar]) => {
-    const s = el("div", "cubuk"), yol = el("div", "yol"), dolu = el("div", "dolu");
-    dolu.style.width = Math.abs(tutar) / enCok * 100 + "%";
-    dolu.style.background = renk;
-    yol.append(dolu);
-    s.append(el("span", "isim", ad), yol, el("span", "tutar", para(tutar)));
-    return s;
-  });
+  const kutular = liste_ => {
+    const ozet = el("div", "ozet");
+    for (const [ad, tutar, alt, sinif] of liste_) {
+      const k = el("section", "kart");
+      k.append(el("div", "ad", ad), el("div", "deger " + sinif, para(tutar) || "0 ₺"), el("div", "alt", alt));
+      ozet.append(k);
+    }
+    return ozet;
+  };
+  // bakiye ve borçların geçmişi tutulmaz: başka aya bakarken o ayın rakamı sanılmasın
+  const bugunku = v.bu_ay ? [] : [aciklama("Seçili ayın değil, bugünün durumu.")];
+  const cubuklar = yatayCubuk(v.etiketler.map(([ad, renk, tutar]) => [ad, tutar, renk]));
   return [
-    ozet,
+    ...(v.bu_ay ? [kutular([...v.nakit, ...v.ozet, ...v.gosterge])]
+      : [el("div", "baslik-alt", v.ay_adi), kutular(v.ozet), el("div", "baslik-alt", "Bugünkü durum (seçili aya ait değil)"), kutular([...v.nakit, ...v.gosterge])]),
     ...(v.uyarilar.length ? [kart("Dikkat", ...v.uyarilar.map(u => el("p", "metin uyari", u)), dugme("Takip ekranını aç", "kucuk", () => git("takip")))] : []),
     kart("Takvim: gün gün harcama",
       aciklama("Güne ya da kayda tıkla: kişiye ata, böl, düzenle. Köşedeki sayı o günün harcama ve ödeme toplamıdır; soluk kayıtlar toplama girmez."),
@@ -281,14 +312,15 @@ SAYFA.buay = v => {
         aciklama("Hesabından ve cebinden çıkan para. Kartla harcama burada değil, kart ödemesi olarak görünür."))),
     yan("",
       kart("Harcama ve ödemeler, son 12 ay", grafik(v.trend, "Aylık harcama ve ödeme toplamı")),
-      kart("Ay sonunda elde kalan (tahmin)", grafik(v.akis, "Ay sonunda elde kalan tahmini para", 0))),
+      kart("Ay sonunda elde kalan (tahmin)", ...bugunku, grafik(v.akis, "Ay sonunda elde kalan tahmini para", 0))),
     yan("genis-dar",
       kart("Etiketlere göre", ...(cubuklar.length ? cubuklar : [el("p", "aciklama", "Bu ay etiketli harcama yok.")])),
       kart("Kişiler bu ay",
         dizi(dugme("+ Para verdim", "ana kucuk", () => formAc("hareket", null, { tur: "verdim" })),
           dugme("+ Geri aldım", "kucuk", () => formAc("hareket", null, { tur: "aldim" }))),
+        ...(v.bu_ay ? [] : [aciklama("\"Ben\" satırının toplam borcu bugünün durumudur.")]),
         tablo(v.kisiler, { ad: "kisiler", cift: dokumAc, dugme: ["Sağlama", dokumAc] }))),
-    kart("Kart ekstreleri (ödenecek)", tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi" })),
+    kart("Kart ekstreleri (ödenecek)", ...bugunku, tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi" })),
     yan("",
       kart("Bu ay düşen taksit ve krediler", tablo(v.taksitler, { ad: "taksitler" })),
       kart("Son hareketler", tablo(v.son, { ad: "son" }))),
@@ -307,9 +339,10 @@ SAYFA.analiz = v => {
     yan("",
       kart("Finansal sağlık puanı", buyuk(s.puan == null ? "Hesaplanamadı" : `${s.puan} / 100`, s.puan == null ? "" : s.puan >= 70 ? "iyi" : s.puan < 40 ? "kotu" : ""),
         ...(s.mesaj ? [aciklama(s.mesaj)] : [tablo(s.tablo, { ad: "saglik" })])),
-      kart("Maaş yeterliliği", buyuk(m.oran == null ? "Gelir yazılmamış" : `Maaş ${m.durum}: yük %${m.oran}`, renk),
+      kart("Maaş yeterliliği", buyuk(m.oran == null ? (m.gelir ? "Kayıt yok" : "Gelir yazılmamış") : `Maaş ${m.durum}: yük %${m.oran}`, renk),
         aciklama(`Gelir ${lira(m.gelir)} − taksit ve kredi ${lira(m.taksit_kredi)} − fatura ${lira(m.fatura)} − harcama ${lira(m.degisken)} = ${lira(m.kalan)}`),
-        aciklama(m.gecmis_ay ? `Fatura ve harcama, kaydı olan son ${m.gecmis_ay} ayın ortalamasıdır.` : "Önceki aylarda kayıt yok; bu ayın harcaması kullanıldı."))),
+        aciklama(m.durum === "kayıt yok" ? "Bu ayda ve önceki üç ayda kayıt yok." : m.gecmis_ay ? `Fatura ve harcama, kaydı olan son ${m.gecmis_ay} ayın ortalamasıdır.` : "Önceki aylarda kayıt yok; bu ayın harcaması kullanıldı."),
+        aciklama("Yalnızca senin payın sayılır; kişilere atanan ve bölünen kısım hariç."))),
     kart("Harcama karşılaştırması", ...(v.ay_suruyor ? [aciklama("Bu ay henüz bitmedi; değişim ay sonuna kadar yükselir.")] : []),
       tablo(v.karsilastirma, { ad: "karsilastirma", bos: "Karşılaştıracak harcama yok" })),
     kart("Hedef birikim", aciklama(`Maaştan bu ay kalması beklenen: ${lira(v.hedefler.beklenen)}. Hedefler sırayla bu paradan karşılanır.`),
@@ -317,6 +350,7 @@ SAYFA.analiz = v => {
     yan("",
       kart("Döviz ve altın", buyuk(lira(v.varliklar.toplam)),
         aciklama(v.varliklar.kurlar.map(([, ad, kur]) => `${ad}: ${kur ? lira(kur) : "kur girilmedi"}`).join(" · ")),
+        aciklama(v.varliklar.kur_zamani ? `Kurlar internetten geldi: ${v.varliklar.kur_zamani.replace(/^(\d+)-(\d+)-(\d+)/, "$3.$2.$1")}` : "Kurlar elle girildi."),
         ...liste("varlik", v.varliklar.tablo, "+ Varlık", "Henüz varlık yok"), dugme("Kurları güncelle", "kucuk", () => formAc("kurlar"))),
       kart("Hesaplar", buyuk(lira(v.hesaplar.toplam), v.hesaplar.toplam < 0 ? "kotu" : ""),
         aciklama("Banka ve nakitten kart ve avans borcu düşülmüş hali. Kartlar kendi ekranından gelir; bakiyeler elle güncellenir."),
@@ -333,6 +367,81 @@ SAYFA.analiz = v => {
       ...(v.oneriler.length ? [] : [aciklama("Bekleyen öneri yok. Öğrenilen kurallar Etiketler ekranında durur, oradan silebilirsin.")])),
     kart("Rapor", aciklama("PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
       dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
+  ];
+};
+
+// --- Grafikler: hazırlar kayıtlardan gelir; kopyalanınca ya da sıfırdan kurulunca satırları elle düzenlenir
+const dilimMi = tur => tur === "pasta" || tur === "halka";
+// Türüne göre çizer. satirlar: [[ad, kuruş, renk]]; pasta büyükten küçüğe dizilir, grafikler verilen sırada kalır.
+function cizim(tur, satirlar, ad) {
+  if (!satirlar.some(s => s[1])) return [aciklama("Gösterilecek kayıt yok.")];
+  if (dilimMi(tur)) return [pasta([...satirlar].sort((a, b) => b[1] - a[1]), ad, tur === "halka")];
+  return tur === "cubuk" ? yatayCubuk(satirlar) : [grafik(satirlar, ad, satirlar.length - 1, tur === "cizgi")];
+}
+const eksiliOku = s => { s = s.trim(); return s.startsWith("-") ? -tlOku(s.slice(1)) : tlOku(s); };
+
+// Kendi grafiğini kurma / düzenleme penceresi: satırlar elle girilir, altta canlı önizleme. g: {ad, tur, satirlar}; sira null: yeni
+function grafikDuzenle(turler, g, sira = null) {
+  const d = pencere(sira == null ? "Yeni grafik" : "Grafiği düzenle"), form = el("form"), satirlar = el("div", "grafik-satirlar");
+  const ad = alan({ etiket: "Ad", deger: g.ad, ipucu: "ör. Ev bütçesi" }), tur = alan({ etiket: "Tür", tur: "secim", deger: g.tur, secenekler: turler });
+  const onizleme = el("div", "onizleme"), bilgi = aciklama(""), hata = el("p", "hata kotu"), kaydet = el("button", "dugme ana", "Kaydet"), alt = el("div", "alt");
+  const oku = () => [...satirlar.children].map(s => [s.isim.value.trim(), s.tutar.value, s.renk.value]);
+  const ciz = () => {
+    const dilim = dilimMi(tur.giris.value), s = oku().map(([a, t, r]) => [a || "Adsız", eksiliOku(t), r]).filter(x => x[1]);
+    satirlar.classList.toggle("renkli", dilim || tur.giris.value === "cubuk");
+    onizleme.replaceChildren(...cizim(tur.giris.value, s.filter(x => !Number.isNaN(x[1])), ad.giris.value || "Önizleme"));
+    bilgi.textContent = s.some(x => Number.isNaN(x[1])) ? "Sayı olarak okunamayan tutar var; önizlemeye girmedi."
+      : dilim && s.length > 6 ? "Pastada en büyük 5 dilim görünür, kalanı 'Diğer' olur. Hepsini görmek için Yatay çubuk seç."
+      : dilim ? "Yüzdeler kendiliğinden hesaplanır." : "Grafik satırların sırasıyla çizilir. Eksi tutar yazabilirsin (ör. -500).";
+  };
+  const ekle = ([isim, tutar, renk] = ["", "", ""], odak) => {
+    const s = el("div", "grafik-satir"), kullanilan = new Set(oku().map(x => x[2]));
+    s.renk = el("input"); s.renk.type = "color"; s.renk.setAttribute("aria-label", "Renk");
+    s.renk.value = renk || PASTA_RENK.find(r => !kullanilan.has(r)) || "#8a93a6";
+    s.isim = el("input"); s.isim.value = isim; s.isim.placeholder = "Ad"; s.isim.maxLength = 60; s.isim.setAttribute("aria-label", "Ad");
+    s.tutar = el("input"); s.tutar.value = tutar; s.tutar.placeholder = "Tutar (₺)"; s.tutar.inputMode = "decimal"; s.tutar.setAttribute("aria-label", "Tutar");
+    const sil = dugme("Sil", "kucuk", () => { s.remove(); ciz(); });
+    s.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); ekle(undefined, true); } });
+    s.append(s.renk, s.isim, s.tutar, sil);
+    satirlar.append(s);
+    if (odak) { s.isim.focus(); ciz(); }
+  };
+  (g.satirlar.length ? g.satirlar.map(([a, t, r]) => [a, para(t).replace(" ₺", ""), r]) : [undefined, undefined, undefined]).forEach(s => ekle(s));
+  hata.setAttribute("role", "alert");
+  alt.append(dugme("Vazgeç", "", () => d.close()), kaydet);
+  form.append(ad, tur, satirlar, dugme("+ Satır", "kucuk", () => ekle(undefined, true)), bilgi, onizleme, hata, alt);
+  form.addEventListener("input", ciz);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    kaydet.disabled = true;
+    try { await py("kaydet", "grafik", sira, { ad: ad.giris.value, tur: tur.giris.value, satirlar: oku() }); } catch (x) { hata.textContent = x.message; kaydet.disabled = false; return; }
+    d.close();
+    bildir("Grafik kaydedildi.");
+    await yenile();
+  });
+  d.classList.add("genis");
+  d.append(form);
+  ciz();
+  d.showModal();
+}
+
+SAYFA.grafikler = (v, S) => {
+  const esit = (...o) => { const d = dizi(...o); d.classList.add("esit"); return d; };
+  const ikili = l => l.flatMap((_, i) => i % 2 ? [] : [yan("", ...l.slice(i, i + 2))]);
+  const turu = S.turu ??= {};
+  const yeni = (yazi, tur) => dugme(yazi, "ana", () => grafikDuzenle(v.turler, { ad: "", tur, satirlar: [] }));
+  const hazir = v.hazir.map(g => {
+    const tur = turu[g.kimlik] || g.tur;
+    return kart(g.ad, esit(secimKutusu(g.turler, tur, t => { turu[g.kimlik] = t; yenile(); }, `${g.ad}: grafik türü`),
+      dugme("Kopyala ve düzenle", "kucuk", () => grafikDuzenle(v.turler, { ad: g.ad, tur, satirlar: g.satirlar.filter(s => !dilimMi(tur) || s[1] > 0) }))),
+      ...cizim(tur, g.satirlar, g.ad), aciklama(g.not));
+  });
+  const benim = v.benim.map((g, i) => kart({ baslik: g.ad, ad: "benim:" + g.ad }, ...cizim(g.tur, g.satirlar, g.ad),
+    esit(dugme("Düzenle", "kucuk", () => grafikDuzenle(v.turler, g, i)), dugme("Sil", "tehlike kucuk", () => silSor("grafik", [i], `${g.ad} grafiği silinsin mi?`)))));
+  return [
+    kart("Kendi grafiklerin", aciklama("Verileri sen yazarsın; banka kayıtlarını ve toplamları değiştirmez. Aşağıdaki hazır grafikleri de kopyalayıp düzenleyebilirsin."),
+      esit(yeni("+ Yeni pasta", "pasta"), yeni("+ Yeni grafik", "sutun"))),
+    ...ikili(benim), ...ikili(hazir),
   ];
 };
 
@@ -531,7 +640,9 @@ SAYFA.ayarlar = v => {
       dizi(dugme("Gmail bağlantısını ayarla", "ana", () => formAc("gmail")), dugme("Mailleri şimdi çek", "", () => mailCek(false)),
         dugme("Baştan çek", "", bastan), isaret("Uygulama açılınca mailleri çek", "acilista_cek", v.acilista_cek))),
     kart("Genel", yazi("Adın", "kullanici_adi", v.ad, "Paylaşım dosyalarında görünecek adın"),
-      yazi("Aylık gelir (₺)", "aylik_gelir", v.gelir, "ör. 45.000")),
+      yazi("Aylık gelir (₺)", "aylik_gelir", v.gelir, "ör. 45.000"),
+      aciklama("Değiştirirsen bu aydan itibaren geçerli olur, geçmiş aylar eski gelirle kalır. Başka bir ay için: Plan → Maaş ve maaş günü."),
+      isaret("Uygulama açılınca döviz ve altın kurlarını internetten çek", "acilista_kur", v.acilista_kur)),
     kart("Kullanım kılavuzu", aciklama("Bütün sayfaları ve panelleri anlatan PDF."),
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
     kart("Excel",

@@ -10,7 +10,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 
 from app.data import calc, takip
-from app.data.analiz import _dolu_aylar, hesap_ozeti, varliklar
+from app.data.analiz import _dolu_aylar, elle_hesaplar, hesap_ozeti, varliklar
 from app.data.db import AKTARIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI, VERDIM, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
@@ -38,7 +38,7 @@ def _beklenenler(db: Database) -> list[dict]:
 def _eldeki(db: Database, today: date) -> int:
     """Banka (açık hesap eksisi dahil) ve nakit − kartlara yazılmış, henüz ödenmemiş borç. Gelecek taksitler kendi ayında
     düşer, burada sayılmaz."""
-    elde = sum(h["bakiye"] for h in db.get_json("hesaplar", []) if h["tur"] in ("Banka", "Nakit"))
+    elde = sum(h["bakiye"] for h in elle_hesaplar(db) if h["tur"] in ("Banka", "Nakit") and not h["ayni"])
     elde += sum(b.balance for b in calc.bank_accounts(db))
     kalan = {d.ref_id: d.remaining_amount for d in calc.debt_statuses(db, today) if d.kind == "taksit"}
     for c in calc.card_statuses(db):

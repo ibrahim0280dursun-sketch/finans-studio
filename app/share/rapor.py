@@ -25,7 +25,7 @@ def bolumler(db: Database, y: int, m: int) -> list[tuple[str, list[str], list[li
     return [
         ("Özet", ["Kalem", "Tutar"],
          [["Gelir", o["gelir"]], ["Harcama", o["degisken"]], ["Fatura ve ödeme", o["fatura"]],
-          ["Taksit ve kredi", o["taksit_kredi"]], ["Kalan (kişi hareketleri dahil)", o["kalan"]]]),
+          ["Taksit ve kredi", o["taksit_kredi"]], ["Kalan (yalnızca senin payın)", o["kalan"]]]),
         ("Sağlık puanı", ["Ölçüt", "Puan", "Açıklama"],
          [[p[0], f"{p[2]} / {p[1]}", p[3]] for p in s["parcalar"]]
          + [["Toplam", "-" if s["puan"] is None else f"{s['puan']} / 100", s["mesaj"]]]),

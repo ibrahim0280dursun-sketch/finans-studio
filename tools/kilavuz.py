@@ -79,7 +79,7 @@ METIN = {
         "Maaş yeterliliği": "Maaşın taksit, kredi, fatura ve ortalama harcamayı karşılayıp karşılamadığı.",
         "Harcama karşılaştırması": "Etiket etiket bu ay ile önceki ayların farkı.",
         "Hedef birikim": "Hedef tutar ve vade yazılır; ayda ne kadar ayırman gerektiği ve maaşın yetip yetmediği hesaplanır.",
-        "Döviz ve altın": "Miktar ve kur elle girilir; uygulama kur için internete çıkmaz.",
+        "Döviz ve altın": "Miktar elle girilir. Kurlar her açılışta internetten gelir; Ayarlar'dan kapatılırsa elle girilir.",
         "Hesaplar": "Banka hesabın, kartlar ve açık hesap kendiliğinden gelir. Maili gelmeyen hesap ve cüzdandaki nakit elle eklenir.",
         "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar.",
         "Otomatik kategori öğrenme": "Aynı işletmeyi iki kez aynı etiketle işaretlersen kural kendiliğinden eklenir.",

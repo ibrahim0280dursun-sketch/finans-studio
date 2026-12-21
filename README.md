@@ -2,7 +2,7 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.5.1** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavuzu (PDF)](app/kilavuz.pdf), uygulamada **Ayarlar → Kullanım kılavuzu**.
+Sürüm: **0.6.0** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavuzu (PDF)](app/kilavuz.pdf), uygulamada **Ayarlar → Kullanım kılavuzu**.
 
 ## Kurulum (Windows)
 
@@ -31,7 +31,8 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 | **Bu Ay** | Nakit, açık hesap, kart borcu ve toplam borç; Gelir / Harcama / Ödeme / Kalan; gün gün harcama takvimi (tıkla: kişiye ata, böl, düzenle); harcama ve nakit pastaları; senin ve kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**, bu ay düşen taksitler |
 | **Plan** | 6 aylık nakit akışı tahmini, finansal takvim, "bunu alırsam?" senaryosu, kredi erken kapatma, beklenen gelirler |
 | **Takip** | Kategori bütçeleri, abonelikler ve zamlar, beklenen iadeler, alışılmadık ve mükerrer olabilecek kayıtlar |
-| **Analiz** | Yorumlar, net servet, sağlık puanı, maaş yeterliliği, aylık karşılaştırma, hedefler, döviz ve altın, hesaplar, kesintiler, kategori öğrenme, rapor |
+| **Analiz** | Yorumlar, net servet, sağlık puanı, maaş yeterliliği, aylık karşılaştırma, hedefler, döviz ve altın (kurlar açılışta internetten gelir, Ayarlar'dan kapatılabilir), hesaplar, kesintiler, kategori öğrenme, rapor |
+| **Grafikler** | Etikete, kişiye, karta, işyerine, borca ve varlığa göre pastalar; aylık, haftalık ve gün gün grafikler. Her biri kopyalanıp düzenlenebilir; **+ Yeni pasta / + Yeni grafik** ile verisi elle girilir |
 | **Borçlar** | Taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, bilinmeyen tarih/tutar hesaplayıcısı |
 | **Kredi kartları** | Kart ekle / çıkar, güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama |
 | **Krediler** | Krediler, ödeme planı, açık (ek) hesap |
