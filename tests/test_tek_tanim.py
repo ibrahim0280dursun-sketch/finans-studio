@@ -139,3 +139,10 @@ def test_eski_ayarlar_adi_kalmadi():
     kalan = [f"{p.name}:{i}" for p in kok.rglob("*") if p.suffix in (".py", ".js", ".html")
              for i, s in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if re.search(r"\bAyarlar\b", s)]
     assert not kalan, f"sayfanın adı artık Sistem: {kalan}"
+
+
+def test_her_panelin_basligi_var():
+    js = (Path(__file__).resolve().parents[1] / "app" / "arayuz" / "sayfalar.js").read_text(encoding="utf-8")
+    assert 'kart(""' not in js
+    for ad in ("Taksitler ve krediler", "Krediler", "Kişiler", "Kayıtlar"):       # kayıt adı "liste": uzatılmış boy kaybolmasın
+        assert f'kart({{ baslik: "{ad}", ad: "liste" }}' in js, ad

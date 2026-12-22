@@ -510,7 +510,7 @@ SAYFA.borclar = (v, S) => {
     dizi(dugme("+ Taksitli alışveriş", "ana", () => formAc("taksit")), dugme("+ Kredi", "", () => formAc("kredi")),
       dugme("Düzenle", "", () => { const s = seciliSatirlar(borclar); if (s) duzenle(s[0]); }),
       dugme("Sil", "tehlike", () => { const s = seciliSatirlar(borclar); silSor("borc", s, "Seçili kayıt silinsin mi?"); })),
-    kart("", borclar),
+    kart({ baslik: "Taksitler ve krediler", ad: "liste" }, borclar),
     yan("genis-dar",
       kart("Önümüzdeki 12 ay",
         el("p", "aciklama", "Kişi sütunları o aya düşen taksit/kredi paylarıdır. Bir aya tıkla, o ay ödenecekleri aşağıda gör."),
@@ -568,7 +568,7 @@ SAYFA.krediler = (v, S) => {
     dizi(dugme("+ Kredi", "ana", () => formAc("kredi")), dugme("Düzenle", "", kredi(id => formAc("kredi", id))),
       dugme("Kişilere böl", "", kredi(id => formAc("bol", id, { hedef: "kredi" }))),
       dugme("Sil", "tehlike", kredi(id => silSor("kredi", [id], "Seçili kredi silinsin mi?")))),
-    kart("", tablo(v.krediler, { ad: "krediler", sec: "kredi", cift: id => formAc("kredi", id), bos: "Henüz kredi yok" }),
+    kart({ baslik: "Krediler", ad: "liste" }, tablo(v.krediler, { ad: "krediler", sec: "kredi", cift: id => formAc("kredi", id), bos: "Henüz kredi yok" }),
       el("p", "aciklama", v.toplam)),
     kart("Ödeme planı", el("p", "aciklama", v.plan_baslik), tablo(v.plan, { ad: "plan" })),
     kart("Borç kapatma", aciklama("Ara ödeme yaparsan kredinin kaç ay erken biteceği. Tahminidir; kesin tutarı ve varsa erken kapatma ücretini banka söyler."),
@@ -594,7 +594,7 @@ SAYFA.kisiler = (v, S) => {
     if (v.arsivde || await onay("Kişi arşivlensin mi? Geçmiş kayıtları silinmez.", "Arşivle")) yap("kisi_arsiv", id);
   });
   return [
-    kart("", buyuk(`Kişilerden alacağın ${lira(v.alacak)}`),
+    kart({ baslik: "Kişiler", ad: "liste" }, buyuk(`Kişilerden alacağın ${lira(v.alacak)}`),
       dizi(dugme("+ Kişi", "ana", () => formAc("kisi")), dugme("Düzenle", "", kisi(id => formAc("kisi", id))),
         dugme(v.arsivde ? "Arşivden çıkar" : "Arşivle", "", arsivle),
         dugme("+ Para verdim", "ana", () => formAc("hareket", null, { tur: "verdim", kisi: kisiNo })),
@@ -635,7 +635,7 @@ SAYFA.kayitlar = (v, S) => {
   ara.value = S.ara;
   ara.style.flex = "1";
   ara.addEventListener("input", () => { S.ara = ara.value; yenile(); });
-  return [kart("",
+  return [kart({ baslik: "Kayıtlar", ad: "liste" },
     dizi(ara, sureli(S, "etiket", v.etiketler, "Etiket", false), sureli(S, "kisi", v.kisiler, "Kişi", false),
       sureli(S, "tur", v.turler, "Tür", false),
       onayKutusu("Sadece seçili ay", S.sadece_ay, a => { S.sadece_ay = a; yenile(); })),
