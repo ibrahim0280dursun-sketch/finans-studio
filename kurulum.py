@@ -4,7 +4,9 @@
 1) Program klasöründe sanal ortam (.venv) hazırlar ve gerekli paketleri oraya kurar; bilgisayardaki
    Python'a paket eklenmez, kaldırırken klasörle birlikte gider.
 2) Adı ve simgesi Finans Studio olan çalıştırıcıyı (.venv/calistir/Finans Studio.exe) hazırlar.
-3) Klasöre, Başlat menüsüne ve (sorarak) masaüstüne "Finans Studio" kısayolu koyar, programı açar.
+3) Pencerenin kullandığı Microsoft WebView2 yoksa (eski Windows 10) winget ile kurar.
+4) Klasöre, Başlat menüsüne ve (sorarak) masaüstüne "Finans Studio" kısayolu koyar, programı Windows'un "Yüklü
+   uygulamalar" listesine ekler ve açar.
 Kurduklarını kurulum_kaydi.json'a yazar; Kaldir.bat (kaldirma.py) bunları ters sırayla kaldırır.
 """
 import ctypes
@@ -16,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 
-from app import VERSION
+from app import VERSION, windows_kaydi
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(APP_DIR, "run.py")
@@ -31,6 +33,7 @@ ICON = os.path.join(APP_DIR, "app", "simge.ico")
 # Paketlerin (pywebview'in kullandığı pythonnet) desteklediği aralık. EN_YENI'yi pythonnet yeni sürümü destekleyince
 # artır; Kurulum.bat'taki PYMINOR ile aynı olmalı.
 EN_ESKI, EN_YENI = (3, 11), (3, 15)
+WEBVIEW2_ADRES = "https://developer.microsoft.com/microsoft-edge/webview2/"
 
 
 def python_sorunu():
@@ -65,7 +68,7 @@ def head(text):
 
 
 def install_packages():
-    head("1/3  Gerekli paketler kuruluyor (ilk seferde birkaç dakika sürebilir)")
+    head("1/4  Gerekli paketler kuruluyor (ilk seferde birkaç dakika sürebilir)")
     py = os.path.join(VENV, "Scripts", "python.exe")
     if not os.path.isfile(py):
         line("  •  sanal ortam (.venv) hazırlanıyor ...")
@@ -233,7 +236,7 @@ def _check(exe, code, timeout=90):
 def build_runtime():
     """Asıl pythonw.exe'nin kopyasından, adı ve simgesi Finans Studio olan bir çalıştırıcı hazırlar (.venv içinde).
     Olmazsa None döner; program .venv'deki pythonw.exe ile açılır (simge ve ad Python'unki kalır)."""
-    head(f"2/3  {EXE_NAME} hazırlanıyor")
+    head(f"2/4  {EXE_NAME} hazırlanıyor")
     ver = f"{sys.version_info.major}{sys.version_info.minor}"
     src = os.path.join(BASE, "pythonw.exe")
     if not (os.path.isfile(src) and os.path.isfile(os.path.join(BASE, f"python{ver}.dll"))):
@@ -276,6 +279,40 @@ def build_runtime():
     return exe
 
 
+def webview2_surumu():
+    """Kurulu WebView2 sürümü, yoksa "" (Microsoft'un önerdiği yer: EdgeUpdate kaydındaki pv)."""
+    import winreg
+    key = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    for root, path in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + key),
+                       (winreg.HKEY_CURRENT_USER, "Software\\" + key)):
+        try:
+            with winreg.OpenKey(root, path) as k:
+                pv = str(winreg.QueryValueEx(k, "pv")[0])
+        except OSError:
+            continue
+        if pv not in ("", "0.0.0.0"):
+            return pv
+    return ""
+
+
+def install_webview2():
+    """Program penceresi WebView2 ile çizilir; yoksa kurar. Windows 11'de hazır gelir."""
+    head("3/4  Microsoft WebView2")
+    if not webview2_surumu():
+        line("  Kurulu değil, winget ile kuruluyor (Windows izin isteyebilir) ...")
+        try:
+            subprocess.run(["winget", "install", "-e", "--id", "Microsoft.EdgeWebView2Runtime", "--silent",
+                            "--accept-package-agreements", "--accept-source-agreements"])
+        except OSError:
+            pass            # winget yok: aşağıda elle kurma adresi yazılır
+        if not webview2_surumu():
+            line("  KURULAMADI. Program penceresi bununla açılıyor; şu adresten 'Evergreen Bootstrapper'ı indirip kur:")
+            line("  " + WEBVIEW2_ADRES)
+            return False
+    line("  tamam")
+    return True
+
+
 def make_shortcut(lnk, target, special=None):
     """Kısayol oluşturur. special ("Desktop" / "Programs"): lnk yalnızca dosya adıdır, klasör PowerShell içinde bulunur
     ("Masaüstü" / OneDrive gibi Türkçe karakterli yollar konsol kod sayfasında bozulmasın diye)."""
@@ -297,7 +334,7 @@ def make_shortcut(lnk, target, special=None):
 
 
 def shortcuts(target):
-    head("3/3  Kısayollar")
+    head("4/4  Kısayollar")
     ok = make_shortcut(os.path.join(APP_DIR, NAME + ".lnk"), target)
     line(f"  Klasöre '{NAME}' kısayolu " + ("kondu." if ok else "KONAMADI."))
     ok = make_shortcut(NAME + ".lnk", target, special="Programs")
@@ -333,10 +370,24 @@ def main():
     except Exception as e:
         line(f"  Hazırlanamadı ({e}); normal Python ile açılacak.")
         target = PYW
+    webview2 = install_webview2()
     shortcuts(target)
+    try:
+        windows_kaydi.yaz(APP_DIR)
+        line("  Windows'un 'Yüklü uygulamalar' listesine eklendi.")
+    except OSError as e:
+        line(f"  Windows'un 'Yüklü uygulamalar' listesine eklenemedi ({e}).")
     head("Kurulum bitti")
     line(f"  Bundan sonra programı '{NAME}' kısayolu ile aç.")
-    line("  Kaldırmak istersen: bu klasördeki Kaldir.bat (ya da Ayarlar > Programı kaldır).")
+    line("  Kaldırmak istersen: bu klasördeki Kaldir.bat, uygulamada Ayarlar > Programı kaldır")
+    line("  ya da Windows'ta Ayarlar > Uygulamalar > Yüklü uygulamalar.")
+    if not webview2:
+        line(f"\n  Önce WebView2'yi kur, sonra programı aç: {WEBVIEW2_ADRES}")
+        try:
+            input("\n  Kapatmak için Enter'a bas...")
+        except EOFError:
+            pass
+        return 0
     try:
         input("\n  Programı şimdi açmak için Enter'a bas...")
     except EOFError:

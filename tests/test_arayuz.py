@@ -10,7 +10,7 @@ import pytest
 
 import kaldirma
 import kurulum
-from app import updater
+from app import VERSION, updater, windows_kaydi
 from app.data import calc
 from app.data.db import PAY_ISLEM, Database
 from app.kopru import SAYFALAR, Kopru
@@ -193,7 +193,90 @@ def test_yedek_alinamazsa_veriler_silinmez(kurulu, monkeypatch):
     assert os.path.isfile(os.path.join(kaldirma.DATA_DIR, "finans.db"))
 
 
+@pytest.fixture
+def kayit_defteri(monkeypatch):
+    """Gerçek kayıt defterinde, uygulamalar listesinin dışında geçici bir anahtar."""
+    winreg = pytest.importorskip("winreg")
+    anahtar = rf"Software\FinansStudioTest{os.getpid()}"
+    monkeypatch.setattr(windows_kaydi, "ANAHTAR", anahtar)
+    monkeypatch.setattr(kaldirma, "UNINSTALL_KEY", anahtar)
+
+    def oku():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, anahtar) as k:
+                return {ad: deger for ad, deger, _ in (winreg.EnumValue(k, i) for i in range(winreg.QueryInfoKey(k)[1]))}
+        except FileNotFoundError:
+            return None
+    yield oku
+    if oku() is not None:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, anahtar)
+
+
+def test_kayit_ve_kaldirma_ayni_anahtari_kullanir():
+    assert windows_kaydi.ANAHTAR == kaldirma.UNINSTALL_KEY
+
+
+def test_uygulama_listesindeki_kaldir_komutu_calisir(kurulu, kayit_defteri):
+    (kurulu / "Kaldir.bat").write_bytes(b'@echo off\r\n>"%~dp0calisti.txt" echo [%*]\r\n')
+    windows_kaydi.yaz(kurulu)
+    kayit = kayit_defteri()
+    assert (kayit["DisplayName"], kayit["DisplayVersion"]) == ("Finans Studio", VERSION)
+    for ad, beklenen in (("UninstallString", "[]"), ("QuietUninstallString", "[--evet]")):
+        subprocess.run(kayit[ad], timeout=60, stdin=subprocess.DEVNULL)
+        assert (kurulu / "calisti.txt").read_text().strip() == beklenen
+
+
+def test_acilista_kayit_yalnizca_kurulu_programda_yenilenir(kurulu, kayit_defteri, monkeypatch, tmp_path):
+    windows_kaydi.tazele(kurulu)
+    assert kayit_defteri() is None                       # kısayolu yok: kurulmamış, kaynak klasörü
+    (kurulu / "Finans Studio.lnk").write_text("x")
+    windows_kaydi.tazele(kurulu)
+    monkeypatch.setattr(windows_kaydi, "VERSION", "99.0.0")
+    windows_kaydi.tazele(kurulu)
+    assert kayit_defteri()["DisplayVersion"] == "99.0.0"     # güncellemeden sonra sürüm eski kalmaz
+    ikinci = tmp_path / "ikinci"
+    ikinci.mkdir()
+    (ikinci / "Finans Studio.lnk").write_text("x")
+    windows_kaydi.tazele(ikinci)
+    assert kayit_defteri()["InstallLocation"] == str(kurulu)     # duran başka kurulumun kaydı ezilmez
+
+
+def test_kaldirma_yalnizca_kendi_kaydini_siler(kurulu, kayit_defteri, monkeypatch, tmp_path):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    windows_kaydi.yaz(tmp_path)                          # başka klasördeki kurulum
+    kaldirma.final_cleanup({})
+    assert kayit_defteri() is not None
+    windows_kaydi.yaz(kurulu)
+    monkeypatch.setattr(kaldirma, "ask", lambda *a, **k: False)
+    kaldirma.final_cleanup({})
+    assert kayit_defteri() is not None                   # program dosyaları bırakıldı: listede kalsın
+    monkeypatch.setattr(kaldirma, "ask", lambda *a, **k: True)
+    kaldirma.final_cleanup({})
+    assert kayit_defteri() is None
+
+
 # ---------------------------------------------------------------- kurulum
+@pytest.mark.parametrize("surum, kurar, sonuc, winget", [
+    (["120.0.1"], True, True, 0),             # zaten var
+    (["", "120.0.1"], True, True, 1),         # yoktu, winget kurdu
+    (["", ""], True, False, 1),               # winget kuramadı
+    (["", ""], False, False, 1),              # winget yok
+])
+def test_webview2_yoksa_kurulur(monkeypatch, capsys, surum, kurar, sonuc, winget):
+    cagrilar = []
+
+    def run(cmd, **kw):
+        cagrilar.append(cmd)
+        if not kurar:
+            raise FileNotFoundError("winget")
+        return subprocess.CompletedProcess(cmd, 0)
+    monkeypatch.setattr(kurulum, "webview2_surumu", lambda: surum.pop(0))
+    monkeypatch.setattr(kurulum.subprocess, "run", run)
+    assert kurulum.install_webview2() is sonuc
+    assert len(cagrilar) == winget
+    assert (kurulum.WEBVIEW2_ADRES in capsys.readouterr().out) is not sonuc     # olmadıysa elle kurma adresi
+
+
 def test_kurulum_python_surumu(monkeypatch):
     bat = (updater.APP_DIR / "Kurulum.bat").read_text(encoding="ascii")
     assert f'set "PYMINOR={kurulum.EN_YENI[1]}"' in bat

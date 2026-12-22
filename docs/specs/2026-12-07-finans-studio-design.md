@@ -271,3 +271,5 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - **Kaldırma** klasörü topluca silmez; yalnızca programın bilinen adlarını siler, klasör ancak boş kalırsa gider. Veriler silinmeden önce son yedek önerilir; yedek alınamazsa silinmez. `--evet` varsayılan yanıtları kullanır (veriler kalır), verileri silmek için `--verileri-sil` gerekir.
 - **Kurulum** paketlerin desteklediği Python aralığını şart koşar; uygun olan yoksa sabit, denenmiş sürümü kurar (en yenisini değil).
 - **İlk açılış:** Bu Ay'da "Başlayalım" kartı (Gmail, ad ve gelir, ilk çekme, yedekten geri yükleme). Bitince ya da gizlenince kaybolur.
+- **WebView2** yoksa kurulum winget ile kurar; olmazsa adresini yazar ve programı açmadan biter. Başka programlar da kullandığı için kaldırmada silinmez.
+- **Yüklü uygulamalar:** Program, Windows'un listesine kullanıcı düzeyinde (HKCU) yazılır; kaldırma düğmesi `Kaldir.bat`'ı, sessiz kaldırma `Kaldir.bat --evet`'i çalıştırır. Uygulama açılışta kaydı tazeler; böylece eski kurulumlar da listeye girer ve sürüm güncel kalır.

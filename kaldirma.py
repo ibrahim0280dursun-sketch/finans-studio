@@ -7,6 +7,7 @@ Kurulumun TERSİ sırayla (düzen RGB Studio'nun kaldırmasıyla aynı):
   3) Sorarak verileri siler (veritabanı, yedekler, kayıtlı Gmail şifresi). Varsayılan: verilere dokunma.
      Silmeden önce Belgeler\\FinansStudio'ya son bir yedek önerir.
   4) Sorarak program dosyalarını (paketler .venv içinde, onunla gider), en son da kurulumun yüklediği Python'u siler.
+     Program dosyaları siliniyorsa Windows'un "Yüklü uygulamalar" listesindeki kaydı da siler.
      Klasörde programa ait olmayan bir şey varsa ona ve klasöre dokunmaz.
 Neyi kurulumun yüklediği kurulum_kaydi.json'da yazar. Kayıtta olmayan (senin önceden kurduğun) şeylere dokunmaz.
 Belgeler\\FinansStudio içindeki Excel çıktıları senin belgendir, silinmez; geride kalanlar sonda listelenir.
@@ -26,6 +27,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 VENV = os.path.join(APP_DIR, ".venv")
 RECORD = os.path.join(APP_DIR, "kurulum_kaydi.json")
 NAME = "Finans Studio"
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FinansStudio"      # app/windows_kaydi.py yazar
 DATA_DIR = os.environ.get("FINANS_STUDIO_HOME") or os.path.join(os.environ.get("APPDATA", ""), "FinansStudio")
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 HOME = os.path.expanduser("~")
@@ -207,6 +209,21 @@ def cleanup_script(steps, paths, folder):
     return cmd
 
 
+def unregister():
+    """"Yüklü uygulamalar" listesindeki kaydı siler; kayıt başka klasördeki bir kurulumunsa dokunmaz."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
+            where = winreg.QueryValueEx(k, "InstallLocation")[0]
+        if os.path.normcase(where) == os.path.normcase(APP_DIR):
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY)
+            line("  Windows'un uygulama listesinden çıkarıldı.")
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        line(f"  Windows'un uygulama listesinden çıkarılamadı ({e}).")
+
+
 def final_cleanup(rec):
     """Program dosyaları ve Python bu betik çalışırken silinemez: kapanınca çalışacak bir komut dosyası bırakılır."""
     head("4/4  Program dosyaları ve Python")
@@ -221,6 +238,8 @@ def final_cleanup(rec):
             line("     " + ", ".join(foreign[:8]) + (f" ve {len(foreign) - 8} tane daha" if len(foreign) > 8 else ""))
         if not ask(f"Program dosyaları silinsin mi? (geri alınamaz) {APP_DIR}"):
             paths, folder = [], None
+    if paths:
+        unregister()
     py = rec.get("python")
     if py and ask(f"Kurulum Python'u da yüklemişti ({py}). O da kaldırılsın mı? "
                   "(başka Python programın varsa 'h' de)", default=False):
