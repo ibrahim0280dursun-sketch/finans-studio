@@ -1,5 +1,6 @@
 """HTML arayüzün Python tarafı (köprü), zip'siz güncelleme ve kaldırma koruması."""
 
+import threading
 import hashlib
 import json
 import os
@@ -481,3 +482,36 @@ def test_geri_alma_suresi_dolar(k, monkeypatch):
 
 def test_bos_silme_geri_alma_sunmaz(k):
     assert not k.sil("islem", []) and not k.sil("islem", [None]) and k._geri is None
+
+
+def test_kilitli_veritabani_silmeyi_takmaz(tmp_path):
+    """Başka program dosyayı kilitlediyse kopya ve geri dönüş sonsuza dek beklemez: hata verir."""
+    import sqlite3
+    db = Database(tmp_path / "kilit.db")
+    db.conn.execute("PRAGMA busy_timeout=50")
+    kopya = db.kopya()
+    baska = sqlite3.connect(tmp_path / "kilit.db", isolation_level=None)
+    baska.execute("PRAGMA locking_mode=EXCLUSIVE")
+    baska.execute("BEGIN EXCLUSIVE")
+    sonuc = []
+
+    def dene(f, *a):
+        try:
+            f(*a)
+            sonuc.append("yazdı")
+        except sqlite3.OperationalError:
+            sonuc.append("hata")
+    for f, a in ((db.kopya, ()), (db.kopyaya_don, (kopya,))):
+        t = threading.Thread(target=dene, args=(f, *a), daemon=True)
+        t.start()
+        t.join(3)
+        takildi = t.is_alive()
+        if takildi:
+            baska.rollback()
+            baska.close()
+            t.join(5)
+        assert not takildi, f.__name__
+    baska.rollback()
+    baska.close()
+    assert sonuc == ["hata", "hata"]
+    db.kopyaya_don(kopya)

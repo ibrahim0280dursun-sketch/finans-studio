@@ -406,10 +406,13 @@ class Database:
         """Bütün verinin bellekteki kopyası (silmeyi geri almak için)."""
         k = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.commit()
+        self.conn.execute("SELECT 1 FROM sqlite_master").fetchone()      # dosya kilitliyse burada hata verir; backup() sonsuza dek bekler
         self.conn.backup(k)
         return k
 
     def kopyaya_don(self, kopya: sqlite3.Connection):
+        self.conn.execute("BEGIN IMMEDIATE")      # aynı nedenle
+        self.conn.rollback()
         kopya.backup(self.conn)
         self._bellek, self._bellek_surum = {}, None
 

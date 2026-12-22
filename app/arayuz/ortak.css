@@ -206,6 +206,7 @@ body[data-ipucu=gizli] .kart:not(:has(> :not(h2, .not))) { display: none; }     
 .kart.katli { height: auto !important; align-self: start; padding-bottom: 18px !important; }      /* uzatılmış boy saklı kalır; yanındaki kadar uzamaz */
 .kart.katli > h2 { margin-bottom: 0; }
 .kart.katli > :not(h2) { display: none !important; }
+.kart.katli:has(.kotu:not(:empty), .uyari) > h2::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: 10px; border-radius: 50%; background: var(--tehlike); }      /* içinde uyarı var */
 body:not([data-ipucu=yazi]) .kart:not(:has(> :not(h2, .not))) > h2 > .kat { display: none; }      /* yalnızca "?"den oluşan panelde kapanacak bir şey yok */
 
 /* ---- Arama (ortak.js: aramaKur) ---- */

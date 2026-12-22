@@ -140,7 +140,7 @@ function aramaKur(sayfalar, paneller, git) {
 // Sayfayı açar, paneli bulur (içi Python'dan sonra gelebilir: 2 sn beklenir), kapalıysa açar ve kısaca vurgular.
 async function panelAc(sayfa, panel, git) {
   const kok = document.getElementById("sayfa");
-  await git(sayfa);
+  if (kok.dataset.sayfa !== sayfa || !panel) await git(sayfa);      // açık sayfa yeniden çizilmez: Tema'daki taslak durur
   for (let i = 0; panel && i < 40 && kok.dataset.sayfa === sayfa; i++) {
     const k = [...kok.querySelectorAll(".kart > h2, .kart .baslik-alt")].find(h => baslikYazi(h) === panel)?.closest(".kart");
     if (k) {

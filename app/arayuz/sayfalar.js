@@ -377,7 +377,7 @@ SAYFA.analiz = v => {
         ...(m.gelir ? [] : [dizi(dugme("Aylık geliri yaz", "ana kucuk", () => formAc("maas")))]),
         aciklama(`Gelir ${lira(m.gelir)} − taksit ve kredi ${lira(m.taksit_kredi)} − fatura ${lira(m.fatura)} − harcama ${lira(m.degisken)} = ${lira(m.kalan)}`),
         aciklama(m.durum === "kayıt yok" ? "Bu ayda ve önceki üç ayda kayıt yok." : m.gecmis_ay ? `Fatura ve harcama, kaydı olan son ${m.gecmis_ay} ayın ortalamasıdır.` : "Önceki aylarda kayıt yok; bu ayın harcaması kullanıldı."),
-        ipucu("Yalnızca senin payın sayılır; kişilere atanan ve bölünen kısım hariç."))),
+        aciklama("Yalnızca senin payın sayılır; kişilere atanan ve bölünen kısım hariç."))),
     kart("Harcama karşılaştırması", ...(v.ay_suruyor ? [aciklama("Bu ay henüz bitmedi; değişim ay sonuna kadar yükselir.")] : []),
       tablo(v.karsilastirma, { ad: "karsilastirma", bos: "Karşılaştıracak harcama yok" })),
   ];
@@ -706,7 +706,7 @@ SAYFA.ayarlar = v => {
       bicimler),
     kart("Kullanım kılavuzu", ipucu("Bütün sayfaları ve panelleri anlatan PDF."),
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
-    kart("Kısayol", ipucu("Varsa eskisinin üstüne yazılır."),
+    kart("Kısayol", aciklama("Varsa eskisinin üstüne yazılır."),
       dizi(dugme("Masaüstüne kısayol oluştur", "ana", () => yap("masaustu_kisayolu")))),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
       dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),

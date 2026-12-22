@@ -107,7 +107,7 @@ const ARAMA = [
 
 // Python'daki Kopru yöntemini çağırır: await py("sil", "islem", [3]). {"hata": ...} dönerse Error atar.
 async function py(ad, ...args) {
-  if (["panel", "sutun", "katla", "ayar"].includes(ad)) geriKaldir();      // veritabanına yazar: silme artık geri alınamaz
+  if (/^(panel|sutun|katla|ayar|duvar_yolu_sec|tema_(uygula|kaydet|sil|ice|dosyadan))$/.test(ad)) geriKaldir();      // veritabanına yazar: silme artık geri alınamaz
   const r = DEV ? await (await fetch("/api/" + ad, { method: "POST", body: JSON.stringify(args) })).json()
                 : await window.pywebview.api[ad](...args);
   if (r && r.hata) throw Object.assign(new Error(r.hata), { cevap: r });
@@ -461,9 +461,9 @@ async function yenile() {
   const no = ++sayac, S = secim[acik] ??= {};
   let v;
   try { v = await py("sayfa", acik, yil, ay, S); } catch (e) { return bildir(e.message, "kotu"); }
+  geriVar = v.geri_al;
   if (no !== sayac) return;         // bu arada yeni bir istek çıktı
   Object.assign(S, v.sec || {});
-  geriVar = v.geri_al;
   if (!geriVar) geriKaldir();
   const kok = $("sayfa"), y = kok.scrollTop, odak = document.activeElement, yer = odak && odak.selectionStart;
   kok.dataset.sayfa = acik;
