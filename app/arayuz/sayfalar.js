@@ -525,7 +525,7 @@ SAYFA.borclar = (v, S) => {
     kart({ baslik: v.ay_baslik, ad: "ay odemeleri" },
       dizi(dugme("Kişilere böl (aylık)", "ana kucuk", () => { const s = seciliSatirlar(ayT, "Önce listeden bir ödeme seç."); if (s) bol(s[0]); })),
       ayT, el("p", "aciklama", v.ay_ozet)),
-    kart("Taksitlerde tarih ve tutarlar", aciklama("Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz."),
+    kart("Taksitlerde tarih ve tutarlar", aciklama(`${AYLAR[ay - 1]} ${yil} ayına göre. Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz.`),
       tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
     kart("Borcun azalışı", aciklama("Ay sonlarında kalan toplam taksit ve kredi ödemesi."), grafik(v.azalma, "Kalan borç", 0)),
   ];

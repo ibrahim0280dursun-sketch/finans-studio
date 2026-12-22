@@ -39,6 +39,7 @@ METIN = {
             "kredi ve açık hesap borcu eksi kişilerin sana olan borcu ve payları. Harcama ve ödeme yalnızca senin payındır: <b>Kalan = "
             "Gelir − Harcama − Ödeme</b>. Kişiler adına ödediğin ve kişilere verdiğin para altında ayrıca yazar. Kart borcu ödemesi "
             "harcama sayılmaz, çünkü o harcama zaten sayılmıştır.",
+        "Başlayalım": "İlk kurulumun üç adımı: Gmail, ad ve gelir, mailleri çekme. Bitince ya da gizleyince kaybolur.",
         "Dikkat": "Bütçe aşımı, zamlanan abonelik, eksik gelen iade, alışılmadık ya da iki kez gelmiş olabilecek kayıt. Uyarı yoksa panel "
             "görünmez.",
         "Takvim: gün gün harcama": "Her kutu bir gündür; köşesindeki sayı o gün senin payına düşen harcama ve ödemedir. Kayda tıklarsan yalnızca o kayıt, kutunun"

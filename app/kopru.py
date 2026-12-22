@@ -179,6 +179,8 @@ class Kopru:
             olculer = json.loads(self._db.get_setting(ayar, "") or "{}")
         except ValueError:
             return {}
+        if not isinstance(olculer, dict):
+            return {}
         for eski, yeni in TASINAN.items():
             if eski in olculer:
                 olculer.setdefault(yeni, olculer.pop(eski))

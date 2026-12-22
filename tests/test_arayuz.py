@@ -405,6 +405,9 @@ def test_tasinan_panelin_olcusu_korunur(k):
     assert k.durum()["sutunlar"] == {"kartlar:ekstreler": [90, 80]}
     k.panel("borclar:Taksitlerde tarih ve tutarlar", None)
     assert k.durum()["paneller"] == {"borclar:liste": 200}          # sıfırlanınca eskisi geri gelmez
+    for bozuk in ("5", "null", "{"):
+        k._db.set_setting("paneller", bozuk)
+        assert k.durum()["paneller"] == {}          # bozuk ayar programın açılışını durdurmasın
 
 
 def test_excel_yalnizca_raporda(k):
