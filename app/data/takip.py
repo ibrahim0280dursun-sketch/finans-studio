@@ -14,6 +14,7 @@ from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
 GUNLER = ("pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi", "pazar")
 ZAM_SINIRI = 10          # yüzde: bundan küçük fiyat farkı bildirilmez
+ERKEN_ODEME = 7          # abonelik gününden en çok bu kadar gün önceki ödeme o günün ödemesidir
 IADE_GUN = 14            # bu kadar gün sonra gelmeyen iade "gecikti" sayılır
 
 
@@ -84,9 +85,10 @@ def abonelikler(db: Database, today: date | None = None) -> list[dict]:
         kisi_payi = sum(a for _p, _n, a in calc.tx_share_amounts(es[-1], paylar.get(es[-1]["id"]))) if es else 0
         eski = es[-2]["amount_kurus"] if len(es) > 1 else ab["tutar"]
         ay = 12 if ab["dongu"] == "yil" else 1
+        odendi = _d(es[-1]["date"]) + timedelta(days=ERKEN_ODEME) if es else date.min
         out.append({**ab, "guncel": guncel, "kisi_payi": kisi_payi, "eski": eski, "yillik": guncel * 12 // ay,
                     "artis": round((guncel - eski) * 1000 / eski) / 10 if eski else 0,
-                    "sonraki": odeme_gunleri(ab, today, add_months(max(today, _d(ab["tarih"])), ay))[0],
+                    "sonraki": next(g for g in odeme_gunleri(ab, today, add_months(max(today, odendi, _d(ab["tarih"])), 2 * ay)) if g > odendi),
                     "kart": es[-1]["card"] if es else None,
                     "gorunmuyor": bool(es) and (today - _d(es[-1]["date"])).days > 30 * ay + 15})
     return out

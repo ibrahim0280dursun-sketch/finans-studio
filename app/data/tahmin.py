@@ -10,7 +10,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 
 from app.data import calc, takip
-from app.data.analiz import _dolu_aylar, elle_nakit, hesap_ozeti, varliklar
+from app.data.analiz import _dolu_aylar, _onceki, elle_nakit, hesap_ozeti, varliklar
 from app.data.db import AKTARIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI, VERDIM, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
@@ -46,14 +46,6 @@ def _beklenenler(db: Database) -> list[dict]:
     maas = int(db.get_setting("aylik_gelir", "0") or 0)
     return [b for b, geldi in zip(db.get_json("beklenenler", []), gelen_beklenenler(db))
             if not geldi and not (maas and "MAAS" in _norm(b["ad"]))]
-
-
-def _maas_geldi(db: Database, y: int, m: int, today: date) -> bool:
-    """Ayın maaşı gününden önce yattı mı (ör. ayın 1'i tatilse önceki ayın son günü)? Yattıysa bakiyede zaten vardır."""
-    if db.get_setting("maas_gunu") is None:
-        return False
-    g = calc.maas_gunu(db, y, m)
-    return any(calc.maas_mi(db, t) for t in db.transactions((g - timedelta(days=7)).isoformat(), min(g, today).isoformat(), kind=GELIR))
 
 
 # Nakit akışı ------------------------------------------------------------------
@@ -102,13 +94,14 @@ def nakit_akisi(db: Database, today: date | None = None, aylar: int = 6, ek=()) 
         ilk = today + timedelta(days=1) if i == 0 else ay           # bu ayın geçmiş günleri bakiyede zaten var
         icinde = lambda g: ilk <= g <= son                          # noqa: E731
         s = {"ay": month_label(ay.year, ay.month)}
-        geldi = (i == 0 and not calc.aylik_gelir(db, ay.year, ay.month)) or (i < 2 and _maas_geldi(db, ay.year, ay.month, today))
-        s["gelir"] = ((gelir if icinde(_gunu(ay.year, ay.month, gun)) and not geldi else 0)
+        # günü geçtiği halde yatmayan maaş, geçen ayınki banka kaydıyla geldiyse hâlâ beklenir; gelmediyse bakiyeye elle yazılıyordur
+        beklenir = icinde(_gunu(ay.year, ay.month, gun)) or (i == 0 and calc.maaslar(db, *_onceki(ay.year, ay.month, 1)))
+        s["gelir"] = ((gelir if beklenir and not calc.maaslar(db, ay.year, ay.month) else 0)
                       + sum(b["tutar"] for b in beklenen if icinde(_d(b["tarih"]))))
         dues = [d for d in calc.dues_in_month(db, ay.year, ay.month) if icinde(d.due)]
         s["taksit_kredi"] = sum(d.amount for d in dues)
         s["kisiler"] = sum(d.amount - d.my_share for d in dues)
-        kez = [len(takip.odeme_gunleri(a, ilk, son)) if ilk <= son else 0 for a in abone]
+        kez = [sum(g >= a["sonraki"] for g in takip.odeme_gunleri(a, ilk, son)) if ilk <= son else 0 for a in abone]
         s["abonelik"] = sum(a["guncel"] * n for a, n in zip(abone, kez))
         s["kisiler"] += sum(a["kisi_payi"] * n for a, n in zip(abone, kez))
         s["harcama"] = max(0, ort - bu_ay) if i == 0 else ort

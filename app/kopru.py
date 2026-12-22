@@ -192,11 +192,12 @@ class Kopru:
             s.pop(str(ad)[:120], None)
         self._db.set_setting("paneller", json.dumps(s))
 
-    def acilis(self):
-        """Açılış işleri: iki kez sayılan kredi taksitleri ayrılır; geçen ayın Excel'i (ayar açıksa, ayda bir kez)."""
+    def acilis(self, mail_tamam=True):
+        """Açılış işleri, mailler çekildikten sonra: iki kez sayılan kredi taksitleri ayrılır; geçen ayın Excel'i (ayar açıksa, ayda
+        bir kez). Mailler çekilemediyse Excel eksik olmasın diye sonraki açılışa kalır; ayın 7'sinden sonra beklenmez."""
         mesaj = [r["mesaj"]] if (r := self._kredi_ayir()) else []
         try:
-            p = excel_export.maybe_auto_export(self._db, export_dir())
+            p = excel_export.maybe_auto_export(self._db, export_dir()) if mail_tamam or date.today().day > 7 else None
             mesaj += [f"Geçen ayın Excel'i kaydedildi: {p}"] if p else []
         except Exception as e:
             mesaj.append(f"Otomatik Excel aktarılamadı: {e}")
@@ -1476,6 +1477,8 @@ class Kopru:
         ad = db.get_setting("kullanici_adi") or "Ben"
         if kisi is not None:
             person = next(p for p in db.people(include_inactive=True) if p["id"] == kisi)
+            if not db.get_setting("kullanici_adi"):
+                raise Hata("Önce Ayarlar'dan adını yaz; karşı taraf borcu bu adla görür.")
             data = share_file.build_share(db, ad, person_id=kisi)
             dosya = f"{person['name']}-paylasim.fstudio"
         else:
@@ -1650,8 +1653,11 @@ class Kopru:
         path = self._dosya(False, tur=("Yedek (*.db)",), klasor=str(backup_dir()))
         if not path:
             return {}
-        self._db.backup(backup_dir())
-        self._db.restore(Path(path))
+        self._db.backup(backup_dir(), koru=path)
+        try:
+            self._db.restore(Path(path))
+        except ValueError as e:
+            raise Hata(str(e)) from None
         return {"mesaj": "Yedek geri yüklendi. Önceki veriler de yedeklendi."}
 
     # ---------- ağ işleri (kilidi kendileri alır: ağ beklerken arayüz donmasın)

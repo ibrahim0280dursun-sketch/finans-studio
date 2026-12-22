@@ -16,13 +16,16 @@ from app.data.money import parse_tl
 
 SENDER_HINTS = ("garantibbva.com.tr", "garanti.com.tr", "garantibbva")
 
-_AMOUNT = r"(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:,\d{1,2})?)\s*(?:TL|TRY|₺)"
+_AMOUNT = r"(?<!\d)(?<!\d[.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:TL|TRY|₺)"
 _AMOUNT_RE = re.compile(_AMOUNT, re.I)
 _DATE_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
 _CARD_RE = re.compile(
     r"(?:\*{2,}|X{2,}|x{2,}|son dört hanesi|son 4 hanesi|ile biten)\s*[:\-]?\s*(\d{4})"
     r"|(\d{4})\s*ile biten", re.I)
 _TAKSIT_RE = re.compile(r"(\d{1,2})\s*taksit", re.I)
+# taksit reklamı: bu kelimelerin geçtiği cümledeki sayı alışverişin taksidi değildir
+_REKLAM = ("fırsat", "firsat", "imkan", "imkân", "avantaj", "kampanya", "seçenek", "secenek", "taksite varan", "takside varan", "peşin fiyat", "pesin fiyat")
+_CUMLE = r"(?:[^.\n]|(?<=\d)\.(?=\d))*"        # tutardaki nokta (1.250) cümleyi bitirmez
 _MERCHANT_RES = [
     re.compile(r"itibar[iı]yle\s+(.{2,60}?)\s+firmasından", re.I),
     re.compile(r"\b([A-Z0-9ÇĞİÖŞÜ][A-Z0-9ÇĞİÖŞÜ .&*'/\-]{2,60}?)\s+(?:isimli|adlı|unvanlı)?\s*"
@@ -90,7 +93,15 @@ def classify(subject: str, text: str) -> str | None:
 
 def _strip_limits(text: str) -> str:
     """Limit cümlelerini çıkarır; işlem tutarı yerine limit tutarı okunmasın."""
-    return re.sub(r"[^.\n]*limit[^.\n]*", " ", text, flags=re.I)
+    return re.sub(_CUMLE + "limit" + _CUMLE, " ", text, flags=re.I)
+
+
+def _taksit_sayisi(text: str) -> int:
+    for cumle in re.findall(_CUMLE, text):
+        m = _TAKSIT_RE.search(cumle)
+        if m and 1 < int(m.group(1)) <= 36 and not any(k in _low(cumle) for k in _REKLAM):
+            return int(m.group(1))
+    return 1
 
 
 def find_amount(text: str) -> int | None:
@@ -217,9 +228,5 @@ def parse(subject: str, body: str, mail_date: date | None = None) -> ParsedMail 
         desc = merchant or "Hesaba gelen para"
     else:
         desc = merchant or (subject or "Garanti işlemi").strip()
-    installments = 1
-    if kind == "harcama":
-        m = _TAKSIT_RE.search(text)
-        if m and 1 < int(m.group(1)) <= 36:
-            installments = int(m.group(1))
+    installments = _taksit_sayisi(text) if kind == "harcama" else 1
     return ParsedMail(kind, amount, d, desc, find_card(text), installments)

@@ -44,7 +44,7 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 - **Kart borcu ödemesi** toplama katılmaz (harcama zaten sayıldı, çift sayım olmasın)
 - Harcama, Ödeme, etiket toplamları ve Kalan **yalnızca senin payındır**: **Kalan** = Gelir − Harcama − Ödeme. Kişiler adına ödediğin ve kişilere verdiğin para Kalan'ın altında ayrıca yazar
 - **Kart borcu**: limit biliniyorsa limit − kullanılabilir; bilinmiyorsa son ekstre + sonraki kayıtlar. Son ödeme günü geçince silinmez, ödeme yazılınca düşer
-- **Maaş** banka kaydı olarak geldiyse Ayarlar'daki aylık gelir o ay ayrıca eklenmez (açıklamada "maaş" yazar ya da tutarı ±%10 yakındır)
+- **Maaş** banka kaydı olarak geldiyse Ayarlar'daki aylık gelir o ay ayrıca eklenmez (açıklamada "maaş" yazar ya da tutarı ±%10 yakındır). Maaş günü yazılıysa 7 güne kadar erken ya da geç yatan maaş kendi ayına sayılır
 - **Kişinin borcu** = ona atanan kart harcamaları (taksitler dahil) + verdiğin para − geri aldığın para; her ekranda ayın sonuna kadar
 - **Nakitim** = bankanın bildirdiği bakiye + elle yazdığın banka ve nakit hesapları
 
