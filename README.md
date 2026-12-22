@@ -2,7 +2,7 @@
 
 Garanti BBVA'dan Gmail'ine gelen harcama ve ödeme maillerini kendiliğinden okuyan, aylık durumunu, taksit ve kredilerini, kişilerin sana olan borcunu gösteren temalı masaüstü uygulaması.
 
-Sürüm: **0.7.8** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavuzu (PDF)](app/kilavuz.pdf), uygulamada **Ayarlar → Kullanım kılavuzu**.
+Sürüm: **0.7.8** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavuzu (PDF)](app/kilavuz.pdf), uygulamada **Sistem → Kullanım kılavuzu**.
 
 ## Kurulum (Windows)
 
@@ -11,18 +11,18 @@ Sürüm: **0.7.8** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavu
 
 Tablolarda sütun genişliği, başlığın sağ kenarı sürüklenerek ayarlanır ve hatırlanır; kenara çift tıklamak ilk haline döndürür. Son sütun kalan yeri doldurur. Her panel alt kenarından uzatılır; yan yana duran paneller birlikte uzar.
 
-Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Programı kaldır**, ya da Windows'ta **Ayarlar → Uygulamalar → Yüklü uygulamalar**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez, silmeden önce `Belgeler\FinansStudio`'ya son bir yedek önerilir. Yalnızca programın kendi dosyaları silinir: klasörde başka bir şey varsa ona ve klasöre dokunulmaz. Sonunda bilgisayarda kalanlar listelenir. `Kaldir.bat --evet` soru sormaz, veriler ve Python kalır; verileri de silmek için `--verileri-sil` eklenir. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
+Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Programı kaldır**, ya da Windows'ta **Ayarlar → Uygulamalar → Yüklü uygulamalar**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez, silmeden önce `Belgeler\FinansStudio`'ya son bir yedek önerilir. Yalnızca programın kendi dosyaları silinir: klasörde başka bir şey varsa ona ve klasöre dokunulmaz. Sonunda bilgisayarda kalanlar listelenir. `Kaldir.bat --evet` soru sormaz, veriler ve Python kalır; verileri de silmek için `--verileri-sil` eklenir. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
 
 ## İlk ayarlar
 
 İlk açılışta **Bu Ay** ekranındaki **Başlayalım** kartı bu adımları sırayla açar; daha önce kullandıysan yedeğini de oradan geri yükleyebilirsin. Adımlar bitince kart kaybolur.
 
-1. **Ayarlar → Gmail bağlantısı**
+1. **Sistem → Gmail bağlantısı**
    - Google Hesabı → Güvenlik → **2 Adımlı Doğrulama**'yı aç.
    - Pencerede **Şifre sayfasını aç** → isim: `Finans Studio` → çıkan 16 haneli şifreyi kopyala.
    - Gmail adresini ve bu şifreyi yazıp **"Kaydet ve bağlantıyı test et"** de; bağlantı kurulunca mailler kendiliğinden çekilir.
    - Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır, diske düz yazılmaz.
-2. **Ayarlar → Genel:** Adını (paylaşım dosyalarında görünür) ve aylık gelirini yaz.
+2. **Sistem → Genel:** Adını (paylaşım dosyalarında görünür) ve aylık gelirini yaz.
 3. **Kişiler:** Beyto, Miraç gibi kişileri ekle. İsimler istediğin zaman değiştirilebilir, kişi arşivlenebilir.
 4. Üstteki **"↻ Mailleri çek"** butonuna bas.
 
@@ -35,9 +35,10 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 | **Kişiler** | Kişi listesi ve sen, **Sağlama** (toplam borcun nakit, kredi, kart kalemleri), para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
 | **Borçlar** | *Genel:* borç kutuları, taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, borcun azalışı, bilinmeyen tarih/tutar hesaplayıcısı. *Kredi kartları:* güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama. *Krediler ve açık hesap:* ödeme planı, erken kapatma, açık (ek) hesap |
 | **Plan** | *Nakit akışı:* 6 aylık tahmin, "bunu alırsam?" senaryosu, beklenen gelirler. *Takvim:* paranın girdiği ve çıktığı günler, nakit pastası. *Bütçe ve abonelikler:* kategori sınırları, zamlar |
-| **Varlıklar** | Net servet, hesaplar, döviz ve altın (kurlar açılışta internetten gelir, Ayarlar'dan kapatılabilir), hedefler |
+| **Varlıklar** | Net servet, hesaplar, döviz ve altın (kurlar açılışta internetten gelir, Sistem'den kapatılabilir), hedefler |
 | **Analiz** | *Özet:* yorumlar, sağlık puanı, maaş yeterliliği, aylık karşılaştırma. *Grafikler:* hazır pasta ve grafikler, **+ Yeni pasta / + Yeni grafik** ile kendi grafiğin. *Kesintiler ve rapor:* vergi ve faiz, Excel / CSV / PDF raporu |
-| **Ayarlar** | *Genel:* Gmail, gelir, kullanım kılavuzu, Excel, güncelleme, yedek, programı kaldır. *Tema:* renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
+| **Tema** | Renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
+| **Sistem** | Gmail, gelir, kullanım kılavuzu, Excel, güncelleme, yedek, programı kaldır |
 
 ## Hesap mantığı
 
@@ -46,7 +47,7 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Pr
 - **Kart borcu ödemesi** toplama katılmaz (harcama zaten sayıldı, çift sayım olmasın)
 - Harcama, Ödeme, etiket toplamları ve Kalan **yalnızca senin payındır**: **Kalan** = Gelir − Harcama − Ödeme. Kişiler adına ödediğin ve kişilere verdiğin para Kalan'ın altında ayrıca yazar
 - **Kart borcu**: limit biliniyorsa limit − kullanılabilir; bilinmiyorsa son ekstre + sonraki kayıtlar. Son ödeme günü geçince silinmez, ödeme yazılınca düşer
-- **Maaş** banka kaydı olarak geldiyse Ayarlar'daki aylık gelir o ay ayrıca eklenmez (açıklamada "maaş" yazar ya da tutarı ±%10 yakındır). Maaş günü yazılıysa 7 güne kadar erken ya da geç yatan maaş kendi ayına sayılır
+- **Maaş** banka kaydı olarak geldiyse Sistem'deki aylık gelir o ay ayrıca eklenmez (açıklamada "maaş" yazar ya da tutarı ±%10 yakındır). Maaş günü yazılıysa 7 güne kadar erken ya da geç yatan maaş kendi ayına sayılır
 - **Kişinin borcu** = ona atanan kart harcamaları (taksitler dahil) + verdiğin para − geri aldığın para; her ekranda ayın sonuna kadar
 - **Nakitim** = bankanın bildirdiği bakiye + elle yazdığın banka ve nakit hesapları
 
@@ -67,7 +68,7 @@ Garanti her harcama için ayrı mail atmıyor; harcamalar aylık **ekstre mailin
 ## Veriler nerede?
 
 - Veritabanı: `%APPDATA%\FinansStudio\finans.db`
-- Yedekler: `%APPDATA%\FinansStudio\yedekler\` (son 10 yedek tutulur). Ayarlar → *Güncelleme ve yedek*'ten ikinci bir klasör seçilirse her yedek oraya da kopyalanır
+- Yedekler: `%APPDATA%\FinansStudio\yedekler\` (son 10 yedek tutulur). Sistem → *Güncelleme ve yedek*'ten ikinci bir klasör seçilirse her yedek oraya da kopyalanır
 - Excel çıktıları: `Belgeler\FinansStudio\`
 - Hata kaydı: `%APPDATA%\FinansStudio\hata.log`
 

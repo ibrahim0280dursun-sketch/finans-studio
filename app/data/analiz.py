@@ -116,7 +116,7 @@ def saglik_puani(db: Database, y: int, m: int) -> dict:
     ayın başında harcama henüz azken puan yüksek çıkmasın."""
     mk = maas_yeterliligi(db, y, m)
     if mk["gelir"] <= 0:
-        return {"puan": None, "mesaj": "Önce Ayarlar'dan aylık gelirini yaz; puan gelire göre hesaplanır.",
+        return {"puan": None, "mesaj": "Önce Sistem'den aylık gelirini yaz; puan gelire göre hesaplanır.",
                 "parcalar": []}
     if mk["oran"] is None:
         return {"puan": None, "mesaj": "Bu ayda ve önceki üç ayda kayıt yok; puan hesaplanamaz.", "parcalar": []}

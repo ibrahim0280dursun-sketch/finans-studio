@@ -379,7 +379,7 @@ def main():
         line(f"  Windows'un 'Yüklü uygulamalar' listesine eklenemedi ({e}).")
     head("Kurulum bitti")
     line(f"  Bundan sonra programı '{NAME}' kısayolu ile aç.")
-    line("  Kaldırmak istersen: bu klasördeki Kaldir.bat, uygulamada Ayarlar > Programı kaldır")
+    line("  Kaldırmak istersen: bu klasördeki Kaldir.bat, uygulamada Sistem > Programı kaldır")
     line("  ya da Windows'ta Ayarlar > Uygulamalar > Yüklü uygulamalar.")
     if not webview2:
         line(f"\n  Önce WebView2'yi kur, sonra programı aç: {WEBVIEW2_ADRES}")

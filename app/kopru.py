@@ -39,7 +39,8 @@ EKRANLAR = (("buay", "Bu Ay", (("buay", "Bu Ay"),)),
             ("plan", "Plan", (("plan", "Nakit akışı"), ("takvim", "Takvim"), ("butce", "Bütçe ve abonelikler"))),
             ("varliklar", "Varlıklar", (("varliklar", "Varlıklar"),)),
             ("analiz", "Analiz", (("analiz", "Özet"), ("grafikler", "Grafikler"), ("kesinti", "Kesintiler ve rapor"))),
-            ("ayarlar", "Ayarlar", (("ayarlar", "Genel"), ("tema", "Tema"))))
+            ("tema", "Tema", (("tema", "Tema"),)),
+            ("ayarlar", "Sistem", (("ayarlar", "Sistem"),)))
 SAYFALAR = tuple(s for _k, _ad, sekmeler in EKRANLAR for s in sekmeler)
 ETIKET_TUR = {"her_ikisi": "Harcama ve ödeme", "harcama": "Harcama", "odeme": "Ödeme"}
 KISI_TUR = {"harcama": "Harcama", "odeme": "Ödeme payı", "iade": "İade", "taksit": "Taksit", "kredi": "Kredi payı",
@@ -982,7 +983,7 @@ class Kopru:
     def _f_kurlar(self, k, ek):
         oto = self._db.get_setting("acilista_kur", "1") == "1"
         return {"baslik": "Güncel kurlar", "not": "Uygulama her açılışta kurları internetten yeniler ve buradakilerin üstüne yazar. "
-                "Kendi kurların kalsın istersen Ayarlar'dan kapat." if oto else "Otomatik kur kapalı; buraya yazdığın kurlar kullanılır.", "alanlar": [
+                "Kendi kurların kalsın istersen Sistem'den kapat." if oto else "Otomatik kur kapalı; buraya yazdığın kurlar kullanılır.", "alanlar": [
             _a(c, f"{ad} (₺)", _yazi(kur)) for c, ad, kur in analiz.varliklar(self._db)["kurlar"]]}
 
     def _k_kurlar(self, k, d, ek):
@@ -991,13 +992,13 @@ class Kopru:
         self._db.set_setting("kur_zamani", "")
 
     def _f_brut(self, k, ek):
-        return {"baslik": "Brüt maaş", "not": "Net maaş Ayarlar'daki aylık gelirdir. Aradaki fark maaş kesintisi sayılır.",
+        return {"baslik": "Brüt maaş", "not": "Net maaş Sistem'deki aylık gelirdir. Aradaki fark maaş kesintisi sayılır.",
                 "alanlar": [_a("brut", "Aylık brüt maaş (₺)", _yazi(int(self._db.get_setting("brut_gelir", "0") or 0)))]}
 
     def _k_brut(self, k, d, ek):
         brut = _tutar(d, "brut", zorunlu=False, sifir=True) or 0
         if brut and brut < int(self._db.get_setting("aylik_gelir", "0") or 0):
-            raise Hata("Brüt maaş, Ayarlar'daki net gelirden küçük olamaz.")
+            raise Hata("Brüt maaş, Sistem'deki net gelirden küçük olamaz.")
         self._db.set_setting("brut_gelir", brut)
 
     def _f_hesap(self, k, ek):
@@ -1373,7 +1374,7 @@ class Kopru:
             _a("ad", "Adın", db.get_setting("kullanici_adi", ""), ipucu="Banka maillerindeki gibi ad soyad"),
             _a("gelir", "Aylık net gelir (₺)", _yazi(int(db.get_setting("aylik_gelir", "0") or 0)), ipucu="ör. 45.000")],
             "not": "Adın, kendi hesapların arasındaki havaleleri tanımak için ve paylaşım dosyalarında kullanılır. "
-                   "İkisini de sonra Ayarlar'dan değiştirebilirsin."}
+                   "İkisini de sonra Sistem'den değiştirebilirsin."}
 
     def _k_profil(self, k, d, ek):
         ad, gelir = _metin(d, "ad", "Adını yaz."), _tutar(d, "gelir")
@@ -1520,7 +1521,7 @@ class Kopru:
         if kisi is not None:
             person = next(p for p in db.people(include_inactive=True) if p["id"] == kisi)
             if not db.get_setting("kullanici_adi"):
-                raise Hata("Önce Ayarlar'dan adını yaz; karşı taraf borcu bu adla görür.")
+                raise Hata("Önce Sistem'den adını yaz; karşı taraf borcu bu adla görür.")
             data = share_file.build_share(db, ad, person_id=kisi)
             dosya = f"{person['name']}-paylasim.fstudio"
         else:
@@ -1699,7 +1700,7 @@ class Kopru:
         return yol, ""
 
     def _yedek2_durum(self):
-        """Ayarlar'da görünür: kopya sessizce durduysa buradan anlaşılır."""
+        """Sistem'de görünür: kopya sessizce durduysa buradan anlaşılır."""
         yol = self._db.get_setting("yedek_klasoru")
         if not yol:
             return None
@@ -1756,7 +1757,7 @@ class Kopru:
                 addr = db.get_setting("gmail_adres")
                 pw = self._gizli.get(addr) if addr else None
                 if not addr or not pw:
-                    return {"eksik": True, "hata": "Önce Ayarlar'dan Gmail adresini ve uygulama şifresini kaydet."}
+                    return {"eksik": True, "hata": "Önce Sistem'den Gmail adresini ve uygulama şifresini kaydet."}
                 since = imap_client.default_since(db.get_setting("son_mail_cekme"),
                                                   int(db.get_setting("ilk_cekme_gun", "90")))
                 known = db.known_mail_ids()

@@ -117,7 +117,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
    **Tablolar (tüm ekranlar):** Sütun kenarından çekilerek genişlik, alt kenardaki tutamaçtan çekilerek yükseklik ayarlanır; ikisi de `tablo_duzeni` ayarında saklanır (başlığa sağ tık: genişlikleri sıfırla). Sıralama genişlikleri değiştirmez. Seçili aya düşen taksit/kredi kalemleri Kayıtlar ("Sadece seçili ay") ve Kredi kartları ("Seçili ay") listelerinde de satır olarak görünür.
 4. **Kayıtlar:** Tüm hareketlerin tablo görünümü. Filtre, sıralama, arama, toplu etiketleme. Elle kayıt ekleme ve düzenleme de burada.
 5. **Etiketler:** Etiket listesi (isim, renk, tür: harcama/ödeme/her ikisi). Otomatik etiket kuralları ("açıklama MIGROS içeriyorsa → Market").
-6. **Ayarlar:** Gmail bağlantısı, tema seçimi ve özel tema düzenleyici, aylık gelir, güncelleme kontrolü, yedekleme (isteğe bağlı ikinci klasöre kopyayla) ve içe/dışa aktarma.
+6. **Tema:** tema seçimi ve özel tema düzenleyici. **Sistem** (eski adı Ayarlar): Gmail bağlantısı, aylık gelir, güncelleme kontrolü, yedekleme (isteğe bağlı ikinci klasöre kopyayla) ve içe/dışa aktarma.
 
 ## 9. Veri modeli (SQLite, bilgisayarda tek dosya)
 
@@ -264,7 +264,7 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - Çekilen tutarı yazılmamış kredide anapara gösterilmez ("bilinmiyor"); borcu faiziyle sayılır ve bu yazılır.
 - Üç harfe kadar olan etiket kuralı yalnızca tek başına geçen kelimeye uyar (ŞOK, SOKAK değildir). Kesintilerde havale alıcısının adına bakılmaz.
 
-**Ekranlar** (önce her gün bakılanlar): Bu Ay · Kayıtlar (Tüm kayıtlar, Kontrol et, Etiketler ve kurallar) · Kişiler · Borçlar (Genel, Kredi kartları, Krediler ve açık hesap) · Plan (Nakit akışı, Takvim, Bütçe ve abonelikler) · Varlıklar · Analiz (Özet, Grafikler, Kesintiler ve rapor) · Ayarlar (Genel, Tema).
+**Ekranlar** (önce her gün bakılanlar): Bu Ay · Kayıtlar (Tüm kayıtlar, Kontrol et, Etiketler ve kurallar) · Kişiler · Borçlar (Genel, Kredi kartları, Krediler ve açık hesap) · Plan (Nakit akışı, Takvim, Bütçe ve abonelikler) · Varlıklar · Analiz (Özet, Grafikler, Kesintiler ve rapor) · Tema · Sistem (2026-12-22: eski "Ayarlar" ekranı ikiye ayrıldı).
 
 ## Ek (2026-12-22): kurulum ve kaldırma güvenliği, ilk açılış
 

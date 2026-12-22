@@ -1,6 +1,8 @@
 """Aynı ad her ekranda aynı rakamı göstermeli: Kalan, Nakit, kişinin borcu, gelir, haftanın günü; etiket ve kesinti eşleşmesi."""
 
+import re
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -126,5 +128,13 @@ def test_kesinti_kisi_adini_saymaz(db):
 
 def test_her_sayfa_menude_bir_ekranda(db):
     from app.kopru import EKRANLAR, SAYFALAR
-    assert [e[1] for e in EKRANLAR] == ["Bu Ay", "Kayıtlar", "Kişiler", "Borçlar", "Plan", "Varlıklar", "Analiz", "Ayarlar"]
+    assert [e[1] for e in EKRANLAR] == ["Bu Ay", "Kayıtlar", "Kişiler", "Borçlar", "Plan", "Varlıklar", "Analiz", "Tema", "Sistem"]
+    assert dict(SAYFALAR)["ayarlar"] == "Sistem"          # kimlik değişmedi
     assert len(dict(SAYFALAR)) == len(SAYFALAR) and all(e[0] == e[2][0][0] for e in EKRANLAR)
+
+
+def test_eski_ayarlar_adi_kalmadi():
+    kok = Path(__file__).resolve().parents[1] / "app"
+    kalan = [f"{p.name}:{i}" for p in kok.rglob("*") if p.suffix in (".py", ".js", ".html")
+             for i, s in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if re.search(r"\bAyarlar\b", s)]
+    assert not kalan, f"sayfanın adı artık Sistem: {kalan}"
