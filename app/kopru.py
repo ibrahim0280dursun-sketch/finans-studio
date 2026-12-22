@@ -1576,7 +1576,7 @@ class Kopru:
         kutu = lambda ad, t, benim: {"ad": ad, "t": tema.theme_full(t), "benim": benim}      # noqa: E731
         sirali = lambda d: sorted(d, key=yazitipi.sirala_anahtari)      # noqa: E731
         benim = self._temalarim()
-        return {"secili": self._tema_adi(), "anahtarlar": [list(k) for k in tema.THEME_KEYS],
+        return {"secili": self._tema_adi(), "anahtarlar": [list(k) for k in tema.THEME_KEYS if k[0] != "heading"],
                 "temalar": [kutu(ad, tema.BUILTIN_THEMES[ad], False) for ad in sirali(tema.BUILTIN_THEMES)]
                 + [kutu(ad, benim[ad], True) for ad in sirali(benim)],
                 "fontlar": yazitipi.liste(), "font_dosyalari": yazitipi.eklenenler()}
