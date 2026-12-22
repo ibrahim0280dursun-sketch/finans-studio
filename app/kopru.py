@@ -38,7 +38,7 @@ EKRANLAR = (("buay", "Bu Ay", (("buay", "Bu Ay"),)),
             ("borclar", "Borçlar", (("borclar", "Genel"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler ve açık hesap"))),
             ("plan", "Plan", (("plan", "Nakit akışı"), ("takvim", "Takvim"), ("butce", "Bütçe ve abonelikler"))),
             ("varliklar", "Varlıklar", (("varliklar", "Varlıklar"),)),
-            ("analiz", "Analiz", (("analiz", "Özet"), ("grafikler", "Grafikler"), ("kesinti", "Kesintiler ve rapor"))),
+            ("analiz", "Analiz", (("analiz", "Özet"), ("grafikler", "Grafikler"), ("kesinti", "Rapor"))),
             ("tema", "Tema", (("tema", "Tema"),)),
             ("ayarlar", "Sistem", (("ayarlar", "Sistem"),)))
 SAYFALAR = tuple(s for _k, _ad, sekmeler in EKRANLAR for s in sekmeler)
@@ -50,6 +50,10 @@ ARALIKLAR = ["Seçili ay", "Son ekstreden beri", "Tümü"]
 HESAP_TUR = ("Banka", "Nakit", "Diğer alacak", "Diğer borç")
 FSTUDIO = ("Finans Studio paylaşım (*.fstudio)",)
 KILAVUZ = Path(__file__).resolve().parent / "kilavuz.pdf"
+# Başka sayfaya taşınan panel ve tabloların hatırlanan ölçüsü: eski adı -> yeni adı
+TASINAN = {"takvim:Taksitlerde tarih ve tutarlar": "borclar:Taksitlerde tarih ve tutarlar", "takvim:tarihler": "borclar:tarihler",
+           "borclar:Kart ekstreleri geçmişi": "kartlar:Kart ekstreleri geçmişi", "borclar:ekstreler": "kartlar:ekstreler",
+           "ayarlar:Excel": "kesinti:Excel"}
 BEN = "ben"        # Kişiler tablosunda kullanıcının kendi satırı
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
 
@@ -172,9 +176,15 @@ class Kopru:
 
     def _olculer(self, ayar) -> dict:
         try:
-            return json.loads(self._db.get_setting(ayar, "") or "{}")
+            olculer = json.loads(self._db.get_setting(ayar, "") or "{}")
         except ValueError:
             return {}
+        if not isinstance(olculer, dict):
+            return {}
+        for eski, yeni in TASINAN.items():
+            if eski in olculer:
+                olculer.setdefault(yeni, olculer.pop(eski))
+        return olculer
 
     def sutun(self, tablo, genislikler):
         """Bir tablonun sütun genişliklerini hatırlar; None: ilk haline döner."""
@@ -401,9 +411,8 @@ class Kopru:
                      [[_iso(d.due), "Taksit" if d.kind == "taksit" else "Kredi", d.description,
                        f"{d.no}/{d.count}", d.amount, paylar(d.shares, d.amount)] for d in ay_dues],
                      [f"{d.kind}:{d.ref_id}" for d in ay_dues], para=(4,), tarih=(0,)),
-            "ekstreler": _t(["Kart", "Hesap kesim", "Son ödeme", "Dönem borcu", "Asgari"],
-                            [[f"**** {r['card']}", r["cut_date"], r["due_date"], r["total_kurus"] or 0,
-                              r["min_kurus"] or 0] for r in db.statements()], para=(3, 4), tarih=(1, 2)),
+            "tarihler": _t(["Alışveriş", "İşlem", "Taksit günü", "Hesap kesim", "Son ödeme", "Toplam tutar", "Bu ay", "Gelecek yükümlülük"],
+                           tahmin.taksit_tarihleri(db, y, m), para=(5, 6, 7), tarih=(1, 2, 3, 4)),
         }
 
     def _s_kartlar(self, y, m, sec):
@@ -427,6 +436,9 @@ class Kopru:
                    "ekleyebilirsin.",
             "islemler": _t(["Tarih", "Açıklama", "Tür", "Tutar", "Kimin", "Etiket"], []),
             "taksitler": _t(["Açıklama", "Toplam", "Aylık", "Ödenen", "Kalan", "Bitiş", "Kimin (aylık)"], []),
+            "ekstreler": _t(["Kart", "Hesap kesim", "Son ödeme", "Dönem borcu", "Asgari"],
+                            [[f"**** {r['card']}", r["cut_date"], r["due_date"], r["total_kurus"] or 0,
+                              r["min_kurus"] or 0] for r in db.statements()], para=(3, 4), tarih=(1, 2)),
         }
         if no is None:
             return out
@@ -713,7 +725,8 @@ class Kopru:
 
     def _s_kesinti(self, y, m, sec):
         kes = analiz.kesintiler(self._db, y)
-        return {"yil": y, "toplam": kes["toplam"], "brut": kes["brut"], "net": kes["net"], "maas": kes["maas"], "aylik": _t(["Ay", "Toplam"], kes["aylik"], para=(1,)),
+        return {"otomatik_excel": self._db.get_setting("otomatik_excel", "1") == "1",
+                "yil": y, "toplam": kes["toplam"], "brut": kes["brut"], "net": kes["net"], "maas": kes["maas"], "aylik": _t(["Ay", "Toplam"], kes["aylik"], para=(1,)),
                 "satirlar": _t(["Tarih", "Açıklama", "Tür", "Tutar"], kes["satirlar"], para=(3,), tarih=(0,))}
 
     def _s_grafikler(self, y, m, sec):
@@ -744,8 +757,6 @@ class Kopru:
                                    [[*o[:4], "" if o[4] else "karta yazılır"] for o in tk["olaylar"]],
                                    [o[5] and f"{o[5]}:{i}" for i, o in enumerate(tk["olaylar"])], para=(3,), tarih=(0,))},
             "nakit_dagilim": tahmin.nakit_dagilimi(db, y, m),
-            "tarihler": _t(["Alışveriş", "İşlem", "Taksit günü", "Hesap kesim", "Son ödeme", "Toplam tutar", "Bu ay", "Gelecek yükümlülük"],
-                           tahmin.taksit_tarihleri(db, y, m), para=(5, 6, 7), tarih=(1, 2, 3, 4)),
         }
 
     def _s_butce(self, y, m, sec):
@@ -779,7 +790,6 @@ class Kopru:
             "acilista_kur": db.get_setting("acilista_kur", "1") == "1",
             "ad": db.get_setting("kullanici_adi", ""),
             "gelir": _yazi(int(db.get_setting("aylik_gelir", "0") or 0)),
-            "otomatik_excel": db.get_setting("otomatik_excel", "1") == "1",
             "depo": db.get_setting("github_repo", updater.DEFAULT_REPO), "surum": VERSION,
             "yedek2": self._yedek2_durum(),
         }

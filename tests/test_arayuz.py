@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -379,3 +380,41 @@ def test_kisayol_dosyasi_uzerine_yazilir(tmp_path):
     oku = f"$k=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$k.TargetPath;$k.Arguments;$k.IconLocation"
     cikti = subprocess.run(["powershell", "-NoProfile", "-Command", oku], capture_output=True, text=True, timeout=60).stdout
     assert "yeni.exe" in cikti and "eski.exe" not in cikti and "run.py" in cikti and "simge.ico" in cikti
+
+
+def test_tasinan_panellerin_verisi_yeni_sayfada(k):
+    k._db.add_statement("e1", "1234", "kredi", "2026-11-25", "2026-12-05", 1480000, 300000, "1", "m1", None, None)
+    borclar, kartlar, takvim = (k.sayfa(s, 2026, 12, {}) for s in ("borclar", "kartlar", "takvim"))
+    assert [r[0] for r in borclar["tarihler"]["s"]] == ["TELEFON"] and "ekstreler" not in borclar
+    assert [r[0] for r in kartlar["ekstreler"]["s"]] == ["**** 1234"]
+    assert "tarihler" not in takvim
+    ay = lambda y, m, **sec: k.sayfa("borclar", y, m, sec)["tarihler"]["s"][0][2]
+    assert ay(2026, 12) == ay(2026, 12, ay=3) != ay(2027, 2)        # üstteki aya bağlı, tablodaki aya değil
+
+
+def test_kart_yokken_ekstre_gecmisi(tmp_path):
+    db = Database(tmp_path / "bos.db")
+    assert Kopru(db).sayfa("kartlar", 2026, 12, {})["ekstreler"]["s"] == []
+    db.close()
+
+
+def test_tasinan_panelin_olcusu_korunur(k):
+    k._db.set_setting("paneller", json.dumps({"takvim:Taksitlerde tarih ve tutarlar": 300, "borclar:liste": 200}))
+    k._db.set_setting("sutunlar", json.dumps({"borclar:ekstreler": [90, 80]}))
+    assert k.durum()["paneller"] == {"borclar:Taksitlerde tarih ve tutarlar": 300, "borclar:liste": 200}
+    assert k.durum()["sutunlar"] == {"kartlar:ekstreler": [90, 80]}
+    k.panel("borclar:Taksitlerde tarih ve tutarlar", None)
+    assert k.durum()["paneller"] == {"borclar:liste": 200}          # sıfırlanınca eskisi geri gelmez
+    for bozuk in ("5", "null", "{"):
+        k._db.set_setting("paneller", bozuk)
+        assert k.durum()["paneller"] == {}          # bozuk ayar programın açılışını durdurmasın
+
+
+def test_excel_yalnizca_raporda(k):
+    assert k.sayfa("kesinti", 2026, 12)["otomatik_excel"] is True and "otomatik_excel" not in k.sayfa("ayarlar", 2026, 12)
+    k.ayar("otomatik_excel", False)
+    assert k.sayfa("kesinti", 2026, 12)["otomatik_excel"] is False
+    arayuz = Path(kurulum.APP_DIR, "app", "arayuz")
+    assert 'id="excel"' not in (arayuz / "index.html").read_text(encoding="utf-8")
+    assert '$("excel")' not in (arayuz / "kopru.js").read_text(encoding="utf-8")
+    assert (arayuz / "sayfalar.js").read_text(encoding="utf-8").count('yap("excel"') == 1

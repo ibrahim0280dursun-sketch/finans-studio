@@ -39,6 +39,7 @@ METIN = {
             "kredi ve açık hesap borcu eksi kişilerin sana olan borcu ve payları. Harcama ve ödeme yalnızca senin payındır: <b>Kalan = "
             "Gelir − Harcama − Ödeme</b>. Kişiler adına ödediğin ve kişilere verdiğin para altında ayrıca yazar. Kart borcu ödemesi "
             "harcama sayılmaz, çünkü o harcama zaten sayılmıştır.",
+        "Başlayalım": "İlk kurulumun üç adımı: Gmail, ad ve gelir, mailleri çekme. Bitince ya da gizleyince kaybolur.",
         "Dikkat": "Bütçe aşımı, zamlanan abonelik, eksik gelen iade, alışılmadık ya da iki kez gelmiş olabilecek kayıt. Uyarı yoksa panel "
             "görünmez.",
         "Takvim: gün gün harcama": "Her kutu bir gündür; köşesindeki sayı o gün senin payına düşen harcama ve ödemedir. Kayda tıklarsan yalnızca o kayıt, kutunun"
@@ -76,8 +77,8 @@ METIN = {
         "Önümüzdeki 12 ay": "Her ayın taksit ve kredi yükü, kişi sütunlarında kime ne düştüğü. Aya tıklayınca aşağıda kalemleri açılır.",
         "Hesaplayıcı (bilinmeyen tarih / tutar)": "Aylıktan toplamı, toplamdan aylığı, son ya da sonraki taksitten ilk taksit tarihini bulur.",
         "ay odemeleri": "Seçilen ayda ödenecekler. 'Kişilere böl' aylık tutarı kişilere paylaştırır; kalan senindir.",
-        "Borcun azalışı": "Ay sonlarında kalan taksit ve kredi ödemesi.",
-        "Kart ekstreleri geçmişi": "Gelen bütün ekstreler."}),
+        "Taksitlerde tarih ve tutarlar": "Her taksitin işlem, taksit, hesap kesim ve son ödeme günü ayrı ayrı.",
+        "Borcun azalışı": "Ay sonlarında kalan taksit ve kredi ödemesi."}),
     "kartlar": ("Borçlar: Kredi kartları", "Kartların borcu, limiti ve işlemleri. Kartlar ekstre geldikçe kendiliğinden eklenir.", {
         "liste": "",
         "Kartlarım": "<b>+ Kart</b> elle kart ekler; <b>Kartı çıkar</b> listeden kaldırır, işlemleri silmez. <b>+ Borç ödedim</b> kart ödemesini "
@@ -85,7 +86,8 @@ METIN = {
             " son limit bilgisinden sonraki harcama ve ödemelerle hesaplanır. Aynı limiti paylaşan kartlar ekstrelerinden tanınır, limit "
             "bir kez sayılır; kart formundan değiştirilebilir.",
         "islemler": "Seçili kartın kayıtları. Satır seçip (Ctrl ya da Shift ile birkaç tane) kişiye ata, kişilere böl ya da kendine al.",
-        "Bu karttaki taksitler": "Karttaki taksit planları ve kimin olduğu. Plan bir kişiye atanırsa sonraki taksitler de onun borcuna yazılır."}),
+        "Bu karttaki taksitler": "Karttaki taksit planları ve kimin olduğu. Plan bir kişiye atanırsa sonraki taksitler de onun borcuna yazılır.",
+        "Kart ekstreleri geçmişi": "Gelen bütün ekstreler."}),
     "krediler": ("Borçlar: Krediler ve açık hesap", "Banka kredileri ve açık (ek) hesap.", {
         "liste": "Her kredinin aylık tutarı, ödenen ve kalan taksitleri. 'Kişilere böl' ile taksit paylaştırılır.",
         "Ödeme planı": "Seçili kredinin bütün taksitleri; ödenen ve bekleyen.",
@@ -103,8 +105,7 @@ METIN = {
             "Ekstrenin ödenen kısmı düşülür, son ödeme gününde yalnızca kalan görünür. Güne tıklayınca ayrıntı açılır.",
         "Takvimdeki hareketlerin listesi": "Takvimdeki kayıtların tablo hali.",
         "Nakit nereye gitti?": "Hesabından ve cebinden çıkan para: kart ödemesi, havale, nakit çekim, kişilere verilen, fatura, kredi taksidi. Kredi kartıyla"
-            " yapılan harcama burada değil, kart ödemesi olarak görünür.",
-        "Taksitlerde tarih ve tutarlar": "Her taksitin işlem, taksit, hesap kesim ve son ödeme günü ayrı ayrı."}),
+            " yapılan harcama burada değil, kart ödemesi olarak görünür."}),
     "butce": ("Plan: Bütçe ve abonelikler", "Aylık sınırlar ve düzenli ödemeler.", {
         "Kategori bütçeleri": "Etikete aylık sınır konur. %80'ine gelince ve aşılınca Bu Ay ekranında uyarı çıkar.",
         "Abonelikler ve düzenli ödemeler": "Tutarı son ödemeden güncellenir; zam ve görünmeyen ödeme yazılır. Her ay gelen ödemeler abonelik olarak önerilir."}),
@@ -118,9 +119,10 @@ METIN = {
         "Finansal sağlık puanı": "Birikim, borç yükü, bütçe gibi ölçütlerden 100 üzerinden puan ve nedeni.",
         "Maaş yeterliliği": "Maaşın taksit, kredi, fatura ve ortalama harcamayı karşılayıp karşılamadığı.",
         "Harcama karşılaştırması": "Etiket etiket bu ay ile önceki ayların farkı."}),
-    "kesinti": ("Analiz: Kesintiler ve rapor", "Vergi, faiz, komisyon ve dışa aktarma.", {
-        "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar.",
-        "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir."}),
+    "kesinti": ("Analiz: Rapor", "Dışa aktarma; vergi, faiz ve komisyon.", {
+        "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir.",
+        "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
+        "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar."}),
     "tema": ("Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
         "Temalar": "Hazır temalar ve kendi temaların. Tıklanan hemen uygulanır. Yeni tema, kopyala, içe ve dışa aktar buradadır. Wallpaper Engine"
             " klasörü Steam'den bulunur ya da elle seçilir.",
@@ -134,7 +136,6 @@ METIN = {
             "geldiyse gelir iki kez sayılmaz.",
         "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
         "Kısayol": "Programın kısayolunu masaüstüne koyar; varsa üstüne yazar.",
-        "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
         "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
             "ikinci bir klasör seçersen her yedek oraya da kopyalanır. 'Programı kaldır' verilerini sormadan "
             "silmez."}),

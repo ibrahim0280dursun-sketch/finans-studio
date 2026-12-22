@@ -155,7 +155,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 ## 11b. Excel'e aktarma
 
 - Veri uygulamanın içinde SQLite'ta durur. Excel ana depo yapılmadı, çünkü açık bir Excel dosyası Windows'ta kilitlenir ve uygulamanın yazmasını engeller. Ayrıca tekrar eden kayıtları önlemek Excel'de zordur.
-- Sistem'de ve araç çubuğunda **"Excel'e aktar"** butonu var. Sade sayfalar üretilir: Bu Ay, Borçlar (12 aylık takvim), Kişiler, Kayıtlar, Etiketler.
+- Analiz > Rapor'da **"Excel'e aktar"** butonu var. Sade sayfalar üretilir: Bu Ay, Borçlar (12 aylık takvim), Kişiler, Kayıtlar, Etiketler.
 - İsteğe bağlı **aylık otomatik aktarım:** Yeni ay başlayınca bir önceki ayın Excel'i `Belgeler\FinansStudio\` klasörüne kendiliğinden kaydedilir (açılışta mailler çekildikten sonra).
 
 ## 11c. v0.1 kapsamı (ilk sürüm)
@@ -264,7 +264,7 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - Çekilen tutarı yazılmamış kredide anapara gösterilmez ("bilinmiyor"); borcu faiziyle sayılır ve bu yazılır.
 - Üç harfe kadar olan etiket kuralı yalnızca tek başına geçen kelimeye uyar (ŞOK, SOKAK değildir). Kesintilerde havale alıcısının adına bakılmaz.
 
-**Ekranlar** (önce her gün bakılanlar): Bu Ay · Kayıtlar (Tüm kayıtlar, Kontrol et, Etiketler ve kurallar) · Kişiler · Borçlar (Genel, Kredi kartları, Krediler ve açık hesap) · Plan (Nakit akışı, Takvim, Bütçe ve abonelikler) · Varlıklar · Analiz (Özet, Grafikler, Kesintiler ve rapor) · Tema · Sistem (2026-12-22: eski "Ayarlar" ekranı ikiye ayrıldı).
+**Ekranlar** (önce her gün bakılanlar): Bu Ay · Kayıtlar (Tüm kayıtlar, Kontrol et, Etiketler ve kurallar) · Kişiler · Borçlar (Genel, Kredi kartları, Krediler ve açık hesap) · Plan (Nakit akışı, Takvim, Bütçe ve abonelikler) · Varlıklar · Analiz (Özet, Grafikler, Rapor) · Tema · Sistem (2026-12-22: eski "Ayarlar" ekranı ikiye ayrıldı).
 
 ## Ek (2026-12-22): kurulum ve kaldırma güvenliği, ilk açılış
 

@@ -33,12 +33,12 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Pro
 | **Bu Ay** | Nakit, toplam borç, Gelir / Harcama / Ödeme / Kalan; uyarılar; gün gün harcama takvimi (tıkla: kişiye ata, böl, düzenle); harcama pastası; senin ve kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**; ödenecek ekstreler, bu ay düşen taksitler |
 | **Kayıtlar** | *Tüm kayıtlar:* filtre, arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma. *Kontrol et:* incelenecek mailler, alışılmadık ve mükerrer olabilecek kayıtlar, beklenen iadeler. *Etiketler ve kurallar:* ör. "MIGROS" geçerse → Market, kategori öğrenme |
 | **Kişiler** | Kişi listesi ve sen, **Sağlama** (toplam borcun nakit, kredi, kart kalemleri), para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
-| **Borçlar** | *Genel:* borç kutuları, taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, borcun azalışı, bilinmeyen tarih/tutar hesaplayıcısı. *Kredi kartları:* güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama. *Krediler ve açık hesap:* ödeme planı, erken kapatma, açık (ek) hesap |
+| **Borçlar** | *Genel:* borç kutuları, taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, taksitlerin tarihleri, borcun azalışı, bilinmeyen tarih/tutar hesaplayıcısı. *Kredi kartları:* güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama, ekstre geçmişi. *Krediler ve açık hesap:* ödeme planı, erken kapatma, açık (ek) hesap |
 | **Plan** | *Nakit akışı:* 6 aylık tahmin, "bunu alırsam?" senaryosu, beklenen gelirler. *Takvim:* paranın girdiği ve çıktığı günler, nakit pastası. *Bütçe ve abonelikler:* kategori sınırları, zamlar |
 | **Varlıklar** | Net servet, hesaplar, döviz ve altın (kurlar açılışta internetten gelir, Sistem'den kapatılabilir), hedefler |
-| **Analiz** | *Özet:* yorumlar, sağlık puanı, maaş yeterliliği, aylık karşılaştırma. *Grafikler:* hazır pasta ve grafikler, **+ Yeni pasta / + Yeni grafik** ile kendi grafiğin. *Kesintiler ve rapor:* vergi ve faiz, Excel / CSV / PDF raporu |
+| **Analiz** | *Özet:* yorumlar, sağlık puanı, maaş yeterliliği, aylık karşılaştırma. *Grafikler:* hazır pasta ve grafikler, **+ Yeni pasta / + Yeni grafik** ile kendi grafiğin. *Rapor:* Excel / CSV / PDF raporu, ayı Excel'e aktarma, vergi ve faiz |
 | **Tema** | Renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
-| **Sistem** | Gmail, gelir, kullanım kılavuzu, masaüstü kısayolu, Excel, güncelleme, yedek, programı kaldır |
+| **Sistem** | Gmail, gelir, kullanım kılavuzu, masaüstü kısayolu, güncelleme, yedek, programı kaldır |
 
 ## Hesap mantığı
 

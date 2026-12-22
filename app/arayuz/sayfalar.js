@@ -254,8 +254,6 @@ SAYFA.takvim = v => {
     kart("Takvimdeki hareketlerin listesi", tablo(t.tablo, { ad: "takvim", bos: "Bu ay için kayıt yok" })),
     kart("Nakit nereye gitti?", pasta(v.nakit_dagilim, "Nakit çıkışı"),
       aciklama("Hesabından ve cebinden çıkan para. Kredi kartıyla harcama burada değil, kart ödemesi olarak görünür.")),
-    kart("Taksitlerde tarih ve tutarlar", aciklama("Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz."),
-      tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
   ];
 };
 
@@ -403,13 +401,16 @@ SAYFA.varliklar = v => [
 SAYFA.kesinti = k => {
   const rapor = (yazi, tur) => dugme(yazi, "kucuk esboy", () => yap("rapor", yil, ay, tur));
   return [
+    kart("Rapor", aciklama("Analiz ekranının özeti. PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
+      dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
+    kart("Excel", aciklama("Ayın kayıtları, borçları ve kişi hareketleri, ayrı sayfalarda."),
+      dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
+        onayKutusu("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", k.otomatik_excel, a => yap("ayar", "otomatik_excel", a)))),
     kart("Vergi ve kesintiler",
       aciklama(k.brut ? `Maaş: brüt ${lira(k.brut)} − net ${lira(k.net)} = ayda ${lira(k.maas)} kesinti (%${Math.round(k.maas / k.brut * 100)}).` : "Maaş kesintisini görmek için brüt maaşını yaz."),
       dizi(dugme(k.brut ? "Brüt maaşı düzenle" : "Brüt maaşı yaz", "kucuk", () => formAc("brut"))),
       aciklama(`${k.yil} yılı işlemlerinde bulunan vergi, faiz ve komisyon: ${lira(k.toplam)}`),
       yan("genis-dar", tablo(k.satirlar, { ad: "kesinti", bos: "Kesinti bulunamadı" }), tablo(k.aylik, { ad: "kesinti_ay", bos: "Kesinti bulunamadı" }))),
-    kart("Rapor", aciklama("PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
-      dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
   ];
 };
 
@@ -509,7 +510,7 @@ SAYFA.borclar = (v, S) => {
     dizi(dugme("+ Taksitli alışveriş", "ana", () => formAc("taksit")), dugme("+ Kredi", "", () => formAc("kredi")),
       dugme("Düzenle", "", () => { const s = seciliSatirlar(borclar); if (s) duzenle(s[0]); }),
       dugme("Sil", "tehlike", () => { const s = seciliSatirlar(borclar); silSor("borc", s, "Seçili kayıt silinsin mi?"); })),
-    kart("", borclar),
+    kart({ baslik: "Taksitler ve krediler", ad: "liste" }, borclar),
     yan("genis-dar",
       kart("Önümüzdeki 12 ay",
         el("p", "aciklama", "Kişi sütunları o aya düşen taksit/kredi paylarıdır. Bir aya tıkla, o ay ödenecekleri aşağıda gör."),
@@ -524,8 +525,9 @@ SAYFA.borclar = (v, S) => {
     kart({ baslik: v.ay_baslik, ad: "ay odemeleri" },
       dizi(dugme("Kişilere böl (aylık)", "ana kucuk", () => { const s = seciliSatirlar(ayT, "Önce listeden bir ödeme seç."); if (s) bol(s[0]); })),
       ayT, el("p", "aciklama", v.ay_ozet)),
+    kart("Taksitlerde tarih ve tutarlar", aciklama(`${AYLAR[ay - 1]} ${yil} ayına göre. Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz.`),
+      tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
     kart("Borcun azalışı", aciklama("Ay sonlarında kalan toplam taksit ve kredi ödemesi."), grafik(v.azalma, "Kalan borç", 0)),
-    kart("Kart ekstreleri geçmişi", tablo(v.ekstreler, { ad: "ekstreler" })),
   ];
 };
 
@@ -554,6 +556,7 @@ SAYFA.kartlar = (v, S) => {
         dugme("Kişilere böl (aylık)", "ana kucuk", () => bol("taksit", taksitler)),
         dugme("Bana al", "kucuk", () => bana("taksit", taksitler))),
       taksitler),
+    kart("Kart ekstreleri geçmişi", tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi" })),
   ];
 };
 
@@ -565,7 +568,7 @@ SAYFA.krediler = (v, S) => {
     dizi(dugme("+ Kredi", "ana", () => formAc("kredi")), dugme("Düzenle", "", kredi(id => formAc("kredi", id))),
       dugme("Kişilere böl", "", kredi(id => formAc("bol", id, { hedef: "kredi" }))),
       dugme("Sil", "tehlike", kredi(id => silSor("kredi", [id], "Seçili kredi silinsin mi?")))),
-    kart("", tablo(v.krediler, { ad: "krediler", sec: "kredi", cift: id => formAc("kredi", id), bos: "Henüz kredi yok" }),
+    kart({ baslik: "Krediler", ad: "liste" }, tablo(v.krediler, { ad: "krediler", sec: "kredi", cift: id => formAc("kredi", id), bos: "Henüz kredi yok" }),
       el("p", "aciklama", v.toplam)),
     kart("Ödeme planı", el("p", "aciklama", v.plan_baslik), tablo(v.plan, { ad: "plan" })),
     kart("Borç kapatma", aciklama("Ara ödeme yaparsan kredinin kaç ay erken biteceği. Tahminidir; kesin tutarı ve varsa erken kapatma ücretini banka söyler."),
@@ -591,7 +594,7 @@ SAYFA.kisiler = (v, S) => {
     if (v.arsivde || await onay("Kişi arşivlensin mi? Geçmiş kayıtları silinmez.", "Arşivle")) yap("kisi_arsiv", id);
   });
   return [
-    kart("", buyuk(`Kişilerden alacağın ${lira(v.alacak)}`),
+    kart({ baslik: "Kişiler", ad: "liste" }, buyuk(`Kişilerden alacağın ${lira(v.alacak)}`),
       dizi(dugme("+ Kişi", "ana", () => formAc("kisi")), dugme("Düzenle", "", kisi(id => formAc("kisi", id))),
         dugme(v.arsivde ? "Arşivden çıkar" : "Arşivle", "", arsivle),
         dugme("+ Para verdim", "ana", () => formAc("hareket", null, { tur: "verdim", kisi: kisiNo })),
@@ -632,7 +635,7 @@ SAYFA.kayitlar = (v, S) => {
   ara.value = S.ara;
   ara.style.flex = "1";
   ara.addEventListener("input", () => { S.ara = ara.value; yenile(); });
-  return [kart("",
+  return [kart({ baslik: "Kayıtlar", ad: "liste" },
     dizi(ara, sureli(S, "etiket", v.etiketler, "Etiket", false), sureli(S, "kisi", v.kisiler, "Kişi", false),
       sureli(S, "tur", v.turler, "Tür", false),
       onayKutusu("Sadece seçili ay", S.sadece_ay, a => { S.sadece_ay = a; yenile(); })),
@@ -693,9 +696,6 @@ SAYFA.ayarlar = v => {
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
     kart("Kısayol", aciklama("Varsa eskisinin üstüne yazılır."),
       dizi(dugme("Masaüstüne kısayol oluştur", "ana", () => yap("masaustu_kisayolu")))),
-    kart("Excel",
-      dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
-        isaret("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", "otomatik_excel", v.otomatik_excel))),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
       dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),
         dugme("Yedekten geri yükle", "esboy", geriYukle),

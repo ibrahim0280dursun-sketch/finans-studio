@@ -482,7 +482,6 @@ async function basla() {
   $("geri").addEventListener("click", () => ayDegis(-1));
   $("ileri").addEventListener("click", () => ayDegis(1));
   $("bugun").addEventListener("click", bugun);
-  $("excel").addEventListener("click", () => yap("excel", yil, ay));
   $("cek").addEventListener("click", () => mailCek(false));
   [yil, ay] = D.bugun.split("-").map(Number);
   $("ay").textContent = `${AYLAR[ay - 1]} ${yil}`;
