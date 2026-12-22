@@ -62,10 +62,7 @@ body.dar { grid-template-columns: 64px 1fr; }
 body.dar #menu .ad, body.dar .surum { display: none; }
 body.dar .menu-oge, body.dar .durum { justify-content: center; text-align: center; padding-left: 0; padding-right: 0; }
 body.dar #cek { padding-left: 0; padding-right: 0; }
-.logo .simge {
-  width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--kose-kucuk); color: #fff; font-size: .8em;
-  background: linear-gradient(135deg, var(--vurgu), color-mix(in srgb, var(--vurgu) 70%, var(--vurgu2)));
-}
+.logo .simge { width: 28px; height: 28px; flex: none; }
 #menu-liste { display: flex; flex-direction: column; gap: 4px; overflow: hidden auto; min-height: 0; scrollbar-gutter: auto; }
 .menu-oge {
   all: unset; cursor: pointer; padding: 9px 12px; border-radius: var(--kose-kucuk); opacity: .72;
