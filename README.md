@@ -6,19 +6,21 @@ Sürüm: **0.7.2** · Bütün sayfa ve panellerin anlatımı: [kullanım kılavu
 
 ## Kurulum (Windows)
 
-1. GitHub'daki **Releases** sayfasından en yeni sürümün **Source code (zip)** dosyasını indirip istediğin yere aç.
-2. **`Kurulum.bat`** dosyasına çift tıkla. Python yoksa kendisi kurar, paketleri program klasöründeki `.venv` içine yükler, klasöre ve (sorarak) masaüstüne **"Finans Studio"** kısayolunu koyar ve uygulamayı açar. Kurulum, adı ve simgesi Finans Studio olan bir çalıştırıcı da hazırlar (`.venv/calistir/Finans Studio.exe`): görev çubuğunda ve Görev Yöneticisi'nde uygulama kendi adıyla görünür. 0.3.0'ı kurduysan ya da Python'u güncellediysen simge / çalıştırıcı için `Kurulum.bat`'ı bir kez daha çalıştır.
+1. GitHub'daki **Releases** sayfasından en yeni sürümün **Source code (zip)** dosyasını indir, sağ tıklayıp **Tümünü ayıkla** ile bir klasöre çıkar (zip'in içinden çalışmaz).
+2. **`Kurulum.bat`** dosyasına çift tıkla. Uygun Python (3.11 – 3.15, 64 bit) yoksa kendisi kurar, paketleri program klasöründeki `.venv` içine yükler, klasöre, Başlat menüsüne ve (sorarak) masaüstüne **"Finans Studio"** kısayolunu koyar ve uygulamayı açar. Kurulum, adı ve simgesi Finans Studio olan bir çalıştırıcı da hazırlar (`.venv/calistir/Finans Studio.exe`): görev çubuğunda ve Görev Yöneticisi'nde uygulama kendi adıyla görünür. 0.3.0'ı kurduysan ya da Python'u güncellediysen simge / çalıştırıcı için `Kurulum.bat`'ı bir kez daha çalıştır.
 
 Tablolarda sütun genişliği, başlığın sağ kenarı sürüklenerek ayarlanır ve hatırlanır; kenara çift tıklamak ilk haline döndürür. Son sütun kalan yeri doldurur. Her panel alt kenarından uzatılır; yan yana duran paneller birlikte uzar.
 
-Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Programı kaldır**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
+Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Ayarlar → Programı kaldır**). Adım adım sorar; verilerin sen "evet" demedikçe silinmez, silmeden önce `Belgeler\FinansStudio`'ya son bir yedek önerilir. Yalnızca programın kendi dosyaları silinir: klasörde başka bir şey varsa ona ve klasöre dokunulmaz. Sonunda bilgisayarda kalanlar listelenir. `Kaldir.bat --evet` soru sormaz, veriler ve Python kalır; verileri de silmek için `--verileri-sil` eklenir. Kurulum ve kaldırma düzeni RGB Studio ile aynıdır.
 
 ## İlk ayarlar
 
+İlk açılışta **Bu Ay** ekranındaki **Başlayalım** kartı bu adımları sırayla açar; daha önce kullandıysan yedeğini de oradan geri yükleyebilirsin. Adımlar bitince kart kaybolur.
+
 1. **Ayarlar → Gmail bağlantısı**
    - Google Hesabı → Güvenlik → **2 Adımlı Doğrulama**'yı aç.
-   - Aynı sayfada **Uygulama şifreleri** → isim: `Finans Studio` → çıkan 16 haneli şifreyi kopyala.
-   - Gmail adresini ve bu şifreyi yazıp **"Kaydet ve bağlantıyı test et"** de.
+   - Pencerede **Şifre sayfasını aç** → isim: `Finans Studio` → çıkan 16 haneli şifreyi kopyala.
+   - Gmail adresini ve bu şifreyi yazıp **"Kaydet ve bağlantıyı test et"** de; bağlantı kurulunca mailler kendiliğinden çekilir.
    - Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır, diske düz yazılmaz.
 2. **Ayarlar → Genel:** Adını (paylaşım dosyalarında görünür) ve aylık gelirini yaz.
 3. **Kişiler:** Beyto, Miraç gibi kişileri ekle. İsimler istediğin zaman değiştirilebilir, kişi arşivlenebilir.

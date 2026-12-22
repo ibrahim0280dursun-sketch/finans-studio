@@ -2,10 +2,14 @@
 
 import hashlib
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
 import kaldirma
+import kurulum
 from app import updater
 from app.data import calc
 from app.data.db import PAY_ISLEM, Database
@@ -116,11 +120,110 @@ def test_bozuk_inen_dosya_hicbir_seyi_degistirmez(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------- kaldırma
-def test_gelistirme_klasoru_silinmez(tmp_path, monkeypatch):
-    monkeypatch.setattr(kaldirma, "APP_DIR", str(tmp_path))
-    assert kaldirma.folder_to_delete() == str(tmp_path)
-    (tmp_path / ".git").mkdir()
-    assert kaldirma.folder_to_delete() is None
+@pytest.fixture
+def kurulu(tmp_path, monkeypatch):
+    """Geçici kurulum: program klasörü (adında boşluk, Türkçe harf ve % var), veriler ve Belgeler ayrı yerde."""
+    kok = tmp_path / "Program ğ %50"
+    for ad in ("app", ".venv", "tests", "docs"):
+        (kok / ad).mkdir(parents=True)
+        (kok / ad / "x.txt").write_text("x")
+    for ad in ("run.py", "Kaldir.bat", "README.md"):
+        (kok / ad).write_text("x")
+    veri = tmp_path / "veri"
+    veri.mkdir()
+    db = Database(veri / "finans.db")
+    db.add_person("Beyto")
+    db.close()
+    for ad, deger in (("APP_DIR", kok), ("VENV", kok / ".venv"), ("RECORD", kok / "kurulum_kaydi.json"),
+                      ("DATA_DIR", veri), ("DOCS_DIR", tmp_path / "belgeler")):
+        monkeypatch.setattr(kaldirma, ad, str(deger))
+    monkeypatch.setattr(kaldirma.tempfile, "gettempdir", lambda: str(tmp_path))
+    return kok
+
+
+def _temizle():
+    yollar, klasor, _ = kaldirma.program_files()
+    subprocess.run(["cmd", "/c", kaldirma.cleanup_script([], yollar, klasor)], timeout=60, stdin=subprocess.DEVNULL)
+
+
+def test_gelistirme_klasorunde_yalnizca_venv_silinir(kurulu):
+    (kurulu / ".git").mkdir()
+    assert kaldirma.program_files() == ([str(kurulu / ".venv")], None, [])
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd betiği")
+def test_kaldirma_kullanicinin_dosyalarina_dokunmaz(kurulu):
+    (kurulu / "tatil.jpg").write_text("benim")
+    assert kaldirma.program_files()[1:] == (None, ["tatil.jpg"])
+    _temizle()
+    assert sorted(p.name for p in kurulu.iterdir()) == ["README.md", "docs", "tatil.jpg", "tests"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd betiği")
+def test_kaldirma_temiz_klasoru_tamamen_siler(kurulu):
+    _temizle()
+    assert not kurulu.exists()
+
+
+def test_depodaki_kok_dosyalar_kaldirma_listesinde():
+    kok = updater.APP_DIR
+    adlar = {p.split("/")[0].lower() for p in subprocess.run(["git", "ls-files"], cwd=kok, capture_output=True,
+                                                             text=True, check=True).stdout.splitlines()}
+    assert adlar and adlar <= kaldirma.OURS | kaldirma.MAYBE_OURS
+
+
+def test_sessiz_kaldirma_verilere_dokunmaz(kurulu, monkeypatch):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    kaldirma.remove_data({})
+    assert os.path.isfile(os.path.join(kaldirma.DATA_DIR, "finans.db"))
+    monkeypatch.setattr(kaldirma, "DELETE_DATA", True)
+    kaldirma.remove_data({})
+    assert not os.path.exists(kaldirma.DATA_DIR)
+    yedek, = os.listdir(kaldirma.DOCS_DIR)                     # silmeden önce son yedek alındı
+    db = Database(os.path.join(kaldirma.DOCS_DIR, yedek))
+    assert [p["name"] for p in db.people()] == ["Beyto"]
+    db.close()
+
+
+def test_yedek_alinamazsa_veriler_silinmez(kurulu, monkeypatch):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    monkeypatch.setattr(kaldirma, "DELETE_DATA", True)
+    monkeypatch.setattr(kaldirma, "last_backup", lambda: (_ for _ in ()).throw(OSError("disk dolu")))
+    kaldirma.remove_data({})
+    assert os.path.isfile(os.path.join(kaldirma.DATA_DIR, "finans.db"))
+
+
+# ---------------------------------------------------------------- kurulum
+def test_kurulum_python_surumu(monkeypatch):
+    bat = (updater.APP_DIR / "Kurulum.bat").read_text(encoding="ascii")
+    assert f'set "PYMINOR={kurulum.EN_YENI[1]}"' in bat
+    for surum, uygun in (((3, 10), False), ((3, 11), True), (kurulum.EN_YENI, True), ((3, kurulum.EN_YENI[1] + 1), False)):
+        monkeypatch.setattr(kurulum.sys, "version_info", surum)
+        assert (kurulum.python_sorunu() == "") is uygun, surum
+
+
+def test_baslayalim_karti(tmp_path):
+    class Gizli:
+        sifre = None
+
+        def get(self, adres):
+            return self.sifre
+
+    db = Database(tmp_path / "b.db")
+    k = Kopru(db, Gizli())
+    basla = lambda: k.sayfa("buay", 2026, 12, {})["basla"]      # noqa: E731
+    assert basla() == {"gmail": False, "profil": False, "mail": False}
+    assert k.kaydet("profil", None, {"ad": "", "gelir": "45.000"})["hata"] == "Adını yaz."
+    assert "hata" in k.kaydet("profil", None, {"ad": "Ali", "gelir": "çok"}) and not db.get_setting("kullanici_adi")
+    assert k.kaydet("profil", None, {"ad": "Ali Veli", "gelir": "45.000"}) == {}
+    db.set_setting("gmail_adres", "a@example.com")
+    assert basla() == {"gmail": False, "profil": True, "mail": False}        # adres var ama şifre bu bilgisayarda yok
+    Gizli.sifre = "x"
+    db.set_setting("son_mail_cekme", "2026-12-08")
+    assert basla() is None
+    db.set_setting("son_mail_cekme", "")
+    assert basla() and k.ayar("basla_gizli", True) is None and basla() is None
+    db.close()
 
 
 def test_sutun_genisligi_hatirlanir(k):

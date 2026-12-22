@@ -15,6 +15,7 @@ import re
 import shutil
 import threading
 import traceback
+import webbrowser
 from datetime import date
 from pathlib import Path
 
@@ -313,7 +314,7 @@ class Kopru:
                      ["Ödeme", s.odeme, "senin payın: fatura, kredi vb.", ""],
                      ["Kalan", s.kalan, "ayrıca " + ", ".join(haric) if haric else "gelir − harcama − ödeme",
                       "iyi" if s.kalan >= 0 else "kotu"]],
-            "bu_ay": bu_ay, "ay_adi": month_label(y, m),
+            "bu_ay": bu_ay, "ay_adi": month_label(y, m), "basla": self._basla(),
             "uyarilar": takip.uyarilar(db, y, m, today),
             "etiketler": [list(r) for r in calc.tag_breakdown(db, y, m)],
             "gunler": gunler, "kisi_sec": self._kisi_sec("Ben"),
@@ -329,6 +330,17 @@ class Kopru:
                             [[_iso(d.due), d.description, f"{d.no}/{d.count}", d.amount] for d in s.dues],
                             para=(3,), tarih=(0,)),
         }
+
+    def _basla(self) -> dict | None:
+        """İlk kurulum adımları (Bu Ay'ın üstündeki kart): biten adım True. Hepsi bitince ya da kart gizlenince None."""
+        db = self._db
+        if db.get_setting("basla_gizli") == "1":
+            return None
+        adres = db.get_setting("gmail_adres")
+        adimlar = {"gmail": bool(adres and self._gizli.get(adres)),
+                   "profil": bool(db.get_setting("kullanici_adi") and int(db.get_setting("aylik_gelir", "0") or 0)),
+                   "mail": bool(db.get_setting("son_mail_cekme"))}
+        return None if all(adimlar.values()) else adimlar
 
     def _nakit(self) -> list[list]:
         """Bugünün parası: banka ve nakit (elle yazılan hesaplar dahil), açık hesap, kart borcu, toplam borcum."""
@@ -1319,14 +1331,16 @@ class Kopru:
 
     def _f_gmail(self, k, ek):
         db = self._db
-        return {"baslik": "Gmail bağlantısı", "kaydet": "Kaydet ve bağlantıyı test et", "alanlar": [
+        return {"baslik": "Gmail bağlantısı", "kaydet": "Kaydet ve bağlantıyı test et",
+                "dugme": ["Şifre sayfasını aç", "gmail_sifre_sayfasi"], "alanlar": [
             _a("adres", "Gmail adresi", db.get_setting("gmail_adres", ""), ipucu="ornek@gmail.com"),
             _a("sifre", "Uygulama şifresi", "", "sifre", ipucu="16 haneli uygulama şifresi (kaydedildiyse boş bırak)"),
             _a("gun", "İlk çekmede geriye (gün)", int(db.get_setting("ilk_cekme_gun", "90")), "sayi",
                enaz=7, encok=730)],
-            "not": "Uygulama şifresi nasıl alınır: Google Hesabı → Güvenlik → 2 Adımlı Doğrulama'yı aç → "
-                   "'Uygulama şifreleri' → isim olarak 'Finans Studio' yaz → çıkan 16 haneli şifreyi buraya "
-                   "yapıştır. Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır. Uygulama yalnızca okur, "
+            "not": "1. Google Hesabı → Güvenlik → 2 Adımlı Doğrulama'yı aç (açıksa geç).\n"
+                   "2. Aşağıdaki düğmeyle uygulama şifreleri sayfasını aç, isim olarak 'Finans Studio' yaz.\n"
+                   "3. Çıkan 16 haneli şifreyi buraya yapıştır. Bağlantı kurulunca mailler kendiliğinden çekilir.\n\n"
+                   "Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır. Uygulama yalnızca okur, "
                    "hiçbir maili değiştirmez."}
 
     def _k_gmail(self, k, d, ek):
@@ -1348,7 +1362,24 @@ class Kopru:
             imap_client.test_login(addr, pw)
         except imap_client.MailError as e:
             raise Hata(str(e)) from None
-        return {"mesaj": "Bağlantı başarılı. Şifre güvenli şekilde kaydedildi."}
+        return {"mesaj": "Bağlantı başarılı. Şifre güvenli şekilde kaydedildi.", "cek": True}      # cek: sayfa mailleri çeker
+
+    def gmail_sifre_sayfasi(self):
+        webbrowser.open("https://myaccount.google.com/apppasswords")
+
+    def _f_profil(self, k, ek):
+        db = self._db
+        return {"baslik": "Adın ve gelirin", "alanlar": [
+            _a("ad", "Adın", db.get_setting("kullanici_adi", ""), ipucu="Banka maillerindeki gibi ad soyad"),
+            _a("gelir", "Aylık net gelir (₺)", _yazi(int(db.get_setting("aylik_gelir", "0") or 0)), ipucu="ör. 45.000")],
+            "not": "Adın, kendi hesapların arasındaki havaleleri tanımak için ve paylaşım dosyalarında kullanılır. "
+                   "İkisini de sonra Ayarlar'dan değiştirebilirsin."}
+
+    def _k_profil(self, k, d, ek):
+        ad, gelir = _metin(d, "ad", "Adını yaz."), _tutar(d, "gelir")
+        self._db.set_setting("kullanici_adi", ad)
+        if gelir != int(self._db.get_setting("aylik_gelir", "0") or 0):
+            calc.gelir_yaz(self._db, gelir, date.today())
 
     # ================================================================ eylemler
     def kural_ekle(self, kalip, etiket):
@@ -1534,7 +1565,7 @@ class Kopru:
             except ValueError:
                 raise Hata("Geliri sayı olarak yaz.") from None
             return calc.gelir_yaz(db, deger, date.today())
-        elif anahtar in ("acilista_cek", "acilista_kur", "otomatik_excel", "otomatik_ogren", "menu_dar"):
+        elif anahtar in ("acilista_cek", "acilista_kur", "otomatik_excel", "otomatik_ogren", "menu_dar", "basla_gizli"):
             deger = "1" if deger else "0"
         elif anahtar not in SERBEST_AYAR:
             raise Hata(f"Bilinmeyen ayar: {anahtar}")
