@@ -374,7 +374,9 @@ def test_calistirici_sirasi(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows kısayolu")
-def test_kisayol_dosyasi_uzerine_yazilir(tmp_path):
+def test_kisayol_dosyasi_uzerine_yazilir(tmp_path, monkeypatch):
+    tazelendi = []
+    monkeypatch.setattr(kurulum, "simgeleri_tazele", lambda: tazelendi.append(1))
     lnk = tmp_path / "deneme.lnk"
     for ad in ("eski.exe", "yeni.exe"):
         (tmp_path / ad).touch()
@@ -382,6 +384,7 @@ def test_kisayol_dosyasi_uzerine_yazilir(tmp_path):
     oku = f"$k=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$k.TargetPath;$k.Arguments;$k.IconLocation"
     cikti = subprocess.run(["powershell", "-NoProfile", "-Command", oku], capture_output=True, text=True, timeout=60).stdout
     assert "yeni.exe" in cikti and "eski.exe" not in cikti and "run.py" in cikti and "simge.ico" in cikti
+    assert len(tazelendi) == 2       # yoksa Windows kısayolu sakladığı eski logoyla çizer
 
 
 def test_tasinan_panellerin_verisi_yeni_sayfada(k):
