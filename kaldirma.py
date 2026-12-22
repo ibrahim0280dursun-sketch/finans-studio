@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Finans Studio'yu kaldırır (Kaldir.bat çalıştırır; Ayarlar > Programı kaldır da bunu açar).
+"""Finans Studio'yu kaldırır (Kaldir.bat çalıştırır; Sistem > Programı kaldır da bunu açar).
 
 Kurulumun TERSİ sırayla (düzen RGB Studio'nun kaldırmasıyla aynı):
   1) Açık Finans Studio'yu kapatır.

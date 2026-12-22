@@ -13,6 +13,7 @@ const IKONLAR = {
   plan: "M3 17l6-6 4 4 8-8M15 7h6v6",
   varliklar: "M4 7h16v13H4zM4 7l11-4v4M20 11h-5a2.5 2.5 0 0 0 0 5h5",
   analiz: "M4 20h16M7 16v-5M12 16V5M17 16V9",
+  tema: "M12 3a9 9 0 0 0 0 18c1.6 0 2-1 1.6-2.1-.5-1.4.3-2.4 1.7-2.400H17a4 4 0 0 0 4-4C21 7 17 3 12 3M7.5 12h.01M9.5 7.5h.01M14.5 7.5h.01",
   ayarlar: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5",
 };
 const SAYFA = {};           // sayfalar.js doldurur
@@ -418,7 +419,7 @@ async function git(ad) {
     b.classList.toggle("secili", secili);
     b.setAttribute("aria-current", secili ? "page" : "false");
   });
-  $("ust").hidden = ekrani(ad)[0] === "ayarlar";       // ay seçici Ayarlar ve Tema'da işe yaramaz
+  $("ust").hidden = ["tema", "ayarlar"].includes(ad);       // ay seçici Tema ve Sistem'de işe yaramaz
   $("sayfa").scrollTop = 0;
   return yenile();
 }

@@ -111,7 +111,7 @@ METIN = {
     "varliklar": ("Varlıklar", "Neyin var, neyin borç, neye biriktiriyorsun.", {
         "Net servet": "Banka, nakit, döviz, altın ve alacaklar eksi kart, kredi, açık hesap ve diğer borçlar.",
         "Hesaplar": "Banka hesabın, kartlar ve açık hesap kendiliğinden gelir. Maili gelmeyen hesap ve cüzdandaki nakit elle eklenir.",
-        "Döviz ve altın": "Miktar elle girilir. Kurlar her açılışta internetten gelir; Ayarlar'dan kapatılırsa elle girilir.",
+        "Döviz ve altın": "Miktar elle girilir. Kurlar her açılışta internetten gelir; Sistem'den kapatılırsa elle girilir.",
         "Hedef birikim": "Hedef tutar ve vade yazılır; ayda ne kadar ayırman gerektiği ve maaşın yetip yetmediği hesaplanır."}),
     "analiz": ("Analiz", "Ayın yorumu ve karşılaştırmalar; yalnızca senin payın sayılır.", {
         "Bu ay ne oldu?": "Ayın öne çıkan değişiklikleri, cümle olarak.",
@@ -121,22 +121,23 @@ METIN = {
     "kesinti": ("Analiz: Kesintiler ve rapor", "Vergi, faiz, komisyon ve dışa aktarma.", {
         "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar.",
         "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir."}),
-    "ayarlar": ("Ayarlar", "Bağlantı, yedek ve güncelleme.", {
-        "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)": "Gmail adresi ve 16 haneli uygulama şifresi. Şifre Windows Kimlik Bilgisi Yöneticisi'nde durur. 'Baştan çek' son günlerin "
-            "maillerini yeniden okur; kayıtlar çift olmaz.",
-        "Genel": "Adın (kendi hesapların arasındaki havaleyi tanımak için de kullanılır) ve aylık gelirin. Maaş o ay bankadan kayıt olarak "
-            "geldiyse gelir iki kez sayılmaz.",
-        "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
-        "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
-        "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
-            "ikinci bir klasör seçersen her yedek oraya da kopyalanır. 'Programı kaldır' verilerini sormadan "
-            "silmez."}),
-    "tema": ("Ayarlar: Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
+    "tema": ("Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
         "Temalar": "Hazır temalar ve kendi temaların. Tıklanan hemen uygulanır. Yeni tema, kopyala, içe ve dışa aktar buradadır. Wallpaper Engine"
             " klasörü Steam'den bulunur ya da elle seçilir.",
         "Seçili tema": "Renkler (görünürlükleriyle), yazı tipi, köşeler, düğme animasyonları, kaydırıcı biçimleri, arka plan (düz, aurora, spektrum, "
             "Wallpaper Engine). Değişiklik ekranda hemen görünür; <b>Kaydet</b> kalıcı yapar, <b>Vazgeç</b> geri alır. Hazır tema "
             "değişmez, kaydedince kopyası oluşur."}),
+    "ayarlar": ("Sistem", "Bağlantı, yedek ve güncelleme.", {
+        "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)": "Gmail adresi ve 16 haneli uygulama şifresi. Şifre Windows Kimlik Bilgisi Yöneticisi'nde durur. 'Baştan çek' son günlerin "
+            "maillerini yeniden okur; kayıtlar çift olmaz.",
+        "Genel": "Adın (kendi hesapların arasındaki havaleyi tanımak için de kullanılır) ve aylık gelirin. Maaş o ay bankadan kayıt olarak "
+            "geldiyse gelir iki kez sayılmaz.",
+        "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
+        "Kısayol": "Programın kısayolunu masaüstüne koyar; varsa üstüne yazar.",
+        "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
+        "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
+            "ikinci bir klasör seçersen her yedek oraya da kopyalanır. 'Programı kaldır' verilerini sormadan "
+            "silmez."}),
 }
 EK = [("Kayda ya da güne tıklayınca", "buay", "document.querySelectorAll('.takvim .gun:not(.disi)')[%d].click()" % (date.today().day - 1),
        "Takvim penceresi: kişi kutusundan seçim hemen kaydedilir."),

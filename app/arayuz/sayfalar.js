@@ -691,6 +691,8 @@ SAYFA.ayarlar = v => {
       isaret("Uygulama açılınca döviz ve altın kurlarını internetten çek", "acilista_kur", v.acilista_kur)),
     kart("Kullanım kılavuzu", aciklama("Bütün sayfaları ve panelleri anlatan PDF."),
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
+    kart("Kısayol", aciklama("Varsa eskisinin üstüne yazılır."),
+      dizi(dugme("Masaüstüne kısayol oluştur", "ana", () => yap("masaustu_kisayolu")))),
     kart("Excel",
       dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
         isaret("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", "otomatik_excel", v.otomatik_excel))),

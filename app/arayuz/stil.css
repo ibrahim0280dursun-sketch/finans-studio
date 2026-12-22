@@ -21,7 +21,6 @@ body.dar #cek { padding-left: 0; padding-right: 0; }
 #ay { min-width: 9.5em; text-align: center; }
 .esnek { flex: 1; }
 #sayfa { flex: 1; padding: var(--bosluk) var(--bosluk) var(--bosluk) 0; overflow-y: auto; min-height: 0; }
-#sayfa > h1 { margin: 0 0 var(--bosluk); font-size: 1.5em; font-weight: 600; }
 
 .kart { min-width: 0; display: flex; flex-direction: column; }
 .kart > .dugme { align-self: flex-start; }

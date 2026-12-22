@@ -172,6 +172,7 @@ dialog.pencere .alt { display: flex; gap: 8px; justify-content: flex-end; align-
 dialog.pencere .alt .sol { margin-right: auto; }
 
 /* ---- Başlıklar ---- */
+#sayfa > h1 { margin: 0 0 var(--bosluk); font-size: 1.5em; font-weight: 600; }      /* sayfanın menüdeki adı */
 .kart > h2, .baslik-alt {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin: 0 0 14px; font-size: 1.12em; font-weight: 700;
 }
