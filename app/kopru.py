@@ -1681,6 +1681,16 @@ class Kopru:
         db.conn.execute("DELETE FROM settings WHERE key='son_mail_cekme'")
         db.conn.commit()
 
+    def masaustu_kisayolu(self):
+        """Kurulumun koyduğu kısayolun aynısını masaüstüne koyar; varsa üstüne yazar."""
+        import kurulum
+        hedef = kurulum.calistirici()
+        if not hedef:
+            raise Hata("Programın çalıştırıcısı bulunamadı. Kurulum.bat'ı bir kez çalıştır.")
+        if not kurulum.make_shortcut(kurulum.NAME + ".lnk", hedef, special="Desktop"):
+            raise Hata("Kısayol oluşturulamadı. Kurulum.bat'ı yeniden çalıştırarak da kısayol koyabilirsin.")
+        return {"mesaj": f"Masaüstüne '{kurulum.NAME}' kısayolu oluşturuldu."}
+
     def kaldir(self):
         """Kaldir.bat'ı ayrı pencerede açar; o, bu uygulamayı kapatıp adım adım sorar (onay sayfada alınır)."""
         import subprocess

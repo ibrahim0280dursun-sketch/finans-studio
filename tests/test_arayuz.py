@@ -338,3 +338,44 @@ def test_grafikler_hazir_ve_elle_girilen(k):
     assert calc.month_summary(k._db, 2026, 12) == ozet       # elle girilen grafik hesaplara karışmaz
     k.sil("grafik", [0])
     assert k.sayfa("grafikler", 2026, 12)["benim"] == []
+
+
+def test_masaustu_kisayolu(k, monkeypatch):
+    cagri = []
+    monkeypatch.setattr(kurulum, "calistirici", lambda: r"C:\x\Finans Studio.exe")
+    monkeypatch.setattr(kurulum, "make_shortcut", lambda *a, **b: cagri.append((a, b)) or True)
+    assert k.masaustu_kisayolu() == {"mesaj": "Masaüstüne 'Finans Studio' kısayolu oluşturuldu."}
+    assert cagri == [(("Finans Studio.lnk", r"C:\x\Finans Studio.exe"), {"special": "Desktop"})]
+
+
+def test_kisayol_olmazsa_hata_soylenir(k, monkeypatch):
+    cagri = []
+    monkeypatch.setattr(kurulum, "make_shortcut", lambda *a, **b: cagri.append(a) and False)
+    monkeypatch.setattr(kurulum, "calistirici", lambda: "")
+    assert "çalıştırıcısı bulunamadı" in k.masaustu_kisayolu()["hata"] and not cagri
+    monkeypatch.setattr(kurulum, "calistirici", lambda: "x.exe")
+    assert "oluşturulamadı" in k.masaustu_kisayolu()["hata"] and cagri
+
+
+def test_calistirici_sirasi(tmp_path, monkeypatch):
+    monkeypatch.setattr(kurulum, "RUNTIME", str(tmp_path))
+    monkeypatch.setattr(kurulum, "PYW", str(tmp_path / "pythonw.exe"))
+    exe, pyw = tmp_path / "Finans Studio.exe", tmp_path / "pythonw.exe"
+    exe.touch()
+    pyw.touch()
+    assert kurulum.calistirici() == str(exe)
+    exe.unlink()
+    assert kurulum.calistirici() == str(pyw)
+    pyw.unlink()
+    assert kurulum.calistirici() == ""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows kısayolu")
+def test_kisayol_dosyasi_uzerine_yazilir(tmp_path):
+    lnk = tmp_path / "deneme.lnk"
+    for ad in ("eski.exe", "yeni.exe"):
+        (tmp_path / ad).touch()
+        assert kurulum.make_shortcut(str(lnk), str(tmp_path / ad))
+    oku = f"$k=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$k.TargetPath;$k.Arguments;$k.IconLocation"
+    cikti = subprocess.run(["powershell", "-NoProfile", "-Command", oku], capture_output=True, text=True, timeout=60).stdout
+    assert "yeni.exe" in cikti and "eski.exe" not in cikti and "run.py" in cikti and "simge.ico" in cikti

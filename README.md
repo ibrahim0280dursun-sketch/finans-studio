@@ -38,7 +38,7 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Pro
 | **Varlıklar** | Net servet, hesaplar, döviz ve altın (kurlar açılışta internetten gelir, Sistem'den kapatılabilir), hedefler |
 | **Analiz** | *Özet:* yorumlar, sağlık puanı, maaş yeterliliği, aylık karşılaştırma. *Grafikler:* hazır pasta ve grafikler, **+ Yeni pasta / + Yeni grafik** ile kendi grafiğin. *Kesintiler ve rapor:* vergi ve faiz, Excel / CSV / PDF raporu |
 | **Tema** | Renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
-| **Sistem** | Gmail, gelir, kullanım kılavuzu, Excel, güncelleme, yedek, programı kaldır |
+| **Sistem** | Gmail, gelir, kullanım kılavuzu, masaüstü kısayolu, Excel, güncelleme, yedek, programı kaldır |
 
 ## Hesap mantığı
 

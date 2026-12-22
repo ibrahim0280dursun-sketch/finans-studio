@@ -133,6 +133,7 @@ METIN = {
         "Genel": "Adın (kendi hesapların arasındaki havaleyi tanımak için de kullanılır) ve aylık gelirin. Maaş o ay bankadan kayıt olarak "
             "geldiyse gelir iki kez sayılmaz.",
         "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
+        "Kısayol": "Programın kısayolunu masaüstüne koyar; varsa üstüne yazar.",
         "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
         "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
             "ikinci bir klasör seçersen her yedek oraya da kopyalanır. 'Programı kaldır' verilerini sormadan "

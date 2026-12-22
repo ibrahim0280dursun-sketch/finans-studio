@@ -313,6 +313,11 @@ def install_webview2():
     return True
 
 
+def calistirici():
+    """Kısayolun açacağı program: kurulumun hazırladığı exe, yoksa .venv'deki pythonw; ikisi de yoksa ""."""
+    return next((p for p in (os.path.join(RUNTIME, EXE_NAME), PYW) if os.path.isfile(p)), "")
+
+
 def make_shortcut(lnk, target, special=None):
     """Kısayol oluşturur. special ("Desktop" / "Programs"): lnk yalnızca dosya adıdır, klasör PowerShell içinde bulunur
     ("Masaüstü" / OneDrive gibi Türkçe karakterli yollar konsol kod sayfasında bozulmasın diye)."""
@@ -323,7 +328,8 @@ def make_shortcut(lnk, target, special=None):
           f"$s.IconLocation='{q(ICON)}';$s.Description='{NAME}';$s.Save()")
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
-                           capture_output=True, text=True, errors="replace", timeout=60)
+                           capture_output=True, text=True, errors="replace", timeout=60,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))      # uygulamadan çağrılınca siyah pencere açılmasın
     except Exception as e:
         line(f"     ({e})")
         return False
