@@ -6,7 +6,7 @@
 "use strict";
 
 // Yan yana seçenek düğmeleri. liste: ["a", "b"] ya da [{k, ad}]; seçili olan vurgulu.
-// Düğmeler satırı eşit paylaşır (stil.css: .dizi.esit); 6'dan çoksa dörderli satırlara bölünür.
+// Düğmeler satırı eşit paylaşır (ortak.css: .dizi.esit); 6'dan çoksa dörderli satırlara bölünür.
 function secenekler(liste, secili, tikla, sinif) {
   const d = el("div", "dizi esit");
   d.style.setProperty("--n", liste.length <= 6 ? liste.length : 4);
@@ -389,7 +389,8 @@ const temaSayfa = (() => {
     const basinca = secim(BASINCA, "basinca", k => { degis("basinca", k); basinca.goster(); });
     const cubuk = secim(SURGU, "cubuk", k => { degis("cubuk", k); cubuk.goster(); });
     const surgu = secim(SURGU, "surgu", k => { degis("surgu", k); surgu.goster(); });
-    const dene = el("div", "dizi"), satir = el("div", "satir"), bos = () => {};
+    const dene = el("div", "dizi esit"), satir = el("div", "satir"), bos = () => {};
+    dene.style.setProperty("--n", 5);
     dene.append(dugme("Ana düğme", "ana", bos), dugme("Düğme", "", bos), dugme("Seçili", "secili", bos), dugme("Kaydet", "onay", bos), dugme("Sil", "tehlike", bos));
     satir.append(el("span", "sira", "1"), el("span", "ad", "Örnek satır"), el("span", "hal kullanilan", "Kullanılıyor"));
     const duzen = el("div", "tema-sayfa");

@@ -56,6 +56,7 @@ function dugme(yazi, sinif, tikla) {
   return b;
 }
 function dizi(...ogeler) { const d = el("div", "dizi"); d.append(...ogeler); return d; }
+function esit(...dugmeler) { const d = dizi(...dugmeler); d.classList.add("esit"); d.style.setProperty("--n", dugmeler.length); return d; }      // satırı eşit paylaşır
 // Her panel alt kenarından uzatılabilir (panelleriHazirla); başlığı değişen panele ad verilir: kart({ baslik, ad }, ...)
 function kart(baslik, ...ogeler) {
   const k = el("section", "kart");
