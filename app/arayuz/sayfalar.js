@@ -401,13 +401,16 @@ SAYFA.varliklar = v => [
 SAYFA.kesinti = k => {
   const rapor = (yazi, tur) => dugme(yazi, "kucuk esboy", () => yap("rapor", yil, ay, tur));
   return [
+    kart("Rapor", aciklama("Analiz ekranının özeti. PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
+      dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
+    kart("Excel", aciklama("Ayın kayıtları, borçları ve kişi hareketleri, ayrı sayfalarda."),
+      dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
+        onayKutusu("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", k.otomatik_excel, a => yap("ayar", "otomatik_excel", a)))),
     kart("Vergi ve kesintiler",
       aciklama(k.brut ? `Maaş: brüt ${lira(k.brut)} − net ${lira(k.net)} = ayda ${lira(k.maas)} kesinti (%${Math.round(k.maas / k.brut * 100)}).` : "Maaş kesintisini görmek için brüt maaşını yaz."),
       dizi(dugme(k.brut ? "Brüt maaşı düzenle" : "Brüt maaşı yaz", "kucuk", () => formAc("brut"))),
       aciklama(`${k.yil} yılı işlemlerinde bulunan vergi, faiz ve komisyon: ${lira(k.toplam)}`),
       yan("genis-dar", tablo(k.satirlar, { ad: "kesinti", bos: "Kesinti bulunamadı" }), tablo(k.aylik, { ad: "kesinti_ay", bos: "Kesinti bulunamadı" }))),
-    kart("Rapor", aciklama("PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
-      dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
   ];
 };
 
@@ -693,9 +696,6 @@ SAYFA.ayarlar = v => {
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
     kart("Kısayol", aciklama("Varsa eskisinin üstüne yazılır."),
       dizi(dugme("Masaüstüne kısayol oluştur", "ana", () => yap("masaustu_kisayolu")))),
-    kart("Excel",
-      dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
-        isaret("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", "otomatik_excel", v.otomatik_excel))),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
       dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),
         dugme("Yedekten geri yükle", "esboy", geriYukle),

@@ -38,7 +38,7 @@ EKRANLAR = (("buay", "Bu Ay", (("buay", "Bu Ay"),)),
             ("borclar", "Borçlar", (("borclar", "Genel"), ("kartlar", "Kredi kartları"), ("krediler", "Krediler ve açık hesap"))),
             ("plan", "Plan", (("plan", "Nakit akışı"), ("takvim", "Takvim"), ("butce", "Bütçe ve abonelikler"))),
             ("varliklar", "Varlıklar", (("varliklar", "Varlıklar"),)),
-            ("analiz", "Analiz", (("analiz", "Özet"), ("grafikler", "Grafikler"), ("kesinti", "Kesintiler ve rapor"))),
+            ("analiz", "Analiz", (("analiz", "Özet"), ("grafikler", "Grafikler"), ("kesinti", "Rapor"))),
             ("tema", "Tema", (("tema", "Tema"),)),
             ("ayarlar", "Sistem", (("ayarlar", "Sistem"),)))
 SAYFALAR = tuple(s for _k, _ad, sekmeler in EKRANLAR for s in sekmeler)
@@ -52,7 +52,8 @@ FSTUDIO = ("Finans Studio paylaşım (*.fstudio)",)
 KILAVUZ = Path(__file__).resolve().parent / "kilavuz.pdf"
 # Başka sayfaya taşınan panel ve tabloların hatırlanan ölçüsü: eski adı -> yeni adı
 TASINAN = {"takvim:Taksitlerde tarih ve tutarlar": "borclar:Taksitlerde tarih ve tutarlar", "takvim:tarihler": "borclar:tarihler",
-           "borclar:Kart ekstreleri geçmişi": "kartlar:Kart ekstreleri geçmişi", "borclar:ekstreler": "kartlar:ekstreler"}
+           "borclar:Kart ekstreleri geçmişi": "kartlar:Kart ekstreleri geçmişi", "borclar:ekstreler": "kartlar:ekstreler",
+           "ayarlar:Excel": "kesinti:Excel"}
 BEN = "ben"        # Kişiler tablosunda kullanıcının kendi satırı
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
 
@@ -722,7 +723,8 @@ class Kopru:
 
     def _s_kesinti(self, y, m, sec):
         kes = analiz.kesintiler(self._db, y)
-        return {"yil": y, "toplam": kes["toplam"], "brut": kes["brut"], "net": kes["net"], "maas": kes["maas"], "aylik": _t(["Ay", "Toplam"], kes["aylik"], para=(1,)),
+        return {"otomatik_excel": self._db.get_setting("otomatik_excel", "1") == "1",
+                "yil": y, "toplam": kes["toplam"], "brut": kes["brut"], "net": kes["net"], "maas": kes["maas"], "aylik": _t(["Ay", "Toplam"], kes["aylik"], para=(1,)),
                 "satirlar": _t(["Tarih", "Açıklama", "Tür", "Tutar"], kes["satirlar"], para=(3,), tarih=(0,))}
 
     def _s_grafikler(self, y, m, sec):
@@ -786,7 +788,6 @@ class Kopru:
             "acilista_kur": db.get_setting("acilista_kur", "1") == "1",
             "ad": db.get_setting("kullanici_adi", ""),
             "gelir": _yazi(int(db.get_setting("aylik_gelir", "0") or 0)),
-            "otomatik_excel": db.get_setting("otomatik_excel", "1") == "1",
             "depo": db.get_setting("github_repo", updater.DEFAULT_REPO), "surum": VERSION,
             "yedek2": self._yedek2_durum(),
         }

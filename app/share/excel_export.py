@@ -117,7 +117,7 @@ def export_month(db: Database, year: int, month: int, path: Path) -> Path:
 
 
 def maybe_auto_export(db: Database, folder: Path, today: date | None = None) -> Path | None:
-    """Ayarlarda açıksa, yeni ay başladığında bir önceki ayı bir kez Excel'e aktarır."""
+    """Ayar açıksa, yeni ay başladığında bir önceki ayı bir kez Excel'e aktarır."""
     if db.get_setting("otomatik_excel", "1") != "1":
         return None
     today = today or date.today()

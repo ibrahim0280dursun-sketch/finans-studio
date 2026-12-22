@@ -118,9 +118,10 @@ METIN = {
         "Finansal sağlık puanı": "Birikim, borç yükü, bütçe gibi ölçütlerden 100 üzerinden puan ve nedeni.",
         "Maaş yeterliliği": "Maaşın taksit, kredi, fatura ve ortalama harcamayı karşılayıp karşılamadığı.",
         "Harcama karşılaştırması": "Etiket etiket bu ay ile önceki ayların farkı."}),
-    "kesinti": ("Analiz: Kesintiler ve rapor", "Vergi, faiz, komisyon ve dışa aktarma.", {
-        "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar.",
-        "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir."}),
+    "kesinti": ("Analiz: Rapor", "Dışa aktarma; vergi, faiz ve komisyon.", {
+        "Rapor": "Analizi Excel, CSV ya da yazdırılabilir sayfa olarak verir.",
+        "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
+        "Vergi ve kesintiler": "Brüt ve net maaş farkı ile kayıtlarda geçen vergi, faiz ve komisyonlar."}),
     "tema": ("Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
         "Temalar": "Hazır temalar ve kendi temaların. Tıklanan hemen uygulanır. Yeni tema, kopyala, içe ve dışa aktar buradadır. Wallpaper Engine"
             " klasörü Steam'den bulunur ya da elle seçilir.",
@@ -134,7 +135,6 @@ METIN = {
             "geldiyse gelir iki kez sayılmaz.",
         "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
         "Kısayol": "Programın kısayolunu masaüstüne koyar; varsa üstüne yazar.",
-        "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
         "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
             "ikinci bir klasör seçersen her yedek oraya da kopyalanır. 'Programı kaldır' verilerini sormadan "
             "silmez."}),

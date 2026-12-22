@@ -405,3 +405,13 @@ def test_tasinan_panelin_olcusu_korunur(k):
     assert k.durum()["sutunlar"] == {"kartlar:ekstreler": [90, 80]}
     k.panel("borclar:Taksitlerde tarih ve tutarlar", None)
     assert k.durum()["paneller"] == {"borclar:liste": 200}          # sıfırlanınca eskisi geri gelmez
+
+
+def test_excel_yalnizca_raporda(k):
+    assert k.sayfa("kesinti", 2026, 12)["otomatik_excel"] is True and "otomatik_excel" not in k.sayfa("ayarlar", 2026, 12)
+    k.ayar("otomatik_excel", False)
+    assert k.sayfa("kesinti", 2026, 12)["otomatik_excel"] is False
+    arayuz = Path(kurulum.APP_DIR, "app", "arayuz")
+    assert 'id="excel"' not in (arayuz / "index.html").read_text(encoding="utf-8")
+    assert '$("excel")' not in (arayuz / "kopru.js").read_text(encoding="utf-8")
+    assert (arayuz / "sayfalar.js").read_text(encoding="utf-8").count('yap("excel"') == 1

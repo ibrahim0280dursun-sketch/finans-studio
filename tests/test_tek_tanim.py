@@ -130,6 +130,7 @@ def test_her_sayfa_menude_bir_ekranda(db):
     from app.kopru import EKRANLAR, SAYFALAR
     assert [e[1] for e in EKRANLAR] == ["Bu Ay", "Kayıtlar", "Kişiler", "Borçlar", "Plan", "Varlıklar", "Analiz", "Tema", "Sistem"]
     assert dict(SAYFALAR)["ayarlar"] == "Sistem"          # kimlik değişmedi
+    assert dict(SAYFALAR)["kesinti"] == "Rapor"
     assert len(dict(SAYFALAR)) == len(SAYFALAR) and all(e[0] == e[2][0][0] for e in EKRANLAR)
 
 
