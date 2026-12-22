@@ -1,4 +1,7 @@
+import subprocess
+import sys
 from datetime import date
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -221,3 +224,8 @@ def test_bellek_kart_ve_kisi_hesabini_bayatlatmaz(db):
     assert calc.card_statuses(db)[0].used == 3000 and calc.person_entries(db)[0].amount == 3000
     db.delete_transaction(no)
     assert calc.card_statuses(db)[0].used == 0 and calc.person_entries(db) == []
+
+
+def test_acilista_excel_kutuphanesi_yuklenmez():
+    kod = "import sys, app.main; sys.exit('openpyxl' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", kod], cwd=Path(__file__).parents[1]).returncode == 0

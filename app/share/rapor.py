@@ -4,8 +4,6 @@ import csv
 import html
 from io import BytesIO, StringIO
 
-from openpyxl import Workbook
-
 from app.data import analiz, tahmin, takip
 from app.data.db import Database
 from app.data.money import fmt_tl, month_label
@@ -61,6 +59,7 @@ def uret(db: Database, y: int, m: int, tur: str) -> bytes:
     """tur: xlsx | csv | html"""
     bol = bolumler(db, y, m)
     if tur == "xlsx":
+        from openpyxl import Workbook       # açılışta değil, rapor istenince yüklenir
         wb = Workbook()
         wb.remove(wb.active)
         for baslik, sutunlar, satirlar in bol:
