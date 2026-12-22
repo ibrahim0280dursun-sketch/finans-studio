@@ -30,7 +30,7 @@ function kaydirici(etiket, enAz, enCok, deger, yaz, degis, bitti) {
   return s;
 }
 
-// Kaydırıcının dolu kısmı (stil.css: --dolu)
+// Kaydırıcının dolu kısmı (ortak.css: --dolu)
 function dolu(i) {
   const oran = (i.value - i.min) / ((i.max - i.min) || 1);
   i.style.setProperty("--dolu", oran * 100 + "%"); i.style.setProperty("--oran", oran);
@@ -105,7 +105,7 @@ function gorunumYaz(g) {
   temaYaz(g.tema);
   const [r, gr, b] = hexRgb(g.tema["--zemin"]);      // tarih seçici, kaydırma çubuğu gibi tarayıcının kendi parçaları
   document.documentElement.style.colorScheme = (0.299 * r + 0.587 * gr + 0.114 * b) / 255 > 0.55 ? "light" : "dark";
-  for (const k of ["ustune", "basinca", "cubuk", "surgu"]) document.body.dataset[k] = g[k];      // görünümleri stil.css sonunda: body[data-ustune=...] ...
+  for (const k of ["ustune", "basinca", "cubuk", "surgu"]) document.body.dataset[k] = g[k];      // görünümleri ortak.css sonunda: body[data-ustune=...] ...
   if (g.font_dosya) fontYukle(g.font, g.font_dosya);
   arkaplanYaz(g.arkaplan, g.duvar);
 }
@@ -124,7 +124,7 @@ function fontYukle(ad, adres) {
   f.load().catch(() => {});
 }
 
-// Hareketli arka plan (Tema sayfası): görünümü stil.css sonunda, body[data-arkaplan=...]
+// Hareketli arka plan (Tema sayfası): görünümü ortak.css sonunda, body[data-arkaplan=...]
 // "we": Wallpaper Engine'den seçilen duvar kağıdı (Python: _duvar); video oynar, scene'in yalnızca önizleme resmi var.
 function arkaplanYaz(ad, duvar) {
   document.body.dataset.arkaplan = ad;

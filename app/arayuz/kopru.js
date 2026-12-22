@@ -4,7 +4,7 @@
 
 const DEV = location.search.includes("dev");     // tools/arayuz_dene.py: pencere yerine tarayıcıda dener
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-// Menü simgeleri: 24×24 çizgi (SVG yolu), rengi yazıdan gelir (stil.css: .ikon svg)
+// Menü simgeleri: 24×24 çizgi (SVG yolu), rengi yazıdan gelir (ortak.css: .ikon svg)
 const IKONLAR = {
   buay: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4",
   kayitlar: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
