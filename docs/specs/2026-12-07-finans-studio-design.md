@@ -265,3 +265,9 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - Üç harfe kadar olan etiket kuralı yalnızca tek başına geçen kelimeye uyar (ŞOK, SOKAK değildir). Kesintilerde havale alıcısının adına bakılmaz.
 
 **Ekranlar** (önce her gün bakılanlar): Bu Ay · Kayıtlar (Tüm kayıtlar, Kontrol et, Etiketler ve kurallar) · Kişiler · Borçlar (Genel, Kredi kartları, Krediler ve açık hesap) · Plan (Nakit akışı, Takvim, Bütçe ve abonelikler) · Varlıklar · Analiz (Özet, Grafikler, Kesintiler ve rapor) · Ayarlar (Genel, Tema).
+
+## Ek (2026-12-22): kurulum ve kaldırma güvenliği, ilk açılış
+
+- **Kaldırma** klasörü topluca silmez; yalnızca programın bilinen adlarını siler, klasör ancak boş kalırsa gider. Veriler silinmeden önce son yedek önerilir; yedek alınamazsa silinmez. `--evet` varsayılan yanıtları kullanır (veriler kalır), verileri silmek için `--verileri-sil` gerekir.
+- **Kurulum** paketlerin desteklediği Python aralığını şart koşar; uygun olan yoksa sabit, denenmiş sürümü kurar (en yenisini değil).
+- **İlk açılış:** Bu Ay'da "Başlayalım" kartı (Gmail, ad ve gelir, ilk çekme, yedekten geri yükleme). Bitince ya da gizlenince kaybolur.

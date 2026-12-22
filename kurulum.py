@@ -4,7 +4,7 @@
 1) Program klasöründe sanal ortam (.venv) hazırlar ve gerekli paketleri oraya kurar; bilgisayardaki
    Python'a paket eklenmez, kaldırırken klasörle birlikte gider.
 2) Adı ve simgesi Finans Studio olan çalıştırıcıyı (.venv/calistir/Finans Studio.exe) hazırlar.
-3) Klasöre ve (sorarak) masaüstüne "Finans Studio" kısayolu koyar, programı açar.
+3) Klasöre, Başlat menüsüne ve (sorarak) masaüstüne "Finans Studio" kısayolu koyar, programı açar.
 Kurduklarını kurulum_kaydi.json'a yazar; Kaldir.bat (kaldirma.py) bunları ters sırayla kaldırır.
 """
 import ctypes
@@ -28,6 +28,18 @@ EXE_NAME = NAME + ".exe"
 BASE = sys.base_prefix                               # asıl Python klasörü
 RUNTIME = os.path.join(VENV, "calistir")             # Finans Studio.exe burada; .venv ile birlikte silinir
 ICON = os.path.join(APP_DIR, "app", "simge.ico")
+# Paketlerin (pywebview'in kullandığı pythonnet) desteklediği aralık. EN_YENI'yi pythonnet yeni sürümü destekleyince
+# artır; Kurulum.bat'taki PYMINOR ile aynı olmalı.
+EN_ESKI, EN_YENI = (3, 11), (3, 15)
+
+
+def python_sorunu():
+    """Bu Python kurulum için uygun değilse nedeni, uygunsa ""."""
+    if struct.calcsize("P") != 8:
+        return "32 bit Python kurulu; 64 bit Python gerekli."
+    if not EN_ESKI <= sys.version_info[:2] <= EN_YENI:
+        return "Python %d.%d ile %d.%d arası bir sürüm gerekli." % (EN_ESKI + EN_YENI)
+    return ""
 
 
 def record(key, value):
@@ -264,11 +276,11 @@ def build_runtime():
     return exe
 
 
-def make_shortcut(lnk, target, desktop=False):
-    """Kısayol oluşturur. desktop=True: lnk yalnızca dosya adıdır, masaüstü klasörü PowerShell içinde bulunur
+def make_shortcut(lnk, target, special=None):
+    """Kısayol oluşturur. special ("Desktop" / "Programs"): lnk yalnızca dosya adıdır, klasör PowerShell içinde bulunur
     ("Masaüstü" / OneDrive gibi Türkçe karakterli yollar konsol kod sayfasında bozulmasın diye)."""
     q = lambda p: str(p).replace("'", "''")      # noqa: E731
-    where = (f"(Join-Path ([Environment]::GetFolderPath('Desktop')) '{q(lnk)}')" if desktop else f"'{q(lnk)}'")
+    where = (f"(Join-Path ([Environment]::GetFolderPath('{special}')) '{q(lnk)}')" if special else f"'{q(lnk)}'")
     ps = ("$ErrorActionPreference='Stop';$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + where + ");"
           f"$s.TargetPath='{q(target)}';$s.Arguments='\"{q(SCRIPT)}\"';$s.WorkingDirectory='{q(APP_DIR)}';"
           f"$s.IconLocation='{q(ICON)}';$s.Description='{NAME}';$s.Save()")
@@ -288,12 +300,14 @@ def shortcuts(target):
     head("3/3  Kısayollar")
     ok = make_shortcut(os.path.join(APP_DIR, NAME + ".lnk"), target)
     line(f"  Klasöre '{NAME}' kısayolu " + ("kondu." if ok else "KONAMADI."))
+    ok = make_shortcut(NAME + ".lnk", target, special="Programs")
+    line("  Başlat menüsüne kısayol " + ("kondu." if ok else "KONAMADI."))
     try:
         ans = input("  Masaüstüne de kısayol koyayım mı? (E/h): ").strip().lower()
     except EOFError:
         ans = "e"
     if ans in ("", "e", "evet", "y"):
-        ok = make_shortcut(NAME + ".lnk", target, desktop=True)
+        ok = make_shortcut(NAME + ".lnk", target, special="Desktop")
         line("  Masaüstüne kısayol " + ("kondu." if ok else "KONAMADI."))
 
 
@@ -304,11 +318,8 @@ def main():
     if sys.platform != "win32":
         line("  Bu program sadece Windows'ta çalışır.")
         return 1
-    if struct.calcsize("P") != 8:
-        line("  32 bit Python kurulu. Lütfen python.org'dan 64 bit Python kurup tekrar dene.")
-        return 1
-    if sys.version_info < (3, 11):
-        line("  Python 3.11 veya daha yeni bir sürüm gerekli. python.org'dan güncel Python'u kur.")
+    if python_sorunu():
+        line(f"  {python_sorunu()} Kurulum.bat'ı çalıştır; uygun Python'u kendisi kurar.")
         return 1
     if "--python" in sys.argv[1:]:            # Kurulum.bat Python'u kendisi kurduysa
         i = sys.argv.index("--python")
@@ -335,6 +346,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--uygun" in sys.argv[1:]:             # Kurulum.bat bu Python'u kullanabilir mi diye sorar
+        sys.exit(1 if python_sorunu() else 0)
     try:
         code = main()
     except Exception as e:

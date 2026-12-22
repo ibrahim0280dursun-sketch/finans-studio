@@ -312,10 +312,28 @@ function kutular(liste_) {
   return ozet;
 }
 
+async function geriYukle() {
+  if (await onay("Mevcut veriler seçeceğin yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?", "Yedek seç")) yap("geri_yukle");
+}
+
+// İlk kurulum adımları: sıradaki adımın düğmesi renkli, bitenler ✓. Hepsi bitince Python göndermez.
+function baslaKarti(b) {
+  const sirada = ["gmail", "profil", "mail"].find(a => !b[a]);
+  const adim = (ad, no, yazi, f) => dugme((b[ad] ? "✓ " : no + ". ") + yazi, ad === sirada ? "ana" : "", f);
+  const d = dizi(adim("gmail", 1, "Gmail'i bağla", () => formAc("gmail")), adim("profil", 2, "Adını ve gelirini yaz", () => formAc("profil")),
+    adim("mail", 3, "Mailleri çek", () => mailCek(false)),
+    dugme("Yedekten geri yükle", "", geriYukle), dugme("Kullanım kılavuzu", "", () => yap("kilavuz")),
+    dugme("Bu kartı gizle", "", () => yap("ayar", "basla_gizli", true)));
+  d.classList.add("esit");
+  d.style.setProperty("--n", 3);
+  return kart("Başlayalım", aciklama("Üç adımda hazırsın; bitince bu kart kaybolur. Daha önce kullandıysan yedeğini geri yükleyebilirsin."), d);
+}
+
 SAYFA.buay = v => {
   // bakiye ve borçların geçmişi tutulmaz: başka aya bakarken o ayın rakamı sanılmasın
   const bugunku = v.bu_ay ? [] : [aciklama("Seçili ayın değil, bugünün durumu.")];
   return [
+    ...(v.basla ? [baslaKarti(v.basla)] : []),
     ...(v.bu_ay ? [kutular([...v.nakit, ...v.ozet])]
       : [el("div", "baslik-alt", v.ay_adi), kutular(v.ozet), el("div", "baslik-alt", "Bugünkü durum (seçili aya ait değil)"), kutular(v.nakit)]),
     ...(v.uyarilar.length ? [kart("Dikkat", ...v.uyarilar.map(u => el("p", "metin uyari", u)),
@@ -647,9 +665,6 @@ SAYFA.ayarlar = v => {
     if (!await onay(`Okunamayan mailler silinip son ${v.gun} günün mailleri yeniden çekilsin mi? Mevcut kayıtların çift olmaz.`, "Baştan çek")) return;
     await yap("bastan_cek");
     mailCek(false);
-  };
-  const geriYukle = async () => {
-    if (await onay("Mevcut veriler seçeceğin yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?", "Yedek seç")) yap("geri_yukle");
   };
   return [
     kart("Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)",

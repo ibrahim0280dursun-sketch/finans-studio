@@ -265,6 +265,10 @@ async function formAc(ad, kimlik = null, ek = {}) {
     hesap();
   }
   const kaydet = el("button", "dugme ana", f.kaydet || "Kaydet"), alt = el("div", "alt");
+  if (f.dugme) {       // [yazı, Kopru yöntemi]: üstte tam satır, altındaki ikisi eşit
+    alt.classList.add("esit");
+    alt.append(dugme(f.dugme[0], "tam", () => py(f.dugme[1]).catch(e => { hata.textContent = e.message; })));
+  }
   alt.append(dugme("Vazgeç", "", () => d.close()), kaydet);
   form.append(hata, alt);
   form.addEventListener("submit", async e => {
@@ -276,6 +280,7 @@ async function formAc(ad, kimlik = null, ek = {}) {
       d.close();
       if (r.mesaj) bildir(r.mesaj);
       await yenile();
+      if (r.cek) mailCek(false);
     } catch (err) { hata.textContent = err.message; kaydet.disabled = false; }
   });
   d.append(form);
