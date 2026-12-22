@@ -418,3 +418,66 @@ def test_excel_yalnizca_raporda(k):
     assert 'id="excel"' not in (arayuz / "index.html").read_text(encoding="utf-8")
     assert '$("excel")' not in (arayuz / "kopru.js").read_text(encoding="utf-8")
     assert (arayuz / "sayfalar.js").read_text(encoding="utf-8").count('yap("excel"') == 1
+
+
+def test_kapali_panel_hatirlanir(k):
+    assert k.durum()["katli"] == [] and k.durum()["ipucu"] == "soru"
+    k.katla("borclar:liste", True); k.katla("borclar:liste", True); k.katla("analiz:Net servet", True)
+    assert k.durum()["katli"] == ["borclar:liste", "analiz:Net servet"]
+    k.panel("borclar:liste", 300)
+    k.katla("borclar:liste", False)
+    assert k.durum()["katli"] == ["analiz:Net servet"] and k.durum()["paneller"] == {"borclar:liste": 300}
+    for bozuk in ("5", "null", "{", '{"a": 1}'):
+        k._db.set_setting("katli_paneller", bozuk)
+        assert k.durum()["katli"] == []
+
+
+def test_aciklama_bicimi(k):
+    k.ayar("ipucu", "gizli")
+    assert k.durum()["ipucu"] == "gizli"
+    assert "hata" in k.ayar("ipucu", "bozuk") and k.durum()["ipucu"] == "gizli"
+    k._db.set_setting("ipucu", "eski")
+    assert k.durum()["ipucu"] == "soru"
+
+
+def _dokum(db):
+    return list(db.conn.iterdump())
+
+
+def test_silme_geri_alinir(k):
+    """Bölünmüş ve mailden gelmiş kayıt; taksit, kart ve liste: hepsi olduğu gibi döner."""
+    db = k._db
+    i = db.add_transaction("2026-12-09", "TRENDYOL", 90000, card="1234", mail_id="m-1", source="mail")
+    db.set_splits(PAY_ISLEM, i, {1: 40000})
+    k.kaydet("beklenen", None, {"ad": "Prim", "tutar": "100", "tarih": "2026-12-20"})
+    for ad, _ in SAYFALAR:
+        k.sayfa(ad, 2026, 12)                # kartlar kendiliğinden eklenir: karşılaştırma bundan sonra
+    for tur, ids in (("islem", [i, 1]), ("borc", ["taksit:1", "kredi:1"]), ("kart", ["1234"]), ("beklenen", [0])):
+        once = _dokum(db)
+        assert k.sil(tur, ids) == {"geri": True} and _dokum(db) != once, tur
+        for ad, _ in SAYFALAR:               # sayfa çizmek geri almayı bozmaz
+            assert k.sayfa(ad, 2026, 12)["geri_al"] is True, (tur, ad)
+        assert "mesaj" in k.geri_al() and _dokum(db) == once, tur
+        assert k.sayfa("buay", 2026, 12)["geri_al"] is False
+    assert db.get_transaction_by_mail("m-1")["amount_kurus"] == 90000      # bellekteki eski sonuç kalmadı
+    assert "hata" in k.geri_al()
+
+
+def test_arada_yazilirsa_geri_alinmaz(k):
+    k.sil("islem", [1])
+    yeni = k._db.add_transaction("2026-12-10", "YENI", 100)
+    assert k.sayfa("buay", 2026, 12)["geri_al"] is False
+    assert "hata" in k.geri_al() and [r["description"] for r in k._db.conn.execute("SELECT description FROM transactions WHERE id IN (1, ?)", (yeni,))] == ["YENI"]
+    k.sil("islem", [yeni])
+    k.katla("buay:Dikkat", True)
+    assert "hata" in k.geri_al()
+
+
+def test_geri_alma_suresi_dolar(k, monkeypatch):
+    k.sil("islem", [1])
+    monkeypatch.setattr("app.kopru.time.monotonic", lambda: 1e12)
+    assert k.sayfa("buay", 2026, 12)["geri_al"] is False and "hata" in k.geri_al() and k._geri is None
+
+
+def test_bos_silme_geri_alma_sunmaz(k):
+    assert not k.sil("islem", []) and not k.sil("islem", [None]) and k._geri is None

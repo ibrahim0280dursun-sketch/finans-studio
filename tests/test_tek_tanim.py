@@ -146,3 +146,38 @@ def test_her_panelin_basligi_var():
     assert 'kart(""' not in js
     for ad in ("Taksitler ve krediler", "Krediler", "Kişiler", "Kayıtlar"):       # kayıt adı "liste": uzatılmış boy kaybolmasın
         assert f'kart({{ baslik: "{ad}", ad: "liste" }}' in js, ad
+
+
+ARAYUZ = Path(__file__).resolve().parents[1] / "app" / "arayuz"
+
+
+def test_uyari_panelleri_kapanmaz():
+    js = (ARAYUZ / "sayfalar.js").read_text(encoding="utf-8")
+    for ad in ("Dikkat", "Başlayalım"):
+        assert f'kart({{ baslik: "{ad}", hepAcik: true }}' in js, ad
+
+
+def test_durum_ve_sinir_yazilari_soru_isaretinde_degil():
+    """Gizli seçilince rakam, durum ve sınır yazısı kaybolmasın: ipucu() yalnızca sabit yazı alır."""
+    js = "".join((ARAYUZ / ad).read_text(encoding="utf-8") for ad in ("sayfalar.js", "tema.js"))
+    cagri = len(re.findall(r"(?<![\w.])ipucu\(", js))
+    ipuclari = re.findall(r'(?<![\w.])ipucu\(\s*("(?:[^"\\]|\\.)*"(?:\s*\+\s*"(?:[^"\\]|\\.)*")*)\)', js)
+    assert len(ipuclari) == cagri >= 24
+    for gorunur in ("Tahminidir", "Hiçbir şey kaydedilmez", "bugünün durumu", "hesaba katılmadı", "ayına göre", "henüz bitmedi", "kur girilmedi"):
+        assert gorunur in js and not [i for i in ipuclari if gorunur in i], gorunur
+
+
+def test_aramadaki_her_panel_var():
+    """kopru.js ARAMA: [sayfa, panel, eş anlamlılar]; panel o sayfanın kodunda bulunur, yeni panel de aramaya yazılır."""
+    from app.kopru import SAYFALAR
+    js, kopru = ((ARAYUZ / ad).read_text(encoding="utf-8") for ad in ("sayfalar.js", "kopru.js"))
+    arama = re.findall(r'^  \["(\w+)", "([^"]*)", "([^"]*)"\]', re.search(r"const ARAMA = \[(.*?)\n\];", kopru, re.S)[1], re.M)
+    parca = re.split(r"\nSAYFA\.(\w+) = ", js)
+    kod = dict(zip(parca[1::2], parca[2::2]))
+    kod["tema"] = (ARAYUZ / "tema.js").read_text(encoding="utf-8")
+    assert {s for s, _, _ in arama} == set(dict(SAYFALAR)) == set(kod)
+    for sayfa, panel, _ in arama:
+        assert not panel or f'"{panel}"' in kod[sayfa], (sayfa, panel)
+    for sayfa, govde in kod.items():
+        for a, b in re.findall(r'(?<![\w.])kart\((?:"([^"]+)"|\{ baslik: "([^"]+)")', govde):
+            assert (a or b) in {p for s, p, _ in arama if s == sayfa} | {"Dikkat", "Başlayalım"}, (sayfa, a or b)

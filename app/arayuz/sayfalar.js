@@ -227,8 +227,8 @@ SAYFA.plan = v => {
   return [
     kart("Nakit akışı tahmini",
       buyuk(`${son[0]} sonunda elinde tahmini ${lira(son[1])}`, son[1] < 0 ? "kotu" : ""),
-      ...(a.hesap_var ? [] : [aciklama("Banka ve nakit bakiyeni yazmadığın için tahmin 0 ₺'den başlıyor. Varlıklar > Hesaplar'dan ekle.")]),
-      ...(a.gelir ? [] : [aciklama("Aylık gelir yazılmamış; maaş hesaba katılmadı.")]),
+      ...(a.hesap_var ? [] : [aciklama("Banka ve nakit bakiyeni yazmadığın için tahmin 0 ₺'den başlıyor."), dizi(dugme("+ Banka / nakit", "kucuk", () => formAc("hesap")))]),
+      ...(a.gelir ? [] : [aciklama("Aylık gelir yazılmamış; maaş hesaba katılmadı. Aşağıdaki \"Maaş ve maaş günü\" ile yaz.")]),
       grafik(a.seri, "Ay sonunda elde kalan tahmini para"),
       tablo(a.tablo, { ad: "akis" }),
       aciklama(`Başlangıç: banka ve nakitten birikmiş kart borcu düşülünce ${lira(a.baslangic)}. Bu ayın yalnızca kalan günleri sayılır. `
@@ -238,7 +238,7 @@ SAYFA.plan = v => {
       kart("Senaryo: bunu alırsam?", aciklama("Hiçbir şey kaydedilmez, yalnızca sonraki 6 ay hesaplanır."),
         ...deneme("senaryo", [{ ad: "ad", etiket: "Ne alıyorsun?", ipucu: "ör. Telefon" }, { ad: "tutar", etiket: "Tutar (₺)", ipucu: "ör. 25.000" },
           { ad: "taksit", etiket: "Taksit sayısı", tur: "sayi", enaz: 1, encok: 60 }, { ad: "tarih", etiket: "İlk taksit", tur: "tarih", deger: D.bugun }], "Dene")),
-      kart("Beklenen gelirler", ...liste("beklenen", v.beklenenler, "+ Beklenen gelir", "Beklenen gelir yok"))),
+      kart("Beklenen gelirler", ...liste("beklenen", v.beklenenler, "+ Beklenen gelir", "Beklenen gelir yok. İkramiye gibi bir kez gelecek parayı ekle; tahmine girer."))),
   ];
 };
 
@@ -249,11 +249,12 @@ SAYFA.takvim = v => {
   const netYaz = l => { const n = l.reduce((x, k) => x + (k.sayilan ? k.tutar : 0), 0); return n ? (n > 0 ? "+" : "−") + kisaPara(Math.abs(n)) : ""; };
   return [
     kart("Finansal takvim",
-      aciklama(`Bu ay para girişi ${lira(t.giris)}, çıkışı ${lira(t.cikis)}. Kartla yapılan harcama ve taksitin parası kartın son ödeme gününde çıkar. Kutunun köşesi o günün net para hareketidir.`),
+      aciklama(`Bu ay para girişi ${lira(t.giris)}, çıkışı ${lira(t.cikis)}.`),
+      ipucu("Kartla yapılan harcama ve taksitin parası kartın son ödeme gününde çıkar. Kutunun köşesi o günün net para hareketidir."),
       ayTakvimi(gunler, netYaz)),
     kart("Takvimdeki hareketlerin listesi", tablo(t.tablo, { ad: "takvim", bos: "Bu ay için kayıt yok" })),
     kart("Nakit nereye gitti?", pasta(v.nakit_dagilim, "Nakit çıkışı"),
-      aciklama("Hesabından ve cebinden çıkan para. Kredi kartıyla harcama burada değil, kart ödemesi olarak görünür.")),
+      ipucu("Hesabından ve cebinden çıkan para. Kredi kartıyla harcama burada değil, kart ödemesi olarak görünür.")),
   ];
 };
 
@@ -266,9 +267,9 @@ SAYFA.butce = v => {
     return s;
   });
   return [
-    kart("Kategori bütçeleri", ...butceler, ...liste("butce", v.butce_tablo, "+ Bütçe", "Henüz bütçe yok")),
+    kart("Kategori bütçeleri", ...butceler, ...liste("butce", v.butce_tablo, "+ Bütçe", "Henüz bütçe yok. Bir etikete aylık sınır koy; yaklaşınca Bu Ay'da uyarı çıkar.")),
     kart("Abonelikler ve düzenli ödemeler", aciklama(`Yıllık toplam ${lira(v.abonelikler.yillik)}.`),
-      ...liste("abonelik", v.abonelikler.tablo, "+ Abonelik", "Henüz abonelik yok"),
+      ...liste("abonelik", v.abonelikler.tablo, "+ Abonelik", "Henüz abonelik yok. Ekle; zam gelirse ya da ödeme görünmezse haber verilir."),
       ...(v.abonelikler.oneriler.length ? [aciklama("Her ay bir kez gelen ödemeler bulundu. Abonelik mi?")] : []),
       ...v.abonelikler.oneriler.map(o => dizi(el("span", "metin", `${o.kalip}: ${lira(o.tutar)}, son aylarda ${o.adet} kez`),
         dugme("Ekle", "ana kucuk", () => formAc("abonelik", null, { kalip: o.kalip, tutar: o.tutar, tarih: o.tarih })),
@@ -290,16 +291,17 @@ SAYFA.kontrol = (v, S) => {
   const mail = f => () => S.mail != null ? f(S.mail) : bildir("İncelenecek mail yok.", "kotu");
   return [
     kart("İncelenecek mailler",
-      aciklama("Uygulamanın otomatik okuyamadığı banka mailleri. İşleme çevir ya da yoksay."),
+      ipucu("Uygulamanın otomatik okuyamadığı banka mailleri. İşleme çevir ya da yoksay."),
       dizi(dugme("İşleme çevir", "ana kucuk", mail(id => formAc("islem", null, { mail: id }))),
         dugme("Yoksay", "tehlike kucuk", mail(id => yap("mail_yoksay", id)))),
       yan("", tablo(v.mailler, { ad: "mailler", sec: "mail", bos: "İncelenecek mail yok" }), el("pre", "metin", v.mail_metni))),
     kart("Kontrol edilecek kayıtlar",
-      ...(v.supheliler.length ? [] : [aciklama("Bu ay şüpheli kayıt yok. Aynı mail iki kez gelirse zaten kaydedilmez.")]),
+      ...(v.supheliler.length ? [] : [aciklama("Bu ay şüpheli kayıt yok.")]),
+      ipucu("Aynı mail iki kez gelirse zaten kaydedilmez; burada elle iki kez yazılmış ya da tutarı alışılmadık olabilecek kayıtlar çıkar."),
       ...v.supheliler.map(s => kimlikli("supheli-" + s.id, dizi(el("span", "metin", `${supheli[s.tur]}: ${tarih(s.tarih)} ${s.ad}, ${lira(s.tutar)}. ${s.neden}.`),
         dugme("Sorun yok", "kucuk", () => yap("yoksay", `${s.tur}:${s.id}`)),
         dugme("Kaydı sil", "tehlike kucuk", () => silSor("islem", [s.id], `${s.ad} (${lira(s.tutar)}) kaydı silinsin mi?`)))))),
-    kart("İade ve iptal", ...liste("iade", v.iadeler, "+ İade bekliyorum", "Beklenen iade yok"),
+    kart("İade ve iptal", ...liste("iade", v.iadeler, "+ İade bekliyorum", "Beklenen iade yok. Bir ürünü iade ettiysen ekle, parası gelince eşleşir."),
       ...v.iptaller.map(p => kimlikli("iptal-" + p.id, dizi(el("span", "metin", `${p.ad} için iade geldi ama ${lira(p.kalan)} taksiti sürüyor. İptal edildiyse planı sil.`),
         dugme("Planı sil", "tehlike kucuk", () => silSor("taksit", [p.id], `${p.ad} taksit planı silinsin mi?`)),
         dugme("Taksit sürüyor", "kucuk", () => yap("yoksay", "plan:" + p.id))))),
@@ -332,7 +334,7 @@ function baslaKarti(b) {
     dugme("Yedekten geri yükle", "", geriYukle), dugme("Kullanım kılavuzu", "", () => yap("kilavuz")),
     dugme("Bu kartı gizle", "", () => yap("ayar", "basla_gizli", true)));
   d.style.setProperty("--n", 3);
-  return kart("Başlayalım", aciklama("Üç adımda hazırsın; bitince bu kart kaybolur. Daha önce kullandıysan yedeğini geri yükleyebilirsin."), d);
+  return kart({ baslik: "Başlayalım", hepAcik: true }, aciklama("Üç adımda hazırsın; bitince bu kart kaybolur. Daha önce kullandıysan yedeğini geri yükleyebilirsin."), d);
 }
 
 SAYFA.buay = v => {
@@ -342,24 +344,24 @@ SAYFA.buay = v => {
     ...(v.basla ? [baslaKarti(v.basla)] : []),
     ...(v.bu_ay ? [kutular([...v.nakit, ...v.ozet])]
       : [el("div", "baslik-alt", v.ay_adi), kutular(v.ozet), el("div", "baslik-alt", "Bugünkü durum (seçili aya ait değil)"), kutular(v.nakit)]),
-    ...(v.uyarilar.length ? [kart("Dikkat", ...v.uyarilar.map(([yazi, sayfa, ad, kimlik]) => {
+    ...(v.uyarilar.length ? [kart({ baslik: "Dikkat", hepAcik: true }, ...v.uyarilar.map(([yazi, sayfa, ad, kimlik]) => {
       const s = el("div", "uyari-satir");
       s.append(el("p", "metin uyari", yazi), dugme(UYARI_AC[ad] || "Kaydı aç", "kucuk", () => uyariAc(sayfa, ad, kimlik)));
       return s;
     }))] : []),
     kart("Takvim: gün gün harcama",
-      aciklama("Güne ya da kayda tıkla: kişiye ata, böl, düzenle. Köşedeki sayı o gün senin payına düşen harcama ve ödemedir; soluk kayıtlar bu toplama girmez."),
+      ipucu("Güne ya da kayda tıkla: kişiye ata, böl, düzenle. Köşedeki sayı o gün senin payına düşen harcama ve ödemedir; soluk kayıtlar bu toplama girmez."),
       ayTakvimi(v.gunler, l => { const t = l.reduce((x, k) => x + k.sayilan, 0); return t ? kisaPara(t) + " ₺" : ""; }, v.kisi_sec)),
     yan("",
       kart("Harcamalar nereye gitti?", pasta(v.etiketler.map(([ad, renk, t]) => [ad, t, renk]), "Harcamalar"),
-        aciklama("Harcama ve ödemelerde senin payın. Öteki grafikler: Analiz → Grafikler.")),
+        ipucu("Harcama ve ödemelerde senin payın. Öteki grafikler: Analiz → Grafikler.")),
       kart("Kişiler bu ay",
         dizi(dugme("+ Para verdim", "ana kucuk", () => formAc("hareket", null, { tur: "verdim" })),
           dugme("+ Geri aldım", "kucuk", () => formAc("hareket", null, { tur: "aldim" }))),
         ...(v.bu_ay ? [] : [aciklama("\"Ben\" satırının toplam borcu bugünün durumudur.")]),
         tablo(v.kisiler, { ad: "kisiler", cift: dokumAc, dugme: ["Sağlama", dokumAc] }))),
-    kart("Kart ekstreleri (ödenecek)", ...bugunku, tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi" })),
-    kart("Bu ay düşen taksit ve krediler", tablo(v.taksitler, { ad: "taksitler" })),
+    kart("Kart ekstreleri (ödenecek)", ...bugunku, tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi. Ekstre maili gelince burada görünür." })),
+    kart("Bu ay düşen taksit ve krediler", tablo(v.taksitler, { ad: "taksitler", bos: "Bu ay düşen taksit ya da kredi yok" })),
   ];
 };
 
@@ -372,9 +374,10 @@ SAYFA.analiz = v => {
       kart("Finansal sağlık puanı", buyuk(s.puan == null ? "Hesaplanamadı" : `${s.puan} / 100`, s.puan == null ? "" : s.puan >= 70 ? "iyi" : s.puan < 40 ? "kotu" : ""),
         ...(s.mesaj ? [aciklama(s.mesaj)] : [tablo(s.tablo, { ad: "saglik" })])),
       kart("Maaş yeterliliği", buyuk(m.oran == null ? (m.gelir ? "Kayıt yok" : "Gelir yazılmamış") : `Maaş ${m.durum}: yük %${m.oran}`, renk),
+        ...(m.gelir ? [] : [dizi(dugme("Aylık geliri yaz", "ana kucuk", () => formAc("maas")))]),
         aciklama(`Gelir ${lira(m.gelir)} − taksit ve kredi ${lira(m.taksit_kredi)} − fatura ${lira(m.fatura)} − harcama ${lira(m.degisken)} = ${lira(m.kalan)}`),
         aciklama(m.durum === "kayıt yok" ? "Bu ayda ve önceki üç ayda kayıt yok." : m.gecmis_ay ? `Fatura ve harcama, kaydı olan son ${m.gecmis_ay} ayın ortalamasıdır.` : "Önceki aylarda kayıt yok; bu ayın harcaması kullanıldı."),
-        aciklama("Yalnızca senin payın sayılır; kişilere atanan ve bölünen kısım hariç."))),
+        ipucu("Yalnızca senin payın sayılır; kişilere atanan ve bölünen kısım hariç."))),
     kart("Harcama karşılaştırması", ...(v.ay_suruyor ? [aciklama("Bu ay henüz bitmedi; değişim ay sonuna kadar yükselir.")] : []),
       tablo(v.karsilastirma, { ad: "karsilastirma", bos: "Karşılaştıracak harcama yok" })),
   ];
@@ -387,23 +390,23 @@ SAYFA.varliklar = v => [
       ...(v.servet.faizli ? [aciklama(`${v.servet.faizli} kredide çekilen tutar yazılmadığı için borç faiziyle sayıldı. Borçlar → Krediler'den yazabilirsin.`)] : []),
       tablo(v.servet.tablo, { ad: "servet", bos: "Kayıt yok" })),
     kart("Hesaplar", buyuk(lira(v.hesaplar.toplam), v.hesaplar.toplam < 0 ? "kotu" : ""),
-      aciklama("Banka ve nakitten kart ve avans borcu düşülmüş hali. Kartlar kendi ekranından gelir; bakiyeler elle güncellenir."),
-      ...liste("hesap", v.hesaplar.tablo, "+ Banka / nakit", "Henüz hesap yok"))),
+      ipucu("Banka ve nakitten kart ve avans borcu düşülmüş hali. Kartlar kendi ekranından gelir; bakiyeler elle güncellenir."),
+      ...liste("hesap", v.hesaplar.tablo, "+ Banka / nakit", "Henüz hesap yok. Bankadaki ve cebindeki parayı ekle."))),
   yan("",
     kart("Döviz ve altın", buyuk(lira(v.varliklar.toplam)),
       aciklama(v.varliklar.kurlar.map(([, ad, kur]) => `${ad}: ${kur ? lira(kur) : "kur girilmedi"}`).join(" · ")),
       aciklama(v.varliklar.kur_zamani ? `Kurlar internetten geldi: ${v.varliklar.kur_zamani.replace(/^(\d+)-(\d+)-(\d+)/, "$3.$2.$1")}` : "Kurlar elle girildi."),
-      ...liste("varlik", v.varliklar.tablo, "+ Varlık", "Henüz varlık yok"), dugme("Kurları güncelle", "kucuk", () => formAc("kurlar"))),
-    kart("Hedef birikim", aciklama(`Maaştan bu ay kalması beklenen: ${lira(v.hedefler.beklenen)}. Hedefler sırayla bu paradan karşılanır.`),
-      ...liste("hedef", v.hedefler.tablo, "+ Hedef", "Henüz hedef yok"))),
+      ...liste("varlik", v.varliklar.tablo, "+ Varlık", "Henüz varlık yok. Elindeki döviz ya da altının miktarını ekle."), dugme("Kurları güncelle", "kucuk", () => formAc("kurlar"))),
+    kart("Hedef birikim", aciklama(`Maaştan bu ay kalması beklenen: ${lira(v.hedefler.beklenen)}.`), ipucu("Hedefler sırayla bu paradan karşılanır."),
+      ...liste("hedef", v.hedefler.tablo, "+ Hedef", "Henüz hedef yok. Tutarını ve tarihini yaz; ayda ne kadar ayıracağın hesaplanır."))),
 ];
 
 SAYFA.kesinti = k => {
   const rapor = (yazi, tur) => dugme(yazi, "kucuk esboy", () => yap("rapor", yil, ay, tur));
   return [
-    kart("Rapor", aciklama("Analiz ekranının özeti. PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
+    kart("Rapor", ipucu("Analiz ekranının özeti. PDF için yazdırılabilir raporu açıp Yazdır, PDF olarak kaydet de."),
       dizi(rapor("Excel", "xlsx"), rapor("CSV", "csv"), rapor("Yazdırılabilir rapor (PDF)", "html"))),
-    kart("Excel", aciklama("Ayın kayıtları, borçları ve kişi hareketleri, ayrı sayfalarda."),
+    kart("Excel", ipucu("Ayın kayıtları, borçları ve kişi hareketleri, ayrı sayfalarda."),
       dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
         onayKutusu("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", k.otomatik_excel, a => yap("ayar", "otomatik_excel", a)))),
     kart("Vergi ve kesintiler",
@@ -482,7 +485,7 @@ SAYFA.grafikler = (v, S) => {
   const benim = v.benim.map((g, i) => kart({ baslik: g.ad, ad: "benim:" + g.ad }, ...cizim(g.tur, g.satirlar, g.ad),
     esit(dugme("Düzenle", "kucuk", () => grafikDuzenle(v.turler, g, i)), dugme("Sil", "tehlike kucuk", () => silSor("grafik", [i], `${g.ad} grafiği silinsin mi?`)))));
   return [
-    kart("Kendi grafiklerin", aciklama("Verileri sen yazarsın; banka kayıtlarını ve toplamları değiştirmez. Aşağıdaki hazır grafikleri de kopyalayıp düzenleyebilirsin."),
+    kart("Kendi grafiklerin", ipucu("Verileri sen yazarsın; banka kayıtlarını ve toplamları değiştirmez. Aşağıdaki hazır grafikleri de kopyalayıp düzenleyebilirsin."),
       esit(yeni("+ Yeni pasta", "pasta"), yeni("+ Yeni grafik", "sutun"))),
     ...ikili(benim), ...ikili(hazir),
   ];
@@ -491,7 +494,7 @@ SAYFA.grafikler = (v, S) => {
 SAYFA.borclar = (v, S) => {
   const duzenle = id => formAc(...borcBol(id));
   const bol = id => { const [t, i] = borcBol(id); formAc("bol", i, { hedef: t }); };
-  const borclar = tablo(v.borclar, { ad: "borclar", cift: duzenle, bos: "Taksit ya da kredi yok" });
+  const borclar = tablo(v.borclar, { ad: "borclar", cift: duzenle, bos: "Henüz taksit ya da kredi yok", ilk: ["+ Taksitli alışveriş", () => formAc("taksit")] });
   const ayT = tablo(v.ay, { ad: "ay", cift: bol });
   const sonuc = el("p", "metin", hesapGirdi.sonuc || "");
   const giris = (ad, a) => {
@@ -513,7 +516,7 @@ SAYFA.borclar = (v, S) => {
     kart({ baslik: "Taksitler ve krediler", ad: "liste" }, borclar),
     yan("genis-dar",
       kart("Önümüzdeki 12 ay",
-        el("p", "aciklama", "Kişi sütunları o aya düşen taksit/kredi paylarıdır. Bir aya tıkla, o ay ödenecekleri aşağıda gör."),
+        ipucu("Kişi sütunları o aya düşen taksit/kredi paylarıdır. Bir aya tıkla, o ay ödenecekleri aşağıda gör."),
         tablo(v.plan, { ad: "plan", sec: "ay" })),
       kart("Hesaplayıcı (bilinmeyen tarih / tutar)",
         giris("aylik", { etiket: "Aylık", ipucu: "aylık taksit" }), giris("toplam", { etiket: "Toplam", ipucu: "toplam tutar" }),
@@ -525,9 +528,10 @@ SAYFA.borclar = (v, S) => {
     kart({ baslik: v.ay_baslik, ad: "ay odemeleri" },
       dizi(dugme("Kişilere böl (aylık)", "ana kucuk", () => { const s = seciliSatirlar(ayT, "Önce listeden bir ödeme seç."); if (s) bol(s[0]); })),
       ayT, el("p", "aciklama", v.ay_ozet)),
-    kart("Taksitlerde tarih ve tutarlar", aciklama(`${AYLAR[ay - 1]} ${yil} ayına göre. Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz.`),
+    kart("Taksitlerde tarih ve tutarlar", aciklama(`${AYLAR[ay - 1]} ${yil} ayına göre.`),
+      ipucu("Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz."),
       tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
-    kart("Borcun azalışı", aciklama("Ay sonlarında kalan toplam taksit ve kredi ödemesi."), grafik(v.azalma, "Kalan borç", 0)),
+    kart("Borcun azalışı", ipucu("Ay sonlarında kalan toplam taksit ve kredi ödemesi."), grafik(v.azalma, "Kalan borç", 0)),
   ];
 };
 
@@ -543,7 +547,7 @@ SAYFA.kartlar = (v, S) => {
       dugme("Kartı düzenle / limit gir", "", kartla(no => formAc("kart", no))),
       dugme("+ Borç ödedim", "ana", () => formAc("kart_odeme", null, { kart: S.kart })),
       dugme("Kartı çıkar", "tehlike", kartla(no => silSor("kart", [no], `**** ${no} listeden çıkarılsın mı? İşlemleri ve ekstreleri silinmez; aynı numarayı yeniden eklersen geri gelir.`, "Çıkar")))),
-    kart("Kartlarım", buyuk(`Toplam kart borcu ${lira(v.kart_borcu)}`), tablo(v.kartlar, { ad: "kartlar", sec: "kart", cift: id => formAc("kart", id), bos: "Henüz kart yok" }),
+    kart("Kartlarım", buyuk(`Toplam kart borcu ${lira(v.kart_borcu)}`), tablo(v.kartlar, { ad: "kartlar", sec: "kart", cift: id => formAc("kart", id), bos: "Henüz kart yok. Kartını ekle ya da mailleri çek; ekstresi gelen kart kendiliğinden eklenir.", ilk: ["+ Kart", () => formAc("kart")] }),
       el("p", "aciklama", v.not)),
     kart({ baslik: v.baslik, ad: "islemler" },
       dizi(dugme("Kişiye ata", "kucuk", () => ata("islem", islemler)), dugme("Kişilere böl", "ana kucuk", () => bol("islem", islemler)),
@@ -556,7 +560,7 @@ SAYFA.kartlar = (v, S) => {
         dugme("Kişilere böl (aylık)", "ana kucuk", () => bol("taksit", taksitler)),
         dugme("Bana al", "kucuk", () => bana("taksit", taksitler))),
       taksitler),
-    kart("Kart ekstreleri geçmişi", tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi" })),
+    kart("Kart ekstreleri geçmişi", tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi. Ekstre maili gelince burada görünür." })),
   ];
 };
 
@@ -568,15 +572,16 @@ SAYFA.krediler = (v, S) => {
     dizi(dugme("+ Kredi", "ana", () => formAc("kredi")), dugme("Düzenle", "", kredi(id => formAc("kredi", id))),
       dugme("Kişilere böl", "", kredi(id => formAc("bol", id, { hedef: "kredi" }))),
       dugme("Sil", "tehlike", kredi(id => silSor("kredi", [id], "Seçili kredi silinsin mi?")))),
-    kart({ baslik: "Krediler", ad: "liste" }, tablo(v.krediler, { ad: "krediler", sec: "kredi", cift: id => formAc("kredi", id), bos: "Henüz kredi yok" }),
+    kart({ baslik: "Krediler", ad: "liste" }, tablo(v.krediler, { ad: "krediler", sec: "kredi", cift: id => formAc("kredi", id), bos: "Henüz kredi yok", ilk: ["+ Kredi", () => formAc("kredi")] }),
       el("p", "aciklama", v.toplam)),
     kart("Ödeme planı", el("p", "aciklama", v.plan_baslik), tablo(v.plan, { ad: "plan" })),
-    kart("Borç kapatma", aciklama("Ara ödeme yaparsan kredinin kaç ay erken biteceği. Tahminidir; kesin tutarı ve varsa erken kapatma ücretini banka söyler."),
+    kart("Borç kapatma", ipucu("Ara ödeme yaparsan kredinin kaç ay erken biteceği."),
+      aciklama("Tahminidir; kesin tutarı ve varsa erken kapatma ücretini banka söyler."),
       ...(v.kredi_sec.length ? deneme("borc_kapat", [{ ad: "kredi", etiket: "Kredi", tur: "secim", secenekler: v.kredi_sec },
         { ad: "ek", etiket: "Ara ödeme (₺)", ipucu: "ör. 20.000" }], "Hesapla") : [aciklama("Süren kredi yok.")]),
       tablo(v.maliyet, { ad: "maliyet", bos: "Süren kredi yok" })),
     kart("Açık avans hesabı",
-      ...(v.avans_oto ? [aciklama("'Otomatik' yazan hesabın borcu bankanın günlük bakiye bildiriminden okunur; elle hareket girmen gerekmez.")] : []),
+      ...(v.avans_oto ? [ipucu("'Otomatik' yazan hesabın borcu bankanın günlük bakiye bildiriminden okunur; elle hareket girmen gerekmez.")] : []),
       dizi(dugme("+ Avans hesabı", "ana kucuk", () => formAc("avans")),
         dugme("Düzenle", "kucuk", () => S.avans != null && formAc("avans", S.avans)),
         dugme("+ Kullandım", "kucuk", avansH("kullanim")), dugme("+ Ödedim", "kucuk", avansH("odeme")),
@@ -604,7 +609,7 @@ SAYFA.kisiler = (v, S) => {
         onayKutusu("Arşivlenenleri göster", S.arsiv, a => { S.arsiv = a; yenile(); }),
         dugme("Paylaş (.fstudio)", "", kisi(id => yap("paylas", id, null)))),
       tablo(v.kisiler, { ad: "kisiler", sec: "kisi", cift: id => id === "ben" ? dokumAc(id) : formAc("kisi", id), dugme: ["Sağlama", dokumAc] }),
-      el("p", "aciklama", "Harcama: kartımdan yaptığı harcama ile o aya düşen taksit/kredi payı. Gelecek ay: bir sonraki aya "
+      ipucu("Harcama: kartımdan yaptığı harcama ile o aya düşen taksit/kredi payı. Gelecek ay: bir sonraki aya "
         + "düşecek paylar. İleriye dönük: seçili aydan sonraki tüm paylar. Toplam borç: seçili ayın sonuna kadar. Sağlama: toplam borcun nakit, kart ve kredi kalemleri.")),
     kart({ baslik: v.baslik, ad: "hareketler" },
       dizi(sureli(S, "donem", v.donemler, "Dönem"),
@@ -627,7 +632,8 @@ SAYFA.kayitlar = (v, S) => {
     sayi.textContent = ids.length ? `${ids.length} kayıt seçili` : "Düzenlemek, etiketlemek ya da paylaşmak için listeden kayıt seç (Ctrl / Shift ile birden çok).";
     for (const b of cubuk.querySelectorAll(".dugme")) b.hidden = !ids.length || (tekli.includes(b) && ids.length > 1);
   };
-  const kayitlar = tablo(v.kayitlar, { ad: "kayitlar", cift: id => formAc("islem", id), secince });
+  const kayitlar = tablo(v.kayitlar, { ad: "kayitlar", cift: id => formAc("islem", id), secince,
+    bos: "Bu seçimle kayıt yok. Süzgeci değiştir, mailleri çek ya da \"+ Yeni işlem\" ile ekle." });
   const ara = el("input");
   ara.id = "ara";
   ara.placeholder = "Ara…";
@@ -653,7 +659,7 @@ SAYFA.etiketler = v => {
         dugme("Sil", "tehlike kucuk", () => silSor("etiket", seciliSatirlar(etiketler), "Seçili etiket silinsin mi? Bu etiketli kayıtlar etiketsiz kalır."))),
       etiketler),
     kart("Otomatik etiket kuralları",
-      el("p", "aciklama", "Açıklamada bu kelime geçerse etiketi kendiliğinden verilir. Büyük/küçük harf ve Türkçe karakter farkı önemsiz. "
+      ipucu("Açıklamada bu kelime geçerse etiketi kendiliğinden verilir. Büyük/küçük harf ve Türkçe karakter farkı önemsiz. "
         + "Üç harfe kadar olan kelimeler tek başına geçmelidir (ŞOK kuralı SOKAK'a uygulanmaz)."),
       dizi(dugme("+ Kural", "ana kucuk", () => formAc("kural")),
         dugme("Sil", "tehlike kucuk", () => silSor("kural", seciliSatirlar(kurallar), "Seçili kural silinsin mi?")),
@@ -663,7 +669,8 @@ SAYFA.etiketler = v => {
       onayKutusu("Aynı işletmeyi iki kez aynı etiketle işaretleyince kuralı kendin ekle", v.ogren, a => yap("ayar", "otomatik_ogren", a)),
       ...v.oneriler.map(o => dizi(el("span", "metin", `${o.kalip} → ${o.etiket} (${o.adet} kayıt)`),
         dugme("Kural ekle", "ana kucuk", () => yap("kural_ekle", o.kalip, o.tag_id)))),
-      ...(v.oneriler.length ? [] : [aciklama("Bekleyen öneri yok. Öğrenilen kurallar yukarıdaki listede durur, oradan silebilirsin.")])),
+      ...(v.oneriler.length ? [] : [aciklama("Bekleyen öneri yok.")]),
+      ipucu("Öğrenilen kurallar yukarıdaki listede durur, oradan silebilirsin.")),
   ];
 };
 
@@ -678,6 +685,8 @@ SAYFA.ayarlar = v => {
     return l;
   };
   const isaret = (etiket, anahtar, deger) => onayKutusu(etiket, deger, a => yap("ayar", anahtar, a));
+  const bicimler = esit(...[["yazi", "Yazı"], ["soru", "Soru işareti"], ["gizli", "Gizli"]].map(([b, ad]) =>
+    dugme(ad, document.body.dataset.ipucu === b ? "secili" : "", () => { document.body.dataset.ipucu = b; yap("ayar", "ipucu", b); })));
   const bastan = async () => {
     if (!await onay(`Okunamayan mailler silinip son ${v.gun} günün mailleri yeniden çekilsin mi? Mevcut kayıtların çift olmaz.`, "Baştan çek")) return;
     await yap("bastan_cek");
@@ -690,11 +699,14 @@ SAYFA.ayarlar = v => {
         dugme("Baştan çek", "esboy", bastan), isaret("Uygulama açılınca mailleri çek", "acilista_cek", v.acilista_cek))),
     kart("Genel", yazi("Adın", "kullanici_adi", v.ad, "Paylaşım dosyalarında görünecek adın"),
       yazi("Aylık gelir (₺)", "aylik_gelir", v.gelir, "ör. 45.000"),
-      aciklama("Değiştirirsen bu aydan itibaren geçerli olur, geçmiş aylar eski gelirle kalır. Başka bir ay için: Plan → Maaş ve maaş günü."),
-      isaret("Uygulama açılınca döviz ve altın kurlarını internetten çek", "acilista_kur", v.acilista_kur)),
-    kart("Kullanım kılavuzu", aciklama("Bütün sayfaları ve panelleri anlatan PDF."),
+      ipucu("Aylık geliri değiştirirsen bu aydan itibaren geçerli olur, geçmiş aylar eski gelirle kalır. Başka bir ay için: Plan → Maaş ve maaş günü."),
+      isaret("Uygulama açılınca döviz ve altın kurlarını internetten çek", "acilista_kur", v.acilista_kur),
+      el("div", "baslik-alt", "Görünüm: açıklamalar"),
+      ipucu("Özellikleri anlatan yazılar nasıl görünsün? Soru işareti: fareyle üzerine gelince açılır. Rakamlar, hata ve uyarılar her zaman görünür."),
+      bicimler),
+    kart("Kullanım kılavuzu", ipucu("Bütün sayfaları ve panelleri anlatan PDF."),
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
-    kart("Kısayol", aciklama("Varsa eskisinin üstüne yazılır."),
+    kart("Kısayol", ipucu("Varsa eskisinin üstüne yazılır."),
       dizi(dugme("Masaüstüne kısayol oluştur", "ana", () => yap("masaustu_kisayolu")))),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
       dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),
@@ -702,11 +714,12 @@ SAYFA.ayarlar = v => {
         dugme("Programı kaldır", "tehlike esboy", async () => {
           if (await onay("Kaldırma penceresi açılsın mı? Orada adım adım sorulur; verilerin sen istemedikçe silinmez.", "Kaldır", true)) yap("kaldir");
         })),
-      el("p", "aciklama", `Sürüm ${v.surum}. Güncelleme zip indirmez: yalnızca değişen dosyalar doğrudan depodan çekilir.`),
+      el("p", "aciklama", `Sürüm ${v.surum}`),
+      ipucu("Güncelleme zip indirmez: yalnızca değişen dosyalar doğrudan depodan çekilir."),
       dizi(dugme(v.yedek2 ? "İkinci klasörü değiştir" : "İkinci yedek klasörü seç", "esboy", () => yap("yedek_klasoru_sec")),
         ...(v.yedek2 ? [dugme("İkinci klasörü bırak", "esboy", () => yap("yedek_klasoru_birak"))] : [])),
-      el("p", v.yedek2?.sorun ? "kotu" : "aciklama", v.yedek2 ? `İkinci yedek klasörü: ${v.yedek2.yol} · ${v.yedek2.durum}`
-        : "Alınan her yedek ikinci bir klasöre de kopyalanabilir. Disk bozulursa diye başka bir disk, USB ya da bulut klasörü seç.")),
+      v.yedek2 ? el("p", v.yedek2.sorun ? "kotu" : "aciklama", `İkinci yedek klasörü: ${v.yedek2.yol} · ${v.yedek2.durum}`)
+        : ipucu("Alınan her yedek ikinci bir klasöre de kopyalanabilir. Disk bozulursa diye başka bir disk, USB ya da bulut klasörü seç.")),
   ];
 };
 

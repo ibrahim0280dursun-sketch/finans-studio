@@ -5,6 +5,7 @@
    - Bir satırdaki düğmeler aynı yükseklik ve genişliktedir; dar ekranda satırında tek kalan düğme satırı doldurur.
    - Satırda en çok bir ana düğme olur. Silen ve kaldıran düğme kırmızı çerçeveli, silme onayındaki dolu kırmızı, kaydeden yeşildir.
    - Her panelin başlığı vardır. Alt bölüm başlığı baslik-alt'tır.
+   - Başlığı olan panel başlığından kapanır; uyarı paneli kapanmaz (hep-acik).
    - Özelliği anlatan yazı "?" altındadır; hata, durum ve alan etiketi hep görünür.
    - Renk ve köşe her zaman tema değişkeninden gelir. */
 
@@ -177,6 +178,54 @@ dialog.pencere .alt .sol { margin-right: auto; }
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin: 0 0 14px; font-size: 1.12em; font-weight: 700;
 }
 .baslik-alt { font-size: 1em; margin: 18px 0 10px; }
+
+/* ---- Açıklamalar (ortak.js: ipucu; Sistem'den seçilir) ---- */
+/* body[data-ipucu] = yazi | soru | gizli */
+body:not([data-ipucu=yazi]) .not, body:not([data-ipucu=soru]) .soru { display: none; }
+body[data-ipucu=gizli] .kart:not(:has(> :not(h2, .not))) { display: none; }      /* yalnızca açıklamadan oluşan kart */
+.soru {
+  all: unset; box-sizing: border-box; flex: none; cursor: help; width: 20px; height: 20px; border-radius: 50%; margin: -2px 0 -2px 8px;
+  display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: 0; background: var(--cam); border: 1px solid var(--cam-cizgi);
+}
+.soru:hover, .soru:focus-visible { border-color: var(--vurgu); background: color-mix(in srgb, var(--vurgu) 35%, transparent); }
+.soru:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
+#soru-kutu {
+  position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(460px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden;
+  padding: 10px 13px; white-space: pre-line; pointer-events: none; color: var(--yazi); background: var(--kart-dolu);
+  border: 1px solid var(--vurgu); border-radius: var(--kose-kucuk); box-shadow: 0 8px 26px rgba(0, 0, 0, .45);
+}
+
+/* ---- Kapanan paneller (ortak.js: katBagla) ---- */
+.kart > h2:has(> .kat) { justify-content: flex-start; cursor: pointer; }
+.kart > h2:has(> .kat) > .kat + * { margin-left: auto; }      /* "?" ve düğmeler sağda kalır */
+.kat { all: unset; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin: -2px 0 -2px -4px; border-radius: var(--kose-kucuk); cursor: pointer; opacity: .6; }
+.kat::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform var(--gecis); }
+.kart.katli > h2 > .kat::before { transform: translateX(-1px) rotate(-45deg); }
+.kart > h2:hover > .kat { opacity: 1; }
+.kat:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; opacity: 1; }
+.kart.katli { height: auto !important; align-self: start; padding-bottom: 18px !important; }      /* uzatılmış boy saklı kalır; yanındaki kadar uzamaz */
+.kart.katli > h2 { margin-bottom: 0; }
+.kart.katli > :not(h2) { display: none !important; }
+body:not([data-ipucu=yazi]) .kart:not(:has(> :not(h2, .not))) > h2 > .kat { display: none; }      /* yalnızca "?"den oluşan panelde kapanacak bir şey yok */
+
+/* ---- Arama (ortak.js: aramaKur) ---- */
+#menu-ara { all: unset; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; margin-bottom: 8px; cursor: pointer;
+  border: 1px solid var(--cam-cizgi); border-radius: var(--kose-kucuk); background: color-mix(in srgb, var(--yuzey) 50%, transparent); }
+#menu-ara:hover { border-color: var(--vurgu); }
+#menu-ara:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
+#menu-ara .ikon { width: 18px; height: 18px; flex: none; }
+#menu-ara kbd { margin-left: auto; font: inherit; font-size: .78em; opacity: .6; white-space: nowrap; }
+body.dar #menu-ara { justify-content: center; padding: 0; }
+dialog.pencere.arama { width: min(520px, 92vw); margin-top: 12vh; padding: 14px; }
+.arama > input { width: 100%; box-sizing: border-box; font-size: 1.1em; padding: 10px 12px; }
+.arama-liste { margin-top: 10px; max-height: 50vh; overflow-y: auto; }
+.arama-liste > .aciklama { margin: 8px 4px; }
+.arama-oge { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: var(--kose-kucuk); cursor: pointer; }
+.arama-oge:hover { background: color-mix(in srgb, var(--vurgu) 14%, transparent); }
+.arama-oge.secili { background: color-mix(in srgb, var(--vurgu) 30%, transparent); }
+.arama-oge .yer { opacity: .65; white-space: nowrap; }
+.kart.vurgula { animation: panel-vurgula 1.6s ease-out; }
+@keyframes panel-vurgula { 0%, 50% { outline: 2px solid var(--vurgu); } 100% { outline: 2px solid transparent; } }
 
 /* seçenek düğmeleri satırı eşit paylaşır (kopru.js: secenekler) */
 .dizi.esit:not(.iki):not(.uc) { display: grid; align-items: stretch; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); }

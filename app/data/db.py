@@ -402,6 +402,17 @@ class Database:
         self._bellek, self._bellek_surum = {}, None
         self._init()                                # eski sürümün yedeğinde eksik tablo ve sütunlar tamamlanır
 
+    def kopya(self) -> sqlite3.Connection:
+        """Bütün verinin bellekteki kopyası (silmeyi geri almak için)."""
+        k = sqlite3.connect(":memory:", check_same_thread=False)
+        self.conn.commit()
+        self.conn.backup(k)
+        return k
+
+    def kopyaya_don(self, kopya: sqlite3.Connection):
+        kopya.backup(self.conn)
+        self._bellek, self._bellek_surum = {}, None
+
     def close(self):
         self.conn.close()
 
