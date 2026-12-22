@@ -254,8 +254,6 @@ SAYFA.takvim = v => {
     kart("Takvimdeki hareketlerin listesi", tablo(t.tablo, { ad: "takvim", bos: "Bu ay için kayıt yok" })),
     kart("Nakit nereye gitti?", pasta(v.nakit_dagilim, "Nakit çıkışı"),
       aciklama("Hesabından ve cebinden çıkan para. Kredi kartıyla harcama burada değil, kart ödemesi olarak görünür.")),
-    kart("Taksitlerde tarih ve tutarlar", aciklama("Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz."),
-      tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
   ];
 };
 
@@ -524,8 +522,9 @@ SAYFA.borclar = (v, S) => {
     kart({ baslik: v.ay_baslik, ad: "ay odemeleri" },
       dizi(dugme("Kişilere böl (aylık)", "ana kucuk", () => { const s = seciliSatirlar(ayT, "Önce listeden bir ödeme seç."); if (s) bol(s[0]); })),
       ayT, el("p", "aciklama", v.ay_ozet)),
+    kart("Taksitlerde tarih ve tutarlar", aciklama("Hesap kesim ve son ödeme günü kartın son ekstresinden bulunur. Toplam tutar tek seferde gider sayılmaz."),
+      tablo(v.tarihler, { ad: "tarihler", bos: "Süren taksit yok" })),
     kart("Borcun azalışı", aciklama("Ay sonlarında kalan toplam taksit ve kredi ödemesi."), grafik(v.azalma, "Kalan borç", 0)),
-    kart("Kart ekstreleri geçmişi", tablo(v.ekstreler, { ad: "ekstreler" })),
   ];
 };
 
@@ -554,6 +553,7 @@ SAYFA.kartlar = (v, S) => {
         dugme("Kişilere böl (aylık)", "ana kucuk", () => bol("taksit", taksitler)),
         dugme("Bana al", "kucuk", () => bana("taksit", taksitler))),
       taksitler),
+    kart("Kart ekstreleri geçmişi", tablo(v.ekstreler, { ad: "ekstreler", bos: "Henüz ekstre gelmedi" })),
   ];
 };
 
