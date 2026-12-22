@@ -173,16 +173,20 @@ def supheliler(db: Database, y: int, m: int) -> list[dict]:
 
 # Uyarılar ve yorumlar ---------------------------------------------------------
 
-def uyarilar(db: Database, y: int, m: int, today: date | None = None) -> list[str]:
-    """Bu Ay ekranının üstünde görünen cümleler."""
+def uyarilar(db: Database, y: int, m: int, today: date | None = None) -> list[tuple]:
+    """Bu Ay ekranının üstünde görünen cümleler: (cümle, açılacak sayfa, sayfadaki liste, satırın kimliği)."""
     today, out = today or date.today(), []
-    ekle = out.append
-    for b in butceler(db, y, m):
+
+    def ekle(metin):
+        out.append((metin, *hedef))
+    for i, b in enumerate(butceler(db, y, m)):
+        hedef = ("butce", "butce", i)
         if b["durum"] == "aşıldı":
             ekle(f"{b['ad']} bütçesi {fmt_tl(-b['kalan'])} aşıldı.")
         elif b["durum"] == "sınıra yakın":
             ekle(f"{b['ad']} bütçesinin %{b['yuzde']} kadarı kullanıldı, {fmt_tl(b['kalan'])} kaldı.")
-    for a in abonelikler(db, today):
+    for i, a in enumerate(abonelikler(db, today)):
+        hedef = ("butce", "abonelik", i)
         if a["artis"] >= ZAM_SINIRI:
             ekle(f"{a['ad']} {fmt_tl(a['eski'])} iken {fmt_tl(a['guncel'])} oldu (+%{yuzde(a['artis'])}).")
         if not a["kullanim"]:
@@ -191,12 +195,15 @@ def uyarilar(db: Database, y: int, m: int, today: date | None = None) -> list[st
             ekle(f"{a['ad']} ödemesi bir süredir görünmüyor. İptal ettiysen listeden sil.")
         elif today <= a["sonraki"] <= today + timedelta(days=3):
             ekle(f"{a['ad']} {a['sonraki']:%d.%m.%Y} günü yenileniyor: {fmt_tl(a['guncel'])}.")
-    for i in iadeler(db, today):
-        if i["durum"] in ("gecikti", "eksik iade"):
-            ekle(f"{i['ad']} iadesi {'eksik' if i['gelen'] else 'gelmedi'}: {fmt_tl(i['eksik'])} bekleniyor.")
+    for i, b in enumerate(iadeler(db, today)):
+        hedef = ("kontrol", "iade", i)
+        if b["durum"] in ("gecikti", "eksik iade"):
+            ekle(f"{b['ad']} iadesi {'eksik' if b['gelen'] else 'gelmedi'}: {fmt_tl(b['eksik'])} bekleniyor.")
     for p in iptal_suphesi(db, today):
+        hedef = ("kontrol", "iptal", p["id"])
         ekle(f"{p['ad']} için iade gelmiş ama {fmt_tl(p['kalan'])} taksiti sürüyor.")
     for s in supheliler(db, y, m):
+        hedef = ("kontrol", "supheli", s["id"])
         ekle(f"{s['ad']} {fmt_tl(s['tutar'])}: {s['neden'][0].lower() + s['neden'][1:]}.")
     return out
 

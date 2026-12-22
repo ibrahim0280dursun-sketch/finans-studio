@@ -101,7 +101,7 @@ def test_butce_esigi(db):
     db.add_transaction("2026-12-03", "MIGROS", 1000)
     assert takip.butceler(db, 2026, 12)[0]["durum"] == "sınıra yakın" and takip.butceler(db, 2026, 12)[1]["kullanilan"] == 0
     db.add_transaction("2026-12-04", "MIGROS", 30000)
-    assert "Market bütçesi 100 ₺ aşıldı." in takip.uyarilar(db, 2026, 12, BUGUN)
+    assert ("Market bütçesi 100 ₺ aşıldı.", "butce", "butce", 0) in takip.uyarilar(db, 2026, 12, BUGUN)
 
 
 def test_abonelik_zam_oneri_ve_ay_sonu(db):
@@ -114,7 +114,7 @@ def test_abonelik_zam_oneri_ve_ay_sonu(db):
     assert takip.abonelik_onerileri(db, BUGUN) == []
     a = takip.abonelikler(db, BUGUN)[0]
     assert (a["artis"], a["guncel"], a["yillik"], a["sonraki"]) == (37.8, 62000, 744000, date(2026, 12, 20))
-    assert "İnternet 450 ₺ iken 620 ₺ oldu (+%37,8)." in takip.uyarilar(db, 2026, 12, BUGUN)
+    assert ("İnternet 450 ₺ iken 620 ₺ oldu (+%37,8).", "butce", "abonelik", 0) in takip.uyarilar(db, 2026, 12, BUGUN)
     ay_sonu = {"dongu": "ay", "tarih": "2026-01-31"}
     assert takip.odeme_gunleri(ay_sonu, date(2026, 2, 1), date(2026, 3, 31)) == [date(2026, 2, 28), date(2026, 3, 31)]
 

@@ -397,7 +397,7 @@ const temaSayfa = (() => {
       el("div", "baslik-alt", "Renkler"), renkler(),
       el("div", "baslik-alt", "Yazı tipi"), yaziTipi(),
       el("div", "baslik-alt", "Köşeler"),
-      ayar("Düğmeler ve satırlar", "dugme_kose", 0, 100, kose), ayar("Kartlar ve başlıklar", "kart_kose", 0, 100, kose),
+      ayar("Düğmeler ve satırlar", "dugme_kose", 0, 100, kose), ayar("Kartlar", "kart_kose", 0, 100, kose),
       ayar("Düğme çerçevesi", "outline", 0, 6, x => x + " px"),
       el("div", "baslik-alt", "Düğme animasyonları"),
       aciklama("Üzerine gelince", "etiket"), ustune, ayar("Parlama", "hover", 0, 100, yuzde),

@@ -6,6 +6,7 @@ import base64
 import json
 import re
 
+# "heading" artık çizilmez ve düzenleyicide görünmez; eski sürümler onsuz temayı 13.19 öncesi sayıp bozduğu için kodda kalır
 THEME_KEYS = (("bg", "Arka plan"), ("card", "Kart"), ("surface", "Yüzey"), ("line", "Çizgi"),
               ("accent", "Vurgu"), ("accent2", "İkinci vurgu"), ("heading", "Başlık zemini"), ("text", "Yazı"),
               ("danger", "Sil / vazgeç"), ("success", "Kaydet / onay"))
@@ -38,7 +39,7 @@ ALIASES = {"Mor (RGB Studio)": "Mor", "RGB Studio": "Mor", "RGB Studio Karanlık
 KOSE_PX = 22      # %100 köşe yuvarlaklığı (düğme tam hap biçiminde olur)
 # tema rengi -> arayuz/stil.css değişkeni
 CSS_VARS = {"bg": "--zemin", "card": "--kart", "surface": "--yuzey", "line": "--cizgi", "accent": "--vurgu",
-            "accent2": "--vurgu2", "heading": "--baslik", "text": "--yazi", "danger": "--tehlike", "success": "--onay"}
+            "accent2": "--vurgu2", "text": "--yazi", "danger": "--tehlike", "success": "--onay"}
 
 
 def theme_full(colors):

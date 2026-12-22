@@ -4,7 +4,17 @@
 
 const DEV = location.search.includes("dev");     // tools/arayuz_dene.py: pencere yerine tarayıcıda dener
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
-const IKONLAR = { buay: "📅", kayitlar: "📋", kisiler: "👥", borclar: "💳", plan: "🧭", varliklar: "💰", analiz: "📊", ayarlar: "⚙" };
+// Menü simgeleri: 24×24 çizgi (SVG yolu), rengi yazıdan gelir (stil.css: .ikon svg)
+const IKONLAR = {
+  buay: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4",
+  kayitlar: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  kisiler: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8",
+  borclar: "M3 5h18v14H3zM3 10h18M7 15h4",
+  plan: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  varliklar: "M4 7h16v13H4zM4 7l11-4v4M20 11h-5a2.5 2.5 0 0 0 0 5h5",
+  analiz: "M4 20h16M7 16v-5M12 16V5M17 16V9",
+  ayarlar: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5",
+};
 const SAYFA = {};           // sayfalar.js doldurur
 const secim = {};           // sayfa -> seçim / süzgeç durumu (Python'a gider, düzeltilmiş hali geri gelir)
 const siralar = {};         // "sayfa:tablo" -> [sütun, ters mi]
@@ -86,7 +96,7 @@ function kiyas(a, b) {
 // Tablo. v: Python'daki _t(...) çıktısı. o.ad: tablonun adı (sıralama ve seçim bununla hatırlanır).
 // o.sec: ana tablo: tıklanan satırın kimliği seçim[o.sec] olur ve sayfa yenilenir (tek seçim).
 // o.dugme: [yazı, f(kimlik)]: son sütundaki satır düğmesi (son başlık boş gelir).
-// Yoksa çoklu seçim (Ctrl / Shift). o.cift(kimlik): çift tıklama / Enter. o.renk: satır başına renkli nokta.
+// Yoksa çoklu seçim (Ctrl / Shift); o.secince(kimlikler): seçim değişince. o.cift(kimlik): çift tıklama / Enter. o.renk: satır başına renkli nokta.
 // Sütun genişliği: başlığın sağ kenarı sürüklenir, hatırlanır; kenara çift tıklama ilk haline döndürür.
 // Dönen öğede .secili() seçili kimlikleri verir. Kimliği olmayan satır (ör. plan taksiti) seçilemez.
 function tablo(v, o = {}) {
@@ -136,8 +146,11 @@ function tablo(v, o = {}) {
   const g = genislik[anahtar];
   if (g && g.length === v.b.length) enVer(g);      // sütun sayısı değiştiyse (ör. kişi eklendi) eskisi uygulanmaz
   let son = null;
-  const boya = () => govde.querySelectorAll("tr").forEach(tr => tr.classList.toggle("secili",
-    o.sec ? S[o.sec] === tr.kimlik && tr.kimlik != null : secili.has(tr.kimlik)));
+  const boya = () => {
+    govde.querySelectorAll("tr").forEach(tr => tr.classList.toggle("secili",
+      o.sec ? S[o.sec] === tr.kimlik && tr.kimlik != null : secili.has(tr.kimlik)));
+    if (o.secince) o.secince([...secili]);
+  };
   for (const i of sira) {
     const tr = el("tr"), k = kimlik(i);
     tr.kimlik = k;
@@ -175,6 +188,7 @@ function tablo(v, o = {}) {
   t.append(el("thead"), govde);
   t.firstChild.append(bas);
   kutu.append(t);
+  kutu.dataset.ad = o.ad;
   boya();
   kutu.secili = () => [...secili];
   return kutu;
@@ -293,7 +307,7 @@ function onay(metin, evet = "Evet", tehlikeli = false) {
     const d = pencere("Emin misin?"), alt = el("div", "alt");
     let cevap = false;
     alt.append(dugme("Vazgeç", "", () => d.close()),
-      dugme(evet, tehlikeli ? "tehlike" : "ana", () => { cevap = true; d.close(); }));
+      dugme(evet, tehlikeli ? "tehlike dolu" : "ana", () => { cevap = true; d.close(); }));
     d.append(el("p", "metin", metin), alt);
     d.addEventListener("close", () => coz(cevap));
     d.showModal();
@@ -403,6 +417,7 @@ async function git(ad) {
     b.classList.toggle("secili", secili);
     b.setAttribute("aria-current", secili ? "page" : "false");
   });
+  $("ust").hidden = ekrani(ad)[0] === "ayarlar";       // ay seçici Ayarlar ve Tema'da işe yaramaz
   $("sayfa").scrollTop = 0;
   return yenile();
 }
@@ -454,9 +469,10 @@ async function basla() {
   $("menu-dar").addEventListener("click", () => py("ayar", "menu_dar", document.body.classList.toggle("dar")).catch(() => {}));
   $("surum").textContent = "Sürüm " + D.surum;
   for (const [id, ad] of D.ekranlar) {
-    const b = el("button", "menu-oge");
+    const b = el("button", "menu-oge"), ikon = el("span", "ikon");
+    ikon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IKONLAR[id]}"/></svg>`;
     b.title = ad;
-    b.append(el("span", "ikon", IKONLAR[id] || "•"), el("span", "ad", ad));
+    b.append(ikon, el("span", "ad", ad));
     b.dataset.sayfa = id;
     b.addEventListener("click", () => git(id));
     $("menu-liste").append(b);

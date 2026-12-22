@@ -278,6 +278,15 @@ SAYFA.butce = v => {
   ];
 };
 
+// Uyarının "aç" düğmesi: sayfaya gider, ilgili satırı seçer ve göstererek bulur (hedef: takip.uyarilar)
+const UYARI_AC = { butce: "Bütçeyi aç", abonelik: "Aboneliği aç", iade: "İadeyi aç" };
+async function uyariAc(sayfa, ad, kimlik) {
+  isaretler[`${sayfa}:${ad}`] = new Set([kimlik]);
+  await git(sayfa);
+  document.querySelector(`#sayfa [data-ad="${ad}"] tr.secili, #${ad}-${kimlik}`)?.scrollIntoView({ block: "center" });
+}
+const kimlikli = (id, oge) => { oge.id = id; return oge; };
+
 SAYFA.kontrol = (v, S) => {
   const supheli = { kopya: "Mükerrer olabilir", anomali: "Alışılmadık tutar" };
   const mail = f => () => S.mail != null ? f(S.mail) : bildir("İncelenecek mail yok.", "kotu");
@@ -289,13 +298,13 @@ SAYFA.kontrol = (v, S) => {
       yan("", tablo(v.mailler, { ad: "mailler", sec: "mail", bos: "İncelenecek mail yok" }), el("pre", "metin", v.mail_metni))),
     kart("Kontrol edilecek kayıtlar",
       ...(v.supheliler.length ? [] : [aciklama("Bu ay şüpheli kayıt yok. Aynı mail iki kez gelirse zaten kaydedilmez.")]),
-      ...v.supheliler.map(s => dizi(el("span", "metin", `${supheli[s.tur]}: ${tarih(s.tarih)} ${s.ad}, ${lira(s.tutar)}. ${s.neden}.`),
+      ...v.supheliler.map(s => kimlikli("supheli-" + s.id, dizi(el("span", "metin", `${supheli[s.tur]}: ${tarih(s.tarih)} ${s.ad}, ${lira(s.tutar)}. ${s.neden}.`),
         dugme("Sorun yok", "kucuk", () => yap("yoksay", `${s.tur}:${s.id}`)),
-        dugme("Kaydı sil", "tehlike kucuk", () => silSor("islem", [s.id], `${s.ad} (${lira(s.tutar)}) kaydı silinsin mi?`))))),
+        dugme("Kaydı sil", "tehlike kucuk", () => silSor("islem", [s.id], `${s.ad} (${lira(s.tutar)}) kaydı silinsin mi?`)))))),
     kart("İade ve iptal", ...liste("iade", v.iadeler, "+ İade bekliyorum", "Beklenen iade yok"),
-      ...v.iptaller.map(p => dizi(el("span", "metin", `${p.ad} için iade geldi ama ${lira(p.kalan)} taksiti sürüyor. İptal edildiyse planı sil.`),
+      ...v.iptaller.map(p => kimlikli("iptal-" + p.id, dizi(el("span", "metin", `${p.ad} için iade geldi ama ${lira(p.kalan)} taksiti sürüyor. İptal edildiyse planı sil.`),
         dugme("Planı sil", "tehlike kucuk", () => silSor("taksit", [p.id], `${p.ad} taksit planı silinsin mi?`)),
-        dugme("Taksit sürüyor", "kucuk", () => yap("yoksay", "plan:" + p.id)))),
+        dugme("Taksit sürüyor", "kucuk", () => yap("yoksay", "plan:" + p.id))))),
       aciklama(`Bu ay gelen iadeler: ${lira(v.gelen_iade.toplam)}`), tablo(v.gelen_iade.tablo, { ad: "gelen_iade", bos: "Bu ay iade yok" })),
   ];
 };
@@ -336,8 +345,11 @@ SAYFA.buay = v => {
     ...(v.basla ? [baslaKarti(v.basla)] : []),
     ...(v.bu_ay ? [kutular([...v.nakit, ...v.ozet])]
       : [el("div", "baslik-alt", v.ay_adi), kutular(v.ozet), el("div", "baslik-alt", "Bugünkü durum (seçili aya ait değil)"), kutular(v.nakit)]),
-    ...(v.uyarilar.length ? [kart("Dikkat", ...v.uyarilar.map(u => el("p", "metin uyari", u)),
-      dizi(dugme("Kayıtları kontrol et", "kucuk esboy", () => git("kontrol")), dugme("Bütçe ve abonelikler", "kucuk esboy", () => git("butce"))))] : []),
+    ...(v.uyarilar.length ? [kart("Dikkat", ...v.uyarilar.map(([yazi, sayfa, ad, kimlik]) => {
+      const s = el("div", "uyari-satir");
+      s.append(el("p", "metin uyari", yazi), dugme(UYARI_AC[ad] || "Kaydı aç", "kucuk", () => uyariAc(sayfa, ad, kimlik)));
+      return s;
+    }))] : []),
     kart("Takvim: gün gün harcama",
       aciklama("Güne ya da kayda tıkla: kişiye ata, böl, düzenle. Köşedeki sayı o gün senin payına düşen harcama ve ödemedir; soluk kayıtlar bu toplama girmez."),
       ayTakvimi(v.gunler, l => { const t = l.reduce((x, k) => x + k.sayilan, 0); return t ? kisaPara(t) + " ₺" : ""; }, v.kisi_sec)),
@@ -601,7 +613,20 @@ SAYFA.kisiler = (v, S) => {
 };
 
 SAYFA.kayitlar = (v, S) => {
-  const kayitlar = tablo(v.kayitlar, { ad: "kayitlar", cift: id => formAc("islem", id) });
+  const secili = f => () => f(kayitlar.secili());
+  const cubuk = el("div", "secim-cubugu"), sayi = el("span");
+  const tekli = [dugme("Düzenle", "kucuk", secili(s => formAc("islem", s[0]))), dugme("İade bekliyorum", "kucuk", secili(s => formAc("iade", null, { islem: s[0] })))];
+  cubuk.append(sayi, tekli[0], dugme("Etiket ver", "kucuk", secili(s => formAc("toplu_etiket", null, { ids: s }))),
+    dugme("Kişiye ata", "kucuk", secili(s => formAc("ata", null, { hedef: "islem", ids: s }))),
+    dugme("Kişiye verdim yap", "kucuk", secili(s => formAc("tasi", null, { ids: s }))), tekli[1],
+    dugme("Paylaş", "kucuk", secili(s => yap("paylas", null, s))),
+    dugme("Sil", "tehlike kucuk", secili(s => silSor("islem", s, `${s.length} kayıt silinsin mi?`))));
+  const secince = ids => {
+    cubuk.classList.toggle("dolu", !!ids.length);
+    sayi.textContent = ids.length ? `${ids.length} kayıt seçili` : "Düzenlemek, etiketlemek ya da paylaşmak için listeden kayıt seç (Ctrl / Shift ile birden çok).";
+    for (const b of cubuk.querySelectorAll(".dugme")) b.hidden = !ids.length || (tekli.includes(b) && ids.length > 1);
+  };
+  const kayitlar = tablo(v.kayitlar, { ad: "kayitlar", cift: id => formAc("islem", id), secince });
   const ara = el("input");
   ara.id = "ara";
   ara.placeholder = "Ara…";
@@ -609,21 +634,12 @@ SAYFA.kayitlar = (v, S) => {
   ara.value = S.ara;
   ara.style.flex = "1";
   ara.addEventListener("input", () => { S.ara = ara.value; yenile(); });
-  const secili = (f, uyari) => () => { const s = seciliSatirlar(kayitlar, uyari); if (s) f(s); };
   return [kart("",
     dizi(ara, sureli(S, "etiket", v.etiketler, "Etiket", false), sureli(S, "kisi", v.kisiler, "Kişi", false),
       sureli(S, "tur", v.turler, "Tür", false),
       onayKutusu("Sadece seçili ay", S.sadece_ay, a => { S.sadece_ay = a; yenile(); })),
-    dizi(dugme("+ Yeni işlem", "ana", () => formAc("islem")), dugme("Düzenle", "", secili(s => formAc("islem", s[0]))),
-      dugme("Sil", "tehlike", secili(s => silSor("islem", s, `${s.length} kayıt silinsin mi?`))),
-      dugme("Etiket ver", "", secili(s => formAc("toplu_etiket", null, { ids: s }))),
-      dugme("Kişiye ata", "", secili(s => formAc("ata", null, { hedef: "islem", ids: s }))),
-      dugme("Kişiye verdim yap", "", secili(s => formAc("tasi", null, { ids: s }), "Önce bir havale ya da nakit çekim kaydı seç.")),
-      dugme("İade bekliyorum", "", secili(s => formAc("iade", null, { islem: s[0] }))),
-      el("span", "esnek"),
-      dugme("Seçilenleri paylaş", "", secili(s => yap("paylas", null, s), "Önce paylaşmak istediğin kayıtları seç (Ctrl/Shift ile çoklu).")),
-      dugme("İçe aktar (.fstudio)", "", () => yap("ice_aktar"))),
-    kayitlar, el("p", "aciklama", v.toplam))];
+    dizi(dugme("+ Yeni işlem", "ana", () => formAc("islem")), el("span", "esnek"), dugme("İçe aktar (.fstudio)", "", () => yap("ice_aktar"))),
+    cubuk, kayitlar, el("p", "aciklama", v.toplam))];
 };
 
 SAYFA.etiketler = v => {
@@ -678,7 +694,7 @@ SAYFA.ayarlar = v => {
     kart("Kullanım kılavuzu", aciklama("Bütün sayfaları ve panelleri anlatan PDF."),
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
     kart("Excel",
-      dizi(dugme("Seçili ayı Excel'e aktar", "ana", () => yap("excel", yil, ay)),
+      dizi(dugme(`${AYLAR[ay - 1]} ${yil} ayını Excel'e aktar`, "ana", () => yap("excel", yil, ay)),
         isaret("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", "otomatik_excel", v.otomatik_excel))),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
       dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),
