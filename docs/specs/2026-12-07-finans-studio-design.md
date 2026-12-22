@@ -148,7 +148,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 
 - Kişiler sekmesinden ya da Kayıtlar'da seçim yapılarak **"Paylaş"** denir.
 - İki çıktı alınır:
-  - **`.fstudio` dosyası:** Seçili kayıtların JSON paketi. Karşı taraf kendi uygulamasında "İçe aktar" der. Kayıtlar "paylaşılan" olarak işaretlenir, tekrar içe aktarılırsa çift kayıt oluşmaz.
+  - **`.fstudio` dosyası:** Seçili kayıtların JSON paketi. Karşı taraf kendi uygulamasında "İçe aktar" der. Kayıtlar "paylaşılan" olarak işaretlenir, tekrar içe aktarılırsa çift kayıt oluşmaz. Kişiye gönderilen dosya onun bu ayın sonuna kadarki borcunun bütün kalemlerini (bölünen harcama, taksit ve kredi payı, para hareketi) taşır; karşı tarafta gönderene borç olarak yazılır.
   - **PDF ya da görsel özet:** Uygulaması olmayan biri için okunabilir döküm (kişi, dönem, kalemler, toplam borç).
 - Gönderme işi kullanıcıya ait (WhatsApp vb.). Uygulama kimseye otomatik bir şey göndermez.
 
@@ -156,7 +156,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 
 - Veri uygulamanın içinde SQLite'ta durur. Excel ana depo yapılmadı, çünkü açık bir Excel dosyası Windows'ta kilitlenir ve uygulamanın yazmasını engeller. Ayrıca tekrar eden kayıtları önlemek Excel'de zordur.
 - Ayarlar'da ve araç çubuğunda **"Excel'e aktar"** butonu var. Sade sayfalar üretilir: Bu Ay, Borçlar (12 aylık takvim), Kişiler, Kayıtlar, Etiketler.
-- İsteğe bağlı **aylık otomatik aktarım:** Yeni ay başlayınca bir önceki ayın Excel'i `Belgeler\FinansStudio\` klasörüne kendiliğinden kaydedilir.
+- İsteğe bağlı **aylık otomatik aktarım:** Yeni ay başlayınca bir önceki ayın Excel'i `Belgeler\FinansStudio\` klasörüne kendiliğinden kaydedilir (açılışta mailler çekildikten sonra).
 
 ## 11c. v0.1 kapsamı (ilk sürüm)
 

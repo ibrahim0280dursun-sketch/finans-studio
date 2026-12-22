@@ -138,8 +138,8 @@ def test_excel_and_share(db, tmp_path):
     data = share_file.build_share(db, "İbrahim", person_id=beyto)
     f = share_file.write_share(data, tmp_path / "paylasim")
     other = Database(tmp_path / "o.db")
-    assert share_file.import_share(other, share_file.read_share(f)) == (1, 0)
-    assert share_file.import_share(other, share_file.read_share(f)) == (0, 1)
+    assert share_file.import_share(other, share_file.read_share(f)) == (2, 0)
+    assert share_file.import_share(other, share_file.read_share(f)) == (0, 2)
     other.close()
 
 

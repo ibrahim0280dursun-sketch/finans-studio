@@ -6,7 +6,6 @@ Tutarlar kuruş (int), tarihler 'YYYY-AA-GG' metin olarak tutulur.
 import functools
 import json
 import re
-import shutil
 import sqlite3
 import uuid
 from datetime import datetime
@@ -94,7 +93,19 @@ CREATE TABLE IF NOT EXISTS transactions (
     person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
     plan_id INTEGER REFERENCES installment_plans(id) ON DELETE SET NULL,
     shared_from TEXT,
-    note TEXT
+    note TEXT,
+    hesap_no TEXT
+);
+CREATE TABLE IF NOT EXISTS silinenler (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amount_kurus INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    card TEXT,
+    source TEXT NOT NULL,
+    mail_id TEXT NOT NULL,
+    hesap_no TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_tx_date ON transactions(date);
 CREATE TABLE IF NOT EXISTS loans (
@@ -260,8 +271,8 @@ class Database:
         self._init()
 
     def _surum(self):
-        """Her yazmada değişir: bu bağlantının yazdıkları, başka bağlantınınkiler ve yedekten yüklemede yeni bağlantı."""
-        return self.conn, self.conn.total_changes, self.conn.execute("PRAGMA data_version").fetchone()[0]
+        """Her yazmada değişir: bu bağlantının yazdıkları, başka bağlantınınkiler."""
+        return self.conn.total_changes, self.conn.execute("PRAGMA data_version").fetchone()[0]
 
     # ---------- kurulum ----------
     def _init(self):
@@ -308,6 +319,9 @@ class Database:
             if col not in cols:
                 self.conn.execute(f"ALTER TABLE card_statements ADD COLUMN {col} INTEGER")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(cards)")}
+        # hesap_no: kaydın eşleştiği günlük hesap hareketi; bir kayıt ikinci bir harekete sayılmaz
+        if "hesap_no" not in {r[1] for r in self.conn.execute("PRAGMA table_info(transactions)")}:
+            self.conn.execute("ALTER TABLE transactions ADD COLUMN hesap_no TEXT")
         if "hidden" not in cols:
             self.conn.execute("ALTER TABLE cards ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
             self.conn.execute("ALTER TABLE cards ADD COLUMN shared_with TEXT")   # limiti ortak kart; 'ayri': ortak değil
@@ -331,7 +345,8 @@ class Database:
                               "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(PARSER_VERSION),))
         self.conn.commit()
 
-    def backup(self, target_dir: Path) -> Path:
+    def backup(self, target_dir: Path, koru: Path | None = None) -> Path:
+        """koru: geri yüklenecek yedek; en eskisi olsa da silinmez."""
         target_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = target_dir / f"finans-{stamp}.db"
@@ -343,15 +358,29 @@ class Database:
         # en fazla 10 yedek tut
         olds = sorted(target_dir.glob("finans-*.db"))
         for old in olds[:-10]:
-            old.unlink(missing_ok=True)
+            if koru is None or old.resolve() != Path(koru).resolve():
+                old.unlink(missing_ok=True)
         return dest
 
     def restore(self, source: Path):
-        self.conn.close()
-        shutil.copyfile(source, self.path)
-        self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys = ON")
+        """Yedeği yükler. Dosya sağlam bir Finans Studio yedeği değilse ValueError; mevcut veriye dokunulmaz."""
+        if Path(source).resolve() == self.path.resolve():
+            raise ValueError("Bu dosya zaten kullanılan veritabanı.")
+        if not Path(source).is_file():
+            raise ValueError("Yedek dosyası bulunamadı.")
+        kaynak = sqlite3.connect(f"{Path(source).resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            tablolar = {r[0] for r in kaynak.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"transactions", "settings", "people"} <= tablolar or kaynak.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise ValueError("Bu dosya sağlam bir Finans Studio yedeği değil.")
+            self.conn.commit()
+            kaynak.backup(self.conn)
+        except sqlite3.DatabaseError as e:
+            raise ValueError(f"Yedek okunamadı: {e}") from None
+        finally:
+            kaynak.close()
+        self._bellek, self._bellek_surum = {}, None
+        self._init()                                # eski sürümün yedeğinde eksik tablo ve sütunlar tamamlanır
 
     def close(self):
         self.conn.close()
@@ -515,7 +544,7 @@ class Database:
 
     def update_transaction(self, tx_id: int, **fields):
         allowed = {"date", "description", "amount_kurus", "kind", "card", "tag_id",
-                   "person_id", "plan_id", "note"}
+                   "person_id", "plan_id", "note", "hesap_no"}
         sets = [k for k in fields if k in allowed]
         if not sets:
             return
@@ -537,6 +566,9 @@ class Database:
 
     def delete_transaction(self, tx_id: int):
         self._silineni_unutma("transactions", tx_id)
+        # aynı para başka bir mailden (hesap hareketi, ekstre) de gelir: sync.py orada bununla eşleyip geri yazmaz
+        self.conn.execute("INSERT INTO silinenler(date,description,amount_kurus,kind,card,source,mail_id,hesap_no) SELECT date,description,"
+                          "amount_kurus,kind,card,source,mail_id,hesap_no FROM transactions WHERE id=? AND mail_id IS NOT NULL", (tx_id,))
         self.conn.execute("DELETE FROM splits WHERE target=? AND target_id=?", (PAY_ISLEM, tx_id))
         self.conn.execute("DELETE FROM transactions WHERE id=?", (tx_id,))
         self.conn.commit()

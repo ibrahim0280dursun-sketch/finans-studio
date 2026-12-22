@@ -419,6 +419,7 @@ async function mailCek(sessiz) {
     durumYaz(r.mesaj, "ok");
     if (!sessiz) bildir(r.mesaj);
     await yenile();
+    return true;
   } catch (e) {
     durumYaz(e.message, "bad");
     if (!sessiz) { bildir(e.message, "kotu"); if (e.cevap && e.cevap.eksik) git("ayarlar"); }
@@ -463,9 +464,9 @@ async function basla() {
   [yil, ay] = D.bugun.split("-").map(Number);
   $("ay").textContent = `${AYLAR[ay - 1]} ${yil}`;
   await git("buay");
-  const a = await py("acilis");
-  if (a.mesaj) durumYaz(a.mesaj);
   if (D.acilista_kur) kurCek();
-  if (D.acilista_cek) mailCek(true);
   guncellemeBak(true);
+  // geçen ayın Excel'i yeni mailler işlendikten sonra yazılır
+  const a = await py("acilis", !D.acilista_cek || !!await mailCek(true));
+  if (a.mesaj) { durumYaz([$("durum").title, a.mesaj].filter(Boolean).join("\n")); await yenile(); }
 }

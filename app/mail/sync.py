@@ -86,8 +86,19 @@ def _tokens(text: str) -> set[str]:
     return {t for t in re.split(r"[^0-9A-Z]+", _norm(text)) if len(t) >= 3}
 
 
+def _silinmisti(db: Database, ara) -> bool:
+    """Kullanıcının sildiği (ya da kişiye taşıdığı) kayıt başka bir mailden yeniden geliyorsa True. ara(tablo) eşi bulur;
+    bulunan bir kez sayılır, sonraki aynı tutarlı işlem normal yazılır."""
+    es = ara("silinenler")
+    if es is None:
+        return False
+    db.conn.execute("DELETE FROM silinenler WHERE id=?", (es,))
+    db.conn.commit()
+    return True
+
+
 def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount: int, desc: str,
-                     used: set) -> int | None:
+                     used: set, tablo: str = "transactions") -> int | None:
     """Ekstre satırı, daha önce anlık bildirim mailinden eklenmiş bir işlemle aynı mı?
 
     Garanti artık her harcamada mail atıyor; aynı harcama ay sonunda ekstrede de gelir.
@@ -99,7 +110,7 @@ def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount:
     line_tokens = _tokens(desc)
     fallback = None
     for r in db.conn.execute(
-            "SELECT id, description FROM transactions WHERE (source='mail' OR kind='kart_odemesi') AND kind=? AND amount_kurus=? "
+            f"SELECT id, description FROM {tablo} WHERE (source='mail' OR kind='kart_odemesi') AND kind=? AND amount_kurus=? "
             "AND date BETWEEN ? AND ? AND (card=? OR card IS NULL) ORDER BY abs(julianday(date)-julianday(?))",
             (kind, amount, lo, hi, card, d.isoformat())):
         if r["id"] in used:
@@ -116,12 +127,13 @@ def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount:
     return fallback
 
 
-def _paracard_esi(db: Database, amount: int, d: str, desc: str, nakit: bool, used: set, hesapta: bool) -> int | None:
+def _paracard_esi(db: Database, amount: int, d: str, desc: str, nakit: bool, used: set, hesapta: bool,
+                  tablo: str = "transactions") -> int | None:
     """Banka kartı işlemi iki yoldan gelir: günlük hesap maili (kartsız) ve Paracard özeti (kartlı). hesapta: özetteki satırın
     hesap mailindeki kaydı aranır; değilse tersi. Nakit çekimde yer adı tutmaz, tutar ve gün (±3) yeter."""
     kosul = ("mail_id LIKE 'hesap:%' AND card IS NULL AND kind IN ('harcama','odeme')" if hesapta
-             else "card IN (SELECT card FROM cards WHERE card_type='paracard') AND kind='harcama'")
-    for r in db.conn.execute(f"SELECT id, description FROM transactions WHERE {kosul} AND amount_kurus=? AND abs(julianday(date)-julianday(?))<=3 "
+             else "card IN (SELECT card FROM cards WHERE card_type='paracard') AND kind='harcama' AND hesap_no IS NULL")
+    for r in db.conn.execute(f"SELECT id, description FROM {tablo} WHERE {kosul} AND amount_kurus=? AND abs(julianday(date)-julianday(?))<=3 "
                              "ORDER BY abs(julianday(date)-julianday(?))", (amount, d, d)):
         cekim = _norm(r["description"]).startswith("NAKIT CEKIM")
         if r["id"] not in used and cekim == nakit and (nakit or (_tokens(r["description"]) & _tokens(desc)) - _GENERIC):
@@ -216,16 +228,22 @@ def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResu
                 if es is not None:
                     db.update_transaction(es, card=st.card, kind=HARCAMA)
                     continue
+            if _silinmisti(db, lambda tablo: _same_as_mail_tx(db, st.card, kind, ln.date, ln.amount, ln.description, set(), tablo)) or (
+                    st.card_type == "paracard" and kind == HARCAMA
+                    and _silinmisti(db, lambda tablo: _paracard_esi(db, ln.amount, d, ln.description, ln.cash, set(), True, tablo))):
+                db.mark_mail(line_id, "silindi", d, desc)
+                continue
         if db.add_transaction(d, desc, ln.amount, kind, card=st.card, source="ekstre",
                               mail_id=line_id, tag_id=tag):
             res.added += 1
     return True
 
 
-def _es_kayit(db: Database, kinds: tuple, amount: int, d: str, gun: int, used: set, card: str | None = None):
-    """Aynı para hareketi başka yoldan (transfer maili, elle giriş, ekstre) zaten kayıtlı mı? Her kayıt bir kez eşleşir."""
+def _es_kayit(db: Database, kinds: tuple, amount: int, d: str, gun: int, used: set, card: str | None = None, tablo: str = "transactions"):
+    """Aynı para hareketi başka yoldan (transfer maili, elle giriş, ekstre) zaten kayıtlı mı? Her kayıt bir kez eşleşir:
+    önceki çekmelerde eşleşenlerin hesap_no'su doludur."""
     for r in db.conn.execute(
-            f"SELECT * FROM transactions WHERE kind IN ({','.join('?' * len(kinds))}) AND amount_kurus=? "
+            f"SELECT * FROM {tablo} WHERE hesap_no IS NULL AND kind IN ({','.join('?' * len(kinds))}) AND amount_kurus=? "
             "AND abs(julianday(date)-julianday(?))<=? AND (? IS NULL OR card=? OR card IS NULL) "
             "AND (mail_id IS NULL OR mail_id NOT LIKE 'hesap:%') ORDER BY abs(julianday(date)-julianday(?))",
             (*kinds, amount, d, gun, card, card, d)):
@@ -247,12 +265,13 @@ def _hesap_hareketi(db: Database, mv: garanti.AccountMove, res: SyncResult, used
             "SELECT 1 FROM review_mails WHERE mail_id=?", (mid,)).fetchone():
         return
     kisi, tag, card = None, None, None
+    ayni = lambda kinds, gun: lambda tablo: (r := _es_kayit(db, kinds, tutar, mv.date, gun, set(), card, tablo)) and r["id"]      # noqa: E731
     if mv.amount < 0 and ("kart ödemesi" in low or "k.kartı ödeme" in low):
         kind, desc, card = KART_ODEMESI, "Kredi kartı borç ödemesi", garanti.find_card(mv.description)
         es = _es_kayit(db, (KART_ODEMESI,), tutar, mv.date, 3, used, card)
+        silinen = ayni((KART_ODEMESI,), 3)
         if es and card and not es["card"]:
             db.update_transaction(es["id"], card=card)
-        res.payments += es is None
     elif "transfer" in low or re.search(r"\b(hvl|eft|fast|havale)\b", low):
         ad = re.sub(r"\s+", " ", mv.description.rsplit("-", 1)[-1]).strip()
         giden = mv.amount < 0
@@ -263,13 +282,13 @@ def _hesap_hareketi(db: Database, mv: garanti.AccountMove, res: SyncResult, used
         else:
             kisi = _kime(db, ad)
         es = _es_kayit(db, (ODEME if giden else GELIR, AKTARIM), tutar, mv.date, 1, used)
+        silinen = ayni((ODEME if giden else GELIR, AKTARIM), 1)
         if es and es["source"] == "mail" and "*" in es["description"]:      # maskeli ad açığa çıktı
             yeni = {"description": desc, "kind": kind}
             if kisi and not es["person_id"] and not db.splits("islem", es["id"]):
                 yeni["person_id"] = kisi
                 res.people += 1
             db.update_transaction(es["id"], **yeni)
-        res.people += bool(es is None and kisi)
     else:
         if mv.amount < 0 and "kredi" in low and "taksit" in low and db.loans():
             db.mark_mail(mid, "islendi", mv.date, mv.description)           # Krediler'deki planda zaten var
@@ -282,11 +301,17 @@ def _hesap_hareketi(db: Database, mv: garanti.AccountMove, res: SyncResult, used
         tag = db.tag_id_by_name("Nakit Çekim") if cekim else None
         es = (kind in (HARCAMA, ODEME) and _paracard_esi(db, tutar, mv.date, desc, cekim, used, hesapta=False)
               or _es_kayit(db, (kind,), tutar, mv.date, 1, used))
+        silinen = lambda tablo: (ayni((kind,), 1)(tablo) or (_paracard_esi(db, tutar, mv.date, desc, cekim, set(), False, tablo)      # noqa: E731
+                                                            if kind in (HARCAMA, ODEME) else None))
     if es:
+        db.update_transaction(es if isinstance(es, int) else es["id"], hesap_no=mid)
+    if es or _silinmisti(db, silinen):
         db.mark_mail(mid, "islendi", mv.date, mv.description)
         return
     if db.add_transaction(mv.date, desc, tutar, kind, card=card, source="mail", mail_id=mid, person_id=kisi, tag_id=tag):
         res.added += 1
+        res.payments += kind == KART_ODEMESI
+        res.people += kisi is not None
 
 
 def _hesap_maili(db: Database, body: str, res: SyncResult, used: set) -> bool:
@@ -353,7 +378,9 @@ def import_mails(db: Database, mails: list[RawMail]) -> SyncResult:
                     kind = AKTARIM
                 # günlük hesap hareketleri daha önce okunduysa aynı havale oradan kayıtlıdır
                 if db.conn.execute("SELECT 1 FROM transactions WHERE mail_id LIKE 'hesap:%' AND kind IN (?,?) AND amount_kurus=? "
-                                   "AND date=?", (kind, AKTARIM, tr.amount, tr.date.isoformat())).fetchone():
+                                   "AND date=?", (kind, AKTARIM, tr.amount, tr.date.isoformat())).fetchone() or _silinmisti(
+                        db, lambda tablo: (r := db.conn.execute(f"SELECT id FROM {tablo} WHERE mail_id LIKE 'hesap:%' AND kind IN (?,?) AND amount_kurus=? "
+                                                                "AND date=?", (kind, AKTARIM, tr.amount, tr.date.isoformat())).fetchone()) and r["id"]):
                     db.mark_mail(m.mail_id, "islendi", mdate, m.subject)
                     continue
                 if db.add_transaction(tr.date.isoformat(), desc, tr.amount, kind, source="mail",

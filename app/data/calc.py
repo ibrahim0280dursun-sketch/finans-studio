@@ -21,7 +21,7 @@ Kurallar:
 import re
 from calendar import monthrange
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from .db import (AKTARIM, ALDIM, AVANS_KULLANIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI,
                  PAY_TAKSIT, TURLER, VERDIM, Database, _norm, bellekli)
@@ -156,30 +156,42 @@ def maas_gunu(db: Database, year: int, month: int) -> date:
 def maas_mi(db: Database, t) -> bool:
     """Banka kaydındaki gelen para maaş mı? Açıklamasında yazar; yazmıyorsa tutarı aylık gelire (±%10), günü de yazılmışsa
     maaş gününe (±7) yakın olmalıdır. Kişilerden gelen para maaş değildir."""
-    if t["kind"] != GELIR:
+    if t["kind"] != GELIR or t["id"] in kisi_transferleri(db):
         return False
     if "MAAS" in _norm(f"{t['description']} {t['note'] or ''}"):
         return True
     g = _d(t["date"])
     gelir = gelir_ayari(db, g.year, g.month)
-    if not gelir or t["id"] in kisi_transferleri(db) or abs(t["amount_kurus"] - gelir) * 10 > gelir:
+    if not gelir or abs(t["amount_kurus"] - gelir) * 10 > gelir:
         return False
     aylar = [add_months(g.replace(day=1), i) for i in (-1, 0, 1)]
     return db.get_setting("maas_gunu") is None or any(abs((maas_gunu(db, a.year, a.month) - g).days) <= 7 for a in aylar)
 
 
+@bellekli
+def maaslar(db: Database, year: int, month: int) -> list:
+    """O ayın maaşı olarak bankaya yatanlar. Maaş günü yazılmışsa en çok 7 gün erken ya da geç yatan maaş, gününün ayına
+    sayılır (1 Ocak maaşı 31 Aralık'ta yatabilir); ötekiler yattığı ayındır."""
+    bas, bit = month_bounds(year, month)
+
+    def ayi(g: date) -> str:
+        aylar = [add_months(g.replace(day=1), i) for i in (-1, 0, 1)] if db.get_setting("maas_gunu") is not None else []
+        yakin = [(abs((maas_gunu(db, a.year, a.month) - g).days), month_key(a)) for a in aylar]
+        return min((y for y in yakin if y[0] <= 7), default=(0, month_key(g)))[1]
+    return [t for t in db.transactions((_d(bas) - timedelta(days=7)).isoformat(), (_d(bit) + timedelta(days=7)).isoformat(), kind=GELIR)
+            if maas_mi(db, t) and ayi(_d(t["date"])) == bas[:7]]
+
+
 def aylik_gelir(db: Database, year: int, month: int) -> int:
-    """Ayarlardaki aylık gelir; maaş o ay banka kaydı olarak geldiyse 0 (iki kez sayılmasın)."""
-    if any(maas_mi(db, t) for t in db.transactions(*month_bounds(year, month), kind=GELIR)):
-        return 0
-    return gelir_ayari(db, year, month)
+    """Ayarlardaki aylık gelir; o ayın maaşı banka kaydı olarak geldiyse 0 (iki kez sayılmasın)."""
+    return 0 if maaslar(db, year, month) else gelir_ayari(db, year, month)
 
 
 def maas(db: Database, year: int, month: int) -> int:
     """Ayın maaşı: bankaya yatan, yatmadıysa ayarlardaki gelir. Parça parça yatmış olabilir; sonraki ayın maaşı erken yattıysa
     iki maaş toplanmaz: toplam ile en büyüğünden ayardaki gelire yakın olan alınır."""
     ayar = gelir_ayari(db, year, month)
-    yatan = [t["amount_kurus"] for t in db.transactions(*month_bounds(year, month), kind=GELIR) if maas_mi(db, t)]
+    yatan = [t["amount_kurus"] for t in maaslar(db, year, month)]
     return min((max(yatan), sum(yatan)), key=lambda x: abs(x - ayar)) if yatan else ayar
 
 
@@ -218,12 +230,12 @@ class MonthSummary:
 def month_summary(db: Database, year: int, month: int) -> MonthSummary:
     start, end = month_bounds(year, month)
     s = MonthSummary(year, month)
-    s.gelir = aylik_gelir(db, year, month)
+    s.gelir = aylik_gelir(db, year, month) + sum(t["amount_kurus"] for t in maaslar(db, year, month))
     transfer = kisi_transferleri(db)
     for t in db.transactions(start, end):
         if t["id"] in transfer:
             s.kisilere_net += {VERDIM: 1, ALDIM: -1}.get(transfer[t["id"]], 0) * t["amount_kurus"]
-        elif t["kind"] == GELIR:
+        elif t["kind"] == GELIR and not maas_mi(db, t):
             s.gelir += t["amount_kurus"]
     for g in gunluk_kalemler(db, year, month):
         pay = benim_payim(g)
@@ -309,6 +321,7 @@ class PersonEntry:
     amount: int         # borcu artırıyorsa +, azaltıyorsa -
     move_id: int | None = None
     grup: str = "nakit"   # nakit | kart | kredi
+    uid: str = ""         # paylaşım dosyasında kalemin değişmeyen kimliği
 
 
 @bellekli
@@ -323,7 +336,7 @@ def person_entries(db: Database) -> list[PersonEntry]:
             if transfer[t["id"]] != "cift":
                 kind = transfer[t["id"]]
                 out.append(PersonEntry(t["person_id"], t["date"], kind, t["description"],
-                                       t["amount_kurus"] if kind == VERDIM else -t["amount_kurus"]))
+                                       t["amount_kurus"] if kind == VERDIM else -t["amount_kurus"], uid=t["uid"]))
             continue
         if t["kind"] in (HARCAMA, ODEME) and t["plan_id"] is None:
             kind, sign = t["kind"], 1
@@ -332,7 +345,7 @@ def person_entries(db: Database) -> list[PersonEntry]:
         else:
             continue
         for pid, _n, amt in tx_share_amounts(t, tx_splits.get(t["id"])):
-            out.append(PersonEntry(pid, t["date"], kind, t["description"], sign * amt, grup="kart" if t["card"] else "nakit"))
+            out.append(PersonEntry(pid, t["date"], kind, t["description"], sign * amt, grup="kart" if t["card"] else "nakit", uid=t["uid"]))
     plan_splits = db.all_splits(PAY_TAKSIT)
     for pl in db.plans():
         sp = plan_splits.get(pl["id"])
@@ -341,19 +354,20 @@ def person_entries(db: Database) -> list[PersonEntry]:
         for i, d in enumerate(plan_dates(pl["first_date"], pl["count"])):
             for pid, _n, amt in plan_share_amounts(pl, sp, i):
                 out.append(PersonEntry(pid, d.isoformat(), "taksit",
-                                       f'{pl["description"]} ({i + 1}/{pl["count"]})', amt, grup="kart"))
+                                       f'{pl["description"]} ({i + 1}/{pl["count"]})', amt, grup="kart", uid=f'taksit:{pl["id"]}:{i}'))
     loan_splits = db.all_splits(PAY_KREDI)
     for ln in db.loans():
         shares = loan_share_amounts(ln, loan_splits.get(ln["id"]))
         for i, d in enumerate(plan_dates(ln["first_date"], ln["term_count"]) if shares else ()):
             for pid, _n, amt in shares:
                 out.append(PersonEntry(pid, d.isoformat(), "kredi",
-                                       f'{ln["bank"]} - {ln["description"]} ({i + 1}/{ln["term_count"]})', amt, grup="kredi"))
+                                       f'{ln["bank"]} - {ln["description"]} ({i + 1}/{ln["term_count"]})', amt, grup="kredi",
+                                       uid=f'kredi:{ln["id"]}:{i}'))
     for m in db.person_moves():
         verdim = m["kind"] == VERDIM
         out.append(PersonEntry(m["person_id"], m["date"], "verdim" if verdim else "aldim",
                                m["note"] or m["method"] or "", m["amount_kurus"] if verdim else -m["amount_kurus"],
-                               m["id"]))
+                               m["id"], uid=m["uid"]))
     return out
 
 
