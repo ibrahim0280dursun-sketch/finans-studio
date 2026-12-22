@@ -183,3 +183,33 @@ def test_en_eski_yedek_de_geri_yuklenir(db, tmp_path, monkeypatch):
     k._dosya = lambda *a, **kw: str(ilk)
     assert "geri yüklendi" in k.geri_yukle()["mesaj"]                    # önce alınan yedek seçileni silmez
     assert ilk.exists() and [t["description"] for t in db.transactions()] == ["ESKI"]
+
+
+def test_ikinci_yedek_klasoru(db, tmp_path, monkeypatch):
+    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    ikinci = tmp_path / "usb"
+    ikinci.mkdir()
+    for i in range(12):
+        (ikinci / f"finans-202001{i + 10}-000000.db").write_bytes(b"")
+    (ikinci / "finans-benim.db").write_bytes(b"")
+    db.add_transaction("2026-12-10", "ESKI", 100)
+    eski = db.backup(tmp_path / "ayar_yokken").rename(ikinci / "finans-20190101-000000.db")
+    k = Kopru(db)
+    k._klasor_sec = lambda: str(tmp_path / "yok")                        # yazılamayan klasör kaydedilmez
+    assert "yazılamadı" in k.yedek_klasoru_sec()["hata"] and k._yedek2_durum() is None
+    k._klasor_sec = lambda: str(tmp_path / "y")
+    assert "zaten" in k.yedek_klasoru_sec()["hata"]
+    k._dosya = lambda *a, **kw: str(eski)
+    db.set_setting("yedek_klasoru", str(ikinci))
+    assert "geri yüklendi" in k.geri_yukle()["mesaj"]                    # ikinci klasördeki en eski yedekten de
+    assert eski.exists() and db.get_setting("yedek_klasoru") == str(ikinci)      # eski yedek ayarı kapatmaz
+    k._klasor_sec = lambda: str(ikinci)
+    assert "İlk kopya" in k.yedek_klasoru_sec()["mesaj"] and not k._yedek2_durum()["sorun"]
+    kalan = db.yedekler(ikinci)
+    assert len(kalan) == 10 and (ikinci / "finans-benim.db").exists() and not list(ikinci.glob("*.tmp"))
+    assert kalan[-1].read_bytes() == (tmp_path / "y" / kalan[-1].name).read_bytes()
+    ikinci.rename(tmp_path / "cikarildi")                                # USB çıkarıldı: asıl yedek yine alınır
+    m = k.yedekle()["mesaj"]
+    assert "Yedek alındı" in m and "kopyalanamadı" in m and k._yedek2_durum()["sorun"] and not ikinci.exists()
+    k.yedek_klasoru_birak()
+    assert "kopyalanamadı" not in k.yedekle()["mesaj"] and k._yedek2_durum() is None

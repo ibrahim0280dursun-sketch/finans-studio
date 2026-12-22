@@ -127,7 +127,7 @@ cagir`);
       };
       const api = new Proxy({}, { get: (_, ad) => async (...args) => {
         if (ad === "guncelleme_bak") return { yeni: false, mesaj: kapali.hata };
-        if (["mail_cek", "bastan_cek", "guncelle", "kaldir", "yedekle", "galeri_ac"].includes(ad) || args[0] === "gmail") return kapali;
+        if (["mail_cek", "bastan_cek", "guncelle", "kaldir", "yedekle", "yedek_klasoru_sec", "galeri_ac"].includes(ad) || args[0] === "gmail") return kapali;
         const r = JSON.parse(cagir(ad, JSON.stringify(args)));
         if (ad === "acilis") {
           setTimeout(() => git("buay"));

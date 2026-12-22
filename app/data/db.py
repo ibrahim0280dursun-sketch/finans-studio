@@ -6,6 +6,7 @@ Tutarlar kuruş (int), tarihler 'YYYY-AA-GG' metin olarak tutulur.
 import functools
 import json
 import re
+import shutil
 import sqlite3
 import uuid
 from datetime import datetime
@@ -355,12 +356,31 @@ class Database:
         with bck:
             self.conn.backup(bck)
         bck.close()
-        # en fazla 10 yedek tut
-        olds = sorted(target_dir.glob("finans-*.db"))
-        for old in olds[:-10]:
+        self._eski_yedekleri_sil(target_dir, koru)
+        return dest
+
+    def backup_copy(self, yedek: Path, klasor: Path, koru: Path | None = None) -> Path:
+        """Alınmış yedeği ikinci klasöre kopyalar. Klasör yoksa (takılı olmayan USB) oluşturmaz, OSError verir."""
+        hedef = klasor / yedek.name
+        gecici = hedef.with_suffix(".tmp")           # yarıda kesilen kopya yedek sanılmasın
+        try:
+            shutil.copyfile(yedek, gecici)
+            gecici.replace(hedef)
+        finally:
+            gecici.unlink(missing_ok=True)
+        self._eski_yedekleri_sil(klasor, koru)
+        return hedef
+
+    @staticmethod
+    def yedekler(klasor: Path) -> list[Path]:
+        """Uygulamanın aldığı yedekler, eskiden yeniye (kullanıcının kendi adlandırdığı dosyalar girmez)."""
+        return sorted(klasor.glob(f"finans-{'[0-9]' * 8}-{'[0-9]' * 6}.db"))
+
+    def _eski_yedekleri_sil(self, klasor: Path, koru: Path | None):
+        """En fazla 10 yedek tutar."""
+        for old in self.yedekler(klasor)[:-10]:
             if koru is None or old.resolve() != Path(koru).resolve():
                 old.unlink(missing_ok=True)
-        return dest
 
     def restore(self, source: Path):
         """Yedeği yükler. Dosya sağlam bir Finans Studio yedeği değilse ValueError; mevcut veriye dokunulmaz."""
