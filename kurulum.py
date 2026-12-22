@@ -318,6 +318,12 @@ def calistirici():
     return next((p for p in (os.path.join(RUNTIME, EXE_NAME), PYW) if os.path.isfile(p)), "")
 
 
+def simgeleri_tazele():
+    """Windows simgeleri dosya yoluna göre saklar; logo değişince kısayol eski logoyla çizilmesin (SHCNE_ASSOCCHANGED)."""
+    import ctypes
+    ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x1000, None, None)
+
+
 def make_shortcut(lnk, target, special=None):
     """Kısayol oluşturur. special ("Desktop" / "Programs"): lnk yalnızca dosya adıdır, klasör PowerShell içinde bulunur
     ("Masaüstü" / OneDrive gibi Türkçe karakterli yollar konsol kod sayfasında bozulmasın diye)."""
@@ -336,7 +342,9 @@ def make_shortcut(lnk, target, special=None):
     if r.returncode != 0:
         err = (r.stderr or r.stdout or "").strip().splitlines()
         line("     (" + (err[0][:160] if err else f"kod {r.returncode}") + ")")
-    return r.returncode == 0
+        return False
+    simgeleri_tazele()
+    return True
 
 
 def shortcuts(target):
