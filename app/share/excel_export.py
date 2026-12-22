@@ -1,19 +1,13 @@
-"""Excel'e aktarma: sade, okunaklı sayfalar."""
+"""Excel'e aktarma: sade, okunaklı sayfalar. openpyxl yalnızca aktarırken yüklenir: programın açılışını bekletmesin."""
 
 from datetime import date
 from pathlib import Path
-
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 from app.data import calc
 from app.data.db import TURLER, Database
 from app.data.money import month_bounds, month_label
 
 TL_FMT = '#,##0.00 "₺"'
-HEAD_FILL = PatternFill("solid", fgColor="6D28D9")
-HEAD_FONT = Font(bold=True, color="FFFFFF")
 
 
 def _tl(k: int) -> float:
@@ -21,14 +15,16 @@ def _tl(k: int) -> float:
 
 
 def _header(ws, row: int, values: list[str]):
+    from openpyxl.styles import Alignment, Font, PatternFill
     for i, v in enumerate(values, 1):
         c = ws.cell(row=row, column=i, value=v)
-        c.fill = HEAD_FILL
-        c.font = HEAD_FONT
+        c.fill = PatternFill("solid", fgColor="6D28D9")
+        c.font = Font(bold=True, color="FFFFFF")
         c.alignment = Alignment(horizontal="center")
 
 
 def _widths(ws, widths: list[int]):
+    from openpyxl.utils import get_column_letter
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
@@ -41,6 +37,8 @@ def _money_cols(ws, cols: list[int], start_row: int):
 
 
 def export_month(db: Database, year: int, month: int, path: Path) -> Path:
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
     wb = Workbook()
 
     # --- Bu Ay ---
