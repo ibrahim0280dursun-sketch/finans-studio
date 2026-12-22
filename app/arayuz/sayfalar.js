@@ -666,12 +666,16 @@ SAYFA.ayarlar = v => {
       dizi(dugme("Seçili ayı Excel'e aktar", "ana", () => yap("excel", yil, ay)),
         isaret("Her ay başında önceki ayı otomatik aktar (Belgeler\\FinansStudio)", "otomatik_excel", v.otomatik_excel))),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
-      dizi(dugme("Güncellemeleri kontrol et", "", () => guncellemeBak(false)), dugme("Şimdi yedekle", "", () => yap("yedekle")),
-        dugme("Yedekten geri yükle", "", geriYukle),
-        dugme("Programı kaldır", "tehlike", async () => {
+      dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),
+        dugme("Yedekten geri yükle", "esboy", geriYukle),
+        dugme("Programı kaldır", "tehlike esboy", async () => {
           if (await onay("Kaldırma penceresi açılsın mı? Orada adım adım sorulur; verilerin sen istemedikçe silinmez.", "Kaldır", true)) yap("kaldir");
         })),
-      el("p", "aciklama", `Sürüm ${v.surum}. Güncelleme zip indirmez: yalnızca değişen dosyalar doğrudan depodan çekilir.`)),
+      el("p", "aciklama", `Sürüm ${v.surum}. Güncelleme zip indirmez: yalnızca değişen dosyalar doğrudan depodan çekilir.`),
+      dizi(dugme(v.yedek2 ? "İkinci klasörü değiştir" : "İkinci yedek klasörü seç", "esboy", () => yap("yedek_klasoru_sec")),
+        ...(v.yedek2 ? [dugme("İkinci klasörü bırak", "esboy", () => yap("yedek_klasoru_birak"))] : [])),
+      el("p", v.yedek2?.sorun ? "kotu" : "aciklama", v.yedek2 ? `İkinci yedek klasörü: ${v.yedek2.yol} · ${v.yedek2.durum}`
+        : "Alınan her yedek ikinci bir klasöre de kopyalanabilir. Disk bozulursa diye başka bir disk, USB ya da bulut klasörü seç.")),
   ];
 };
 

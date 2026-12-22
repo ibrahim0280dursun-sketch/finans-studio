@@ -128,7 +128,8 @@ METIN = {
             "geldiyse gelir iki kez sayılmaz.",
         "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
         "Excel": "Seçili ayı Excel'e aktarır; istersen her ay başında önceki ay kendiliğinden aktarılır.",
-        "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır. 'Programı kaldır' verilerini sormadan "
+        "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
+            "ikinci bir klasör seçersen her yedek oraya da kopyalanır. 'Programı kaldır' verilerini sormadan "
             "silmez."}),
     "tema": ("Ayarlar: Tema", "Uygulamanın görünümü. Temalar RGB Studio ile aynı biçimdedir; kodları iki programda da açılır.", {
         "Temalar": "Hazır temalar ve kendi temaların. Tıklanan hemen uygulanır. Yeni tema, kopyala, içe ve dışa aktar buradadır. Wallpaper Engine"

@@ -117,7 +117,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
    **Tablolar (tüm ekranlar):** Sütun kenarından çekilerek genişlik, alt kenardaki tutamaçtan çekilerek yükseklik ayarlanır; ikisi de `tablo_duzeni` ayarında saklanır (başlığa sağ tık: genişlikleri sıfırla). Sıralama genişlikleri değiştirmez. Seçili aya düşen taksit/kredi kalemleri Kayıtlar ("Sadece seçili ay") ve Kredi kartları ("Seçili ay") listelerinde de satır olarak görünür.
 4. **Kayıtlar:** Tüm hareketlerin tablo görünümü. Filtre, sıralama, arama, toplu etiketleme. Elle kayıt ekleme ve düzenleme de burada.
 5. **Etiketler:** Etiket listesi (isim, renk, tür: harcama/ödeme/her ikisi). Otomatik etiket kuralları ("açıklama MIGROS içeriyorsa → Market").
-6. **Ayarlar:** Gmail bağlantısı, tema seçimi ve özel tema düzenleyici, aylık gelir, güncelleme kontrolü, yedekleme ve içe/dışa aktarma.
+6. **Ayarlar:** Gmail bağlantısı, tema seçimi ve özel tema düzenleyici, aylık gelir, güncelleme kontrolü, yedekleme (isteğe bağlı ikinci klasöre kopyayla) ve içe/dışa aktarma.
 
 ## 9. Veri modeli (SQLite, bilgisayarda tek dosya)
 

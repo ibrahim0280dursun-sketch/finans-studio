@@ -281,6 +281,16 @@ class Kopru:
             return None
         return r if isinstance(r, str) else r[0]
 
+    def _klasor_sec(self):
+        """Klasör seçme penceresi; vazgeçilirse None."""
+        if self._pencere is None:
+            raise Hata("Klasör penceresi yalnızca uygulama penceresinde açılır.")
+        import webview
+        r = self._pencere.create_file_dialog(webview.FOLDER_DIALOG)
+        if not r:
+            return None
+        return r if isinstance(r, str) else r[0]
+
     # ================================================================ sayfalar
     def _s_buay(self, y, m, sec):
         db = self._db
@@ -758,6 +768,7 @@ class Kopru:
             "gelir": _yazi(int(db.get_setting("aylik_gelir", "0") or 0)),
             "otomatik_excel": db.get_setting("otomatik_excel", "1") == "1",
             "depo": db.get_setting("github_repo", updater.DEFAULT_REPO), "surum": VERSION,
+            "yedek2": self._yedek2_durum(),
         }
 
     # ================================================================ formlar
@@ -1620,13 +1631,10 @@ class Kopru:
         """Wallpaper Engine klasörünü kullanıcı seçer (varsayilan: yeniden Steam'den bulunur)."""
         yol = ""
         if not varsayilan:
-            if self._pencere is None:
-                raise Hata("Klasör penceresi yalnızca uygulama penceresinde açılır.")
-            import webview
-            r = self._pencere.create_file_dialog(webview.FOLDER_DIALOG)
-            if not r:
+            secilen = self._klasor_sec()
+            if not secilen:
                 return None
-            yol = duvar.coz(r if isinstance(r, str) else r[0])
+            yol = duvar.coz(secilen)
             if not yol:
                 raise Hata("Bu klasörde Wallpaper Engine duvar kağıdı bulunamadı.")
         duvar.OZEL = yol
@@ -1646,19 +1654,66 @@ class Kopru:
         import subprocess
         subprocess.Popen(["cmd", "/c", "start", "", str(updater.APP_DIR / "Kaldir.bat")], cwd=str(updater.APP_DIR))
 
+    def _yedekle(self, koru=None):
+        """Yedek alır, seçildiyse ikinci klasöre de kopyalar -> (yol, kopya hatası). Kopya hatası asıl işi durdurmaz."""
+        yol = self._db.backup(backup_dir(), koru=koru)
+        ikinci = self._db.get_setting("yedek_klasoru")
+        if not ikinci:
+            return yol, ""
+        try:
+            self._db.backup_copy(yol, Path(ikinci), koru=koru)
+        except OSError as e:
+            _kaydet_hata()
+            return yol, f"\nİkinci klasöre kopyalanamadı ({ikinci}): {e.strerror or e}"
+        return yol, ""
+
+    def _yedek2_durum(self):
+        """Ayarlar'da görünür: kopya sessizce durduysa buradan anlaşılır."""
+        yol = self._db.get_setting("yedek_klasoru")
+        if not yol:
+            return None
+        if not os.path.isdir(yol):
+            return {"yol": yol, "durum": "klasöre ulaşılamıyor", "sorun": True}
+        son = self._db.yedekler(Path(yol))
+        if not son:
+            return {"yol": yol, "durum": "içinde yedek yok", "sorun": True}
+        t = son[-1].stem                             # finans-YYYYAAGG-SSDDss
+        return {"yol": yol, "durum": f"son kopya {t[13:15]}.{t[11:13]}.{t[7:11]} {t[16:18]}:{t[18:20]}", "sorun": False}
+
     def yedekle(self):
-        return {"mesaj": f"Yedek alındı:\n{self._db.backup(backup_dir())}"}
+        yol, hata = self._yedekle()
+        return {"mesaj": f"Yedek alındı:\n{yol}{hata}"}
+
+    def yedek_klasoru_sec(self):
+        """İkinci yedek klasörünü seçtirir; hemen bir yedek kopyalar, yazılamayan klasör kaydedilmez."""
+        yol = self._klasor_sec()
+        if not yol:
+            return {}
+        if Path(yol).resolve() == backup_dir().resolve():
+            raise Hata("Yedekler zaten bu klasöre alınıyor. Başka bir disk, USB ya da bulut klasörü seç.")
+        try:
+            hedef = self._db.backup_copy(self._db.backup(backup_dir()), Path(yol))
+        except OSError as e:
+            raise Hata(f"Bu klasöre yazılamadı: {e.strerror or e}") from None
+        self._db.set_setting("yedek_klasoru", yol)
+        return {"mesaj": f"Yedekler artık buraya da kopyalanacak. İlk kopya:\n{hedef}"}
+
+    def yedek_klasoru_birak(self):
+        self._db.set_setting("yedek_klasoru", "")
+        return {"mesaj": "Yedekler artık ikinci klasöre kopyalanmayacak. Oradaki yedekler silinmedi."}
 
     def geri_yukle(self):
         path = self._dosya(False, tur=("Yedek (*.db)",), klasor=str(backup_dir()))
         if not path:
             return {}
-        self._db.backup(backup_dir(), koru=path)
+        ikinci = self._db.get_setting("yedek_klasoru", "")
+        _, hata = self._yedekle(koru=path)
         try:
             self._db.restore(Path(path))
         except ValueError as e:
             raise Hata(str(e)) from None
-        return {"mesaj": "Yedek geri yüklendi. Önceki veriler de yedeklendi."}
+        self._db.set_setting("yedek_klasoru", ikinci)      # bu bilgisayarın ayarı: eski yedek kopyalamayı kapatmasın
+        return {"mesaj": f"Yedek geri yüklendi. Önceki veriler de yedeklendi.{hata}"}
 
     # ---------- ağ işleri (kilidi kendileri alır: ağ beklerken arayüz donmasın)
     def mail_cek(self):
@@ -1713,7 +1768,7 @@ class Kopru:
         """Veriyi yedekler, değişen dosyaları doğrudan depodan çeker, yeni sürümü başlatıp bu pencereyi kapatır."""
         try:
             with self._kilit:
-                self._db.backup(backup_dir())
+                self._yedekle()
             updater.install(self._depo(), surum)
         except Exception as e:
             _kaydet_hata()
