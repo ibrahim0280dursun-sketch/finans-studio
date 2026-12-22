@@ -25,7 +25,8 @@ def main():
                                              background_color=api._gorunum()["tema"]["--zemin"][:7])
         # private_mode (varsayılan) açık kalmalı: kapalıyken pywebview sabit 42001 portunu kullanır ve aynı
         # anda açık RGB Studio'nun sayfası yüklenir. Kalıcı tarayıcı verisi gerekmiyor, her şey veritabanında.
-        webview.start()
+        # Simge verilmezse kurulumun hazırladığı exe'den alınır; güncelleme o exe'yi yenilemez (eski logo kalıyordu).
+        webview.start(icon=str(UI.parents[1] / "simge.ico"))
         db.close()
     except Exception as e:      # pencere açılamadı: sessizce kapanmasın
         text = traceback.format_exc()

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -515,3 +516,15 @@ def test_kilitli_veritabani_silmeyi_takmaz(tmp_path):
     baska.close()
     assert sonuc == ["hata", "hata"]
     db.kopyaya_don(kopya)
+
+
+def test_pencere_simgesi_dosyadan_gelir(monkeypatch, tmp_path):
+    """Simge verilmezse pywebview onu kurulumdan kalan exe'den alır: logo değişince eskisi görünür."""
+    from app import main as ana
+    verilen = {}
+    sahte = SimpleNamespace(create_window=lambda *a, **kw: None, start=lambda **kw: verilen.update(kw))
+    monkeypatch.setitem(sys.modules, "webview", sahte)
+    monkeypatch.setattr(ana, "db_path", lambda: tmp_path / "a.db")
+    monkeypatch.setattr(ana.windows_kaydi, "tazele", lambda klasor: None)
+    ana.main()
+    assert Path(verilen["icon"]).name == "simge.ico" and Path(verilen["icon"]).is_file()
