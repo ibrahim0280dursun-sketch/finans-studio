@@ -1,4 +1,4 @@
-"""Plan ekranı: nakit akışı tahmini, finansal takvim, senaryo, borç kapatma ve net servet.
+"""Nakit akışı tahmini, finansal takvim, senaryo (Plan), borç kapatma (Borçlar) ve net servet (Varlıklar).
 
 İki ayrı tarih vardır, karıştırılmaz:
 - harcama ayı: taksitin düştüğü ay (Bu Ay, bütçe, nakit akışı tahmini buna bakar),
@@ -10,7 +10,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 
 from app.data import calc, takip
-from app.data.analiz import _dolu_aylar, elle_hesaplar, hesap_ozeti, varliklar
+from app.data.analiz import _dolu_aylar, elle_nakit, hesap_ozeti, varliklar
 from app.data.db import AKTARIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI, VERDIM, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
@@ -27,10 +27,33 @@ def _maas_gunu(db: Database) -> int:
     return int(db.get_setting("maas_gunu", "1") or 1)
 
 
+def gelen_beklenenler(db: Database) -> list[bool]:
+    """Beklenen gelirlerden hangileri banka kaydı olarak geldi (±10 gün; tutarı aynı ya da adı açıklamada geçiyor)?
+    Bir kayıt tek beklentiye sayılır; maaş ve kişilerden gelen para sayılmaz."""
+    gelen = [t for t in db.transactions(kind=GELIR) if t["id"] not in calc.kisi_transferleri(db) and not calc.maas_mi(db, t)]
+    out = []
+    for b in db.get_json("beklenenler", []):
+        es = next((t for t in gelen if abs((_d(t["date"]) - _d(b["tarih"])).days) <= 10
+                   and (t["amount_kurus"] == b["tutar"] or takip._gecer(b["ad"], t["description"]))), None)
+        if es:
+            gelen.remove(es)
+        out.append(es is not None)
+    return out
+
+
 def _beklenenler(db: Database) -> list[dict]:
-    """Elle yazılan beklenen gelirler. Aylık gelir yazılıysa ayrıca eklenmiş "maaş" ikinci kez sayılmaz."""
+    """Elle yazılan, henüz gelmemiş gelirler. Aylık gelir yazılıysa ayrıca eklenmiş "maaş" ikinci kez sayılmaz."""
     maas = int(db.get_setting("aylik_gelir", "0") or 0)
-    return [b for b in db.get_json("beklenenler", []) if not (maas and "MAAS" in _norm(b["ad"]))]
+    return [b for b, geldi in zip(db.get_json("beklenenler", []), gelen_beklenenler(db))
+            if not geldi and not (maas and "MAAS" in _norm(b["ad"]))]
+
+
+def _maas_geldi(db: Database, y: int, m: int, today: date) -> bool:
+    """Ayın maaşı gününden önce yattı mı (ör. ayın 1'i tatilse önceki ayın son günü)? Yattıysa bakiyede zaten vardır."""
+    if db.get_setting("maas_gunu") is None:
+        return False
+    g = calc.maas_gunu(db, y, m)
+    return any(calc.maas_mi(db, t) for t in db.transactions((g - timedelta(days=7)).isoformat(), min(g, today).isoformat(), kind=GELIR))
 
 
 # Nakit akışı ------------------------------------------------------------------
@@ -38,17 +61,15 @@ def _beklenenler(db: Database) -> list[dict]:
 def _eldeki(db: Database, today: date) -> int:
     """Banka (açık hesap eksisi dahil) ve nakit − kartlara yazılmış, henüz ödenmemiş borç. Gelecek taksitler kendi ayında
     düşer, burada sayılmaz."""
-    elde = sum(h["bakiye"] for h in elle_hesaplar(db) if h["tur"] in ("Banka", "Nakit") and not h["ayni"])
-    elde += sum(b.balance for b in calc.bank_accounts(db))
+    elde = elle_nakit(db) + sum(b.balance for b in calc.bank_accounts(db))
     kalan = {d.ref_id: d.remaining_amount for d in calc.debt_statuses(db, today) if d.kind == "taksit"}
     for c in calc.card_statuses(db):
         if c.card_type != "kredi":
             continue
-        if c.used is not None:
-            if c.card == c.group:                       # ortak limit bir kez düşülür
-                elde -= max(0, c.used - sum(kalan[p["id"]] for p in db.plans() if p["card"] in (c.card, *c.shared)))
-        elif c.due_date and c.due_date >= today.isoformat():
-            elde -= c.statement_left
+        if c.used is None:                              # limit bilinmiyor: ekstre ve kayıtlardan bulunan borç
+            elde -= max(0, (c.debt or 0) - sum(kalan[p["id"]] for p in db.plans() if p["card"] == c.card))
+        elif c.card == c.group:                         # ortak limit bir kez düşülür
+            elde -= max(0, c.used - sum(kalan[p["id"]] for p in db.plans() if p["card"] in (c.card, *c.shared)))
     return elde
 
 
@@ -81,12 +102,15 @@ def nakit_akisi(db: Database, today: date | None = None, aylar: int = 6, ek=()) 
         ilk = today + timedelta(days=1) if i == 0 else ay           # bu ayın geçmiş günleri bakiyede zaten var
         icinde = lambda g: ilk <= g <= son                          # noqa: E731
         s = {"ay": month_label(ay.year, ay.month)}
-        s["gelir"] = ((gelir if icinde(_gunu(ay.year, ay.month, gun)) else 0)
+        geldi = (i == 0 and not calc.aylik_gelir(db, ay.year, ay.month)) or (i < 2 and _maas_geldi(db, ay.year, ay.month, today))
+        s["gelir"] = ((gelir if icinde(_gunu(ay.year, ay.month, gun)) and not geldi else 0)
                       + sum(b["tutar"] for b in beklenen if icinde(_d(b["tarih"]))))
         dues = [d for d in calc.dues_in_month(db, ay.year, ay.month) if icinde(d.due)]
         s["taksit_kredi"] = sum(d.amount for d in dues)
         s["kisiler"] = sum(d.amount - d.my_share for d in dues)
-        s["abonelik"] = sum(a["guncel"] * len(takip.odeme_gunleri(a, ilk, son)) for a in abone) if ilk <= son else 0
+        kez = [len(takip.odeme_gunleri(a, ilk, son)) if ilk <= son else 0 for a in abone]
+        s["abonelik"] = sum(a["guncel"] * n for a, n in zip(abone, kez))
+        s["kisiler"] += sum(a["kisi_payi"] * n for a, n in zip(abone, kez))
         s["harcama"] = max(0, ort - bu_ay) if i == 0 else ort
         s["ek"] = sum(t for g, t in ek if (g.year, g.month) == (ay.year, ay.month))
         s["net"] = s["gelir"] + s["kisiler"] - s["taksit_kredi"] - s["abonelik"] - s["harcama"] - s["ek"]
@@ -125,17 +149,23 @@ def kart_tarihleri(takvim: tuple[int, int], islem: date) -> tuple[date, date]:
 
 def takvim(db: Database, y: int, m: int, today: date | None = None) -> dict:
     """Ayın günleri: [tarih, tür, açıklama, tutar (+ giriş, − çıkış), para bugün hareket ediyor mu].
+    Kişiye elden verilen ve ondan alınan para da buradadır (aynı para mailden de geldiyse bir kez).
     Karta yazılan taksit ve abonelik bilgi satırıdır; parası kartın son ödeme gününde çıkar. Gerçekleşen kart ödemeleri,
     havaleler ve gelen para kendi gününde görünür; son ödeme gününde yalnızca ekstrenin ödenmemiş kısmı kalır."""
     today = today or date.today()
     bas, bit = date(y, m, 1), _gunu(y, m, 31)
-    kartlar, out = _kart_takvimi(db), []
+    kartlar, para, out = _kart_takvimi(db), calc.paracardlar(db), []
 
     def ekle(g, tur, ad, tutar, nakit=True, kimlik=None):
         out.append([g.isoformat(), tur, ad, tutar, nakit, kimlik])
-    kayitlar = db.transactions(bas.isoformat(), bit.isoformat())
+    kayitlar, kisiye = db.transactions(bas.isoformat(), bit.isoformat()), calc.kisi_transferleri(db)
+    for h in db.person_moves():
+        if bas.isoformat() <= h["date"] <= bit.isoformat():
+            verdim = h["kind"] == VERDIM
+            ekle(_d(h["date"]), "Kişiye verilen" if verdim else "Kişiden gelen", " · ".join(x for x in (h["person_name"], h["note"]) if x),
+                 -h["amount_kurus"] if verdim else h["amount_kurus"])
     for t in kayitlar:
-        if t["plan_id"] is not None or t["kind"] == AKTARIM or (t["card"] and t["kind"] != KART_ODEMESI):
+        if t["plan_id"] is not None or t["kind"] == AKTARIM or kisiye.get(t["id"]) == "cift" or (t["card"] and t["card"] not in para and t["kind"] != KART_ODEMESI):
             continue
         tur = {GELIR: "Gelen para", IADE: "İade", KART_ODEMESI: "Kart ödemesi", ODEME: "Ödeme"}.get(t["kind"], "Harcama")
         ad = t["description"] + (f" **** {t['card']}" if t["card"] else "")
@@ -149,7 +179,7 @@ def takvim(db: Database, y: int, m: int, today: date | None = None) -> dict:
     for d in calc.dues_in_month(db, y, m):
         ekle(d.due, "Taksit" if d.kind == "taksit" else "Kredi", f"{d.description} ({d.no}/{d.count})", -d.amount, d.card not in kartlar, f"{d.kind}:{d.ref_id}")
     for a in takip.abonelikler(db, today):
-        odendi = any(takip._gecer(a["kalip"], t["description"]) for t in kayitlar if not t["card"])
+        odendi = any(takip._gecer(a["kalip"], t["description"]) for t in kayitlar if not t["card"] or t["card"] in para)
         for g in () if odendi else takip.odeme_gunleri(a, bas, bit):       # ödendiyse gerçek kaydı yukarıda
             ekle(g, "Abonelik", a["ad"], -a["guncel"], a["kart"] not in kartlar)
     ekstreli, sonraki = set(), {}
@@ -225,7 +255,7 @@ def kredi_durumu(ln, today: date | None = None) -> dict:
     n = sum(1 for g in calc.plan_dates(ln["first_date"], ln["term_count"]) if g > today)
     r = aylik_oran(ln["principal_kurus"] or 0, ln["monthly_kurus"], ln["term_count"])
     odeme = ln["monthly_kurus"] * n
-    return {"kalan_taksit": n, "kalan_odeme": odeme, "oran": r,
+    return {"kalan_taksit": n, "kalan_odeme": odeme, "oran": r, "faizli": bool(n) and not ln["principal_kurus"],     # çekilen tutar yazılmamış: faiz ayrılamaz
             "anapara": round(ln["monthly_kurus"] * (1 - (1 + r) ** -n) / r) if r else odeme}
 
 
@@ -260,10 +290,11 @@ def borc_azalma(db: Database, today: date | None = None, aylar: int = 12) -> lis
 # Net servet -------------------------------------------------------------------
 
 def kisi_bakiyeleri(db: Database, today: date | None = None) -> dict[int, int]:
-    """{kişi: bugüne kadarki net borcu}. Eksi: ben ona borçluyum."""
-    bugun, out = (today or date.today()).isoformat(), {}
+    """{kişi: içinde bulunulan ayın sonuna kadarki net borcu}; Kişiler'deki "Toplam borç" ile aynı. Eksi: ben ona borçluyum."""
+    today, out = today or date.today(), {}
+    son = month_bounds(today.year, today.month)[1]
     for e in calc.person_entries(db):
-        if e.date <= bugun:
+        if e.date <= son:
             out[e.person_id] = out.get(e.person_id, 0) + e.amount
     return out
 
@@ -271,40 +302,41 @@ def kisi_bakiyeleri(db: Database, today: date | None = None) -> dict[int, int]:
 def net_servet(db: Database, today: date | None = None) -> dict:
     """Varlık − borç. Borç tarafında kredi anaparası ve taksitlerin tamamı; kişilerin gelecek payları alacaktır."""
     today = today or date.today()
-    kisi, gelecek = kisi_bakiyeleri(db, today), 0
+    kisi = kisi_bakiyeleri(db, today)
+    gelecek = sum(e.amount for e in calc.person_entries(db) if e.date <= today.isoformat()) - sum(kisi.values())      # ay sonuna kadar düşecekler "alacak"ta sayıldı
     kalan = {d.ref_id: d.remaining_amount for d in calc.debt_statuses(db, today) if d.kind == "taksit"}
     for e in calc.person_entries(db):
         if e.kind == "taksit" and e.date > today.isoformat():
             gelecek += e.amount
-    kredi, paylar = 0, db.all_splits(PAY_KREDI)
+    kredi, faizli, paylar = 0, 0, db.all_splits(PAY_KREDI)
     for ln in db.loans():
-        ana = kredi_durumu(ln, today)["anapara"]
+        d = kredi_durumu(ln, today)
+        ana = d["anapara"]
         kredi += ana
+        faizli += d["faizli"]
         pay = sum(a for _p, _n, a in calc.loan_share_amounts(ln, paylar.get(ln["id"])))
         gelecek += round(ana * pay / ln["monthly_kurus"]) if ln["monthly_kurus"] else 0
     hesap = {}
     for _ad, tur, tutar, _not in hesap_ozeti(db)["satirlar"]:
         hesap[tur] = hesap.get(tur, 0) + tutar
-    limitli = {c.card for c in calc.card_statuses(db) if c.used is not None}        # bunların borcunda taksit zaten var
-    ayri_taksit = sum(kalan[p["id"]] for p in db.plans() if p["card"] not in limitli)
-    ekstre = sum(c.statement_left for c in calc.card_statuses(db)
-                 if c.used is None and c.card_type == "kredi" and c.due_date and c.due_date >= today.isoformat())
+    borclu = {c.card for c in calc.card_statuses(db) if c.debt is not None}         # bunların borcunda taksit zaten var
+    ayri_taksit = sum(kalan[p["id"]] for p in db.plans() if p["card"] not in borclu)
     acik = calc.overdraft(db) if not db.advances() else 0                          # avans hesabı varsa borç orada görünür
     satirlar = [["Banka hesapları", hesap.get("Banka", 0)], ["Nakit", hesap.get("Nakit", 0)], ["Döviz ve altın", varliklar(db)["toplam"]],
                 ["Kişilerden alacak", sum(v for v in kisi.values() if v > 0)], ["Kişilerin gelecek taksit ve kredi payları", gelecek],
                 ["Diğer alacak", hesap.get("Diğer alacak", 0)],
-                ["Kredi kartı borçları", hesap.get("Kredi kartı", 0) + hesap.get("Banka kartı", 0) - ekstre],
-                ["Limiti bilinmeyen kartların ve kartsız taksitler", -ayri_taksit], ["Kredilerin kalan anaparası", -kredi], ["Avans ve açık hesap borcu", hesap.get("Avans", 0) - acik],
+                ["Kredi kartı borçları", hesap.get("Kredi kartı", 0) + hesap.get("Banka kartı", 0)],
+                ["Limiti bilinmeyen kartların ve kartsız taksitler", -ayri_taksit], ["Kalan kredi borcu", -kredi], ["Avans ve açık hesap borcu", hesap.get("Avans", 0) - acik],
                 ["Kişilere borç", sum(v for v in kisi.values() if v < 0)], ["Diğer borç", hesap.get("Diğer borç", 0)]]
     satirlar = [s for s in satirlar if s[1]]
     return {"satirlar": satirlar, "varlik": sum(s[1] for s in satirlar if s[1] > 0), "borc": -sum(s[1] for s in satirlar if s[1] < 0),
-            "net": sum(s[1] for s in satirlar)}
+            "net": sum(s[1] for s in satirlar), "faizli": faizli}       # faizli: çekilen tutarı yazılmamış, borcu faiziyle sayılan kredi
 
 
 def benim_borcum(db: Database, today: date | None = None) -> dict:
     """Bankalara olan toplam borç ve bunun kişilere ait kısmı; kalanı benim borcumdur."""
     today = today or date.today()
-    ad = {"Kredi kartı borçları", "Limiti bilinmeyen kartların ve kartsız taksitler", "Kredilerin kalan anaparası",
+    ad = {"Kredi kartı borçları", "Limiti bilinmeyen kartların ve kartsız taksitler", "Kalan kredi borcu",
           "Avans ve açık hesap borcu", "Kişilere borç", "Diğer borç"}
     ns = net_servet(db, today)["satirlar"]
     satirlar = [[a, -t] for a, t in ns if a in ad]
@@ -316,15 +348,17 @@ def benim_borcum(db: Database, today: date | None = None) -> dict:
 def borc_dokumu(db: Database, today: date | None = None) -> list[list]:
     """Benim satırımın dökümü: [(grup, [(ad, tutar)])] kart kart, kredi kredi, nakit."""
     today = today or date.today()
-    kart = [[f"**** {c.card}" + (f" {c.name}" if c.name else ""), c.debt if c.debt is not None else c.statement_left]
+    kart = [[f"**** {c.card}" + (f" {c.name}" if c.name else ""), c.debt or 0]
             for c in calc.card_statuses(db) if c.card_type == "kredi"]
-    kredi = [[f"{x['bank']} - {x['description']}", kredi_durumu(x, today)["anapara"]] for x in db.loans()]
+    kredi = [[f"{x['bank']} - {x['description']}" + (" (faiz dahil)" if d["faizli"] else ""), d["anapara"]]
+             for x in db.loans() for d in [kredi_durumu(x, today)]]
     nakit = [[a.name, a.debt] for a in calc.advance_statuses(db)] or [["Açık hesap", calc.overdraft(db)]]
     return [[g, [s for s in satir if s[1]]] for g, satir in (("Kart borçları", kart), ("Kredi borçları", kredi), ("Nakit / açık hesap", nakit))]
 
 
 def nakit_dagilimi(db: Database, y: int, m: int, today: date | None = None) -> list[list]:
-    """Ay içinde hesaptan / cepten çıkan para nereye gitti: [(tür, tutar)]. Kartla harcama burada yoktur; kart ödemesi vardır."""
+    """Ay içinde hesaptan / cepten çıkan para nereye gitti: [(tür, tutar)]. Kredi kartıyla harcama burada yoktur; kart ödemesi vardır."""
+    para = calc.paracardlar(db)
     bas, bit = month_bounds(y, m)
     bugun, kisiye, top = (today or date.today()).isoformat(), calc.kisi_transferleri(db), {}
 
@@ -333,12 +367,14 @@ def nakit_dagilimi(db: Database, y: int, m: int, today: date | None = None) -> l
     for t in db.transactions(bas, bit):
         if t["kind"] == KART_ODEMESI:
             ekle("Kart ödemesi", t["amount_kurus"])
-        elif t["card"] or t["plan_id"] is not None or t["kind"] not in (HARCAMA, ODEME) or kisiye.get(t["id"]) == "cift":
+        elif (t["card"] and t["card"] not in para) or t["plan_id"] is not None or t["kind"] not in (HARCAMA, ODEME) or kisiye.get(t["id"]) == "cift":
             continue
         elif t["id"] in kisiye:
             ekle("Kişilere verilen", t["amount_kurus"])
         elif calc.can_move_to_person(t["kind"], t["description"]):
             ekle("Havale / EFT" if t["kind"] == ODEME else "Nakit çekim", t["amount_kurus"])
+        elif t["card"]:
+            ekle("Paracard harcaması", t["amount_kurus"])
         else:
             ekle("Fatura ve ödemeler", t["amount_kurus"])
     for h in db.person_moves():
@@ -351,20 +387,19 @@ def nakit_dagilimi(db: Database, y: int, m: int, today: date | None = None) -> l
 
 
 def gostergeler(db: Database, today: date | None = None) -> list[list]:
-    """Bu Ay ekranının ikinci sırası: [ad, tutar, alt yazı, renk]."""
+    """Borçlar ekranının kutuları: [ad, tutar, alt yazı, renk]."""
     today = today or date.today()
     st = calc.debt_statuses(db, today)
     taksit, kredi = (sum(d.remaining_amount for d in st if d.kind == k) for k in ("taksit", "kredi"))
-    ana = sum(kredi_durumu(x, today)["anapara"] for x in db.loans())
-    kisi = kisi_bakiyeleri(db, today).values()
-    borcum = -sum(v for v in kisi if v < 0)
+    durum = [kredi_durumu(x, today) for x in db.loans()]
+    ana, faizli = sum(d["anapara"] for d in durum), sum(d["faizli"] for d in durum)
     return [["Gelecek ödemeler", taksit + kredi, "bugünden sonraki taksit ve krediler", ""], ["Kalan taksit borcu", taksit, "", ""],
-            ["Kalan kredi anaparası", ana, f"faiziyle {fmt_tl(kredi)}" if kredi != ana else "", ""],
-            ["Kişilerden alacak", sum(v for v in kisi if v > 0), f"benim borcum {fmt_tl(borcum)}" if borcum else "", ""]]
+            ["Kalan kredi borcu", ana, f"{faizli} kredide çekilen tutar yazılmamış, faizi dahil" if faizli
+             else f"anapara; faiziyle {fmt_tl(kredi)}" if kredi != ana else "", ""]]
 
 
 def harcama_trendi(db: Database, y: int, m: int, aylar: int = 12) -> list[list]:
-    """[(ay, harcama + ödeme)] eskiden yeniye."""
+    """[(ay, harcama + ödeme; benim payım)] eskiden yeniye."""
     out = []
     for i in range(aylar - 1, -1, -1):
         a = add_months(date(y, m, 1), -i)

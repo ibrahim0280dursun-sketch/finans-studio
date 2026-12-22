@@ -116,14 +116,32 @@ def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount:
     return fallback
 
 
+def _paracard_esi(db: Database, amount: int, d: str, desc: str, nakit: bool, used: set, hesapta: bool) -> int | None:
+    """Banka kartı işlemi iki yoldan gelir: günlük hesap maili (kartsız) ve Paracard özeti (kartlı). hesapta: özetteki satırın
+    hesap mailindeki kaydı aranır; değilse tersi. Nakit çekimde yer adı tutmaz, tutar ve gün (±3) yeter."""
+    kosul = ("mail_id LIKE 'hesap:%' AND card IS NULL AND kind IN ('harcama','odeme')" if hesapta
+             else "card IN (SELECT card FROM cards WHERE card_type='paracard') AND kind='harcama'")
+    for r in db.conn.execute(f"SELECT id, description FROM transactions WHERE {kosul} AND amount_kurus=? AND abs(julianday(date)-julianday(?))<=3 "
+                             "ORDER BY abs(julianday(date)-julianday(?))", (amount, d, d)):
+        cekim = _norm(r["description"]).startswith("NAKIT CEKIM")
+        if r["id"] not in used and cekim == nakit and (nakit or (_tokens(r["description"]) & _tokens(desc)) - _GENERIC):
+            used.add(r["id"])
+            return r["id"]
+    return None
+
+
 def _same_as_mail_plan(db: Database, card: str | None, ln: ek.StatementLine) -> bool:
+    """Taksitli alışveriş anlık mailden ya da elle zaten eklendi mi? Kartı yazılmamışsa ekstredeki kart yazılır."""
     t = ln.taksit
     purchase = add_months(ln.date, -(t.no - 1))
     lo, hi = (purchase - timedelta(days=40)).isoformat(), (purchase + timedelta(days=40)).isoformat()
-    return db.conn.execute(
-        "SELECT 1 FROM installment_plans WHERE mail_id NOT LIKE 'plan:%' AND count=? "
-        "AND abs(total_kurus-?)<=? AND first_date BETWEEN ? AND ? AND (card=? OR card IS NULL)",
-        (t.count, t.total, t.count, lo, hi, card)).fetchone() is not None
+    r = db.conn.execute(
+        "SELECT id, card FROM installment_plans WHERE (mail_id IS NULL OR mail_id NOT LIKE 'plan:%') AND count=? "
+        "AND abs(total_kurus-?)<=? AND first_date BETWEEN ? AND ? AND (card=? OR card IS NULL) ORDER BY card IS NULL",
+        (t.count, t.total, t.count, lo, hi, card)).fetchone()
+    if r and card and not r["card"]:
+        db.update_plan(r["id"], card=card)
+    return r is not None
 
 
 def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResult) -> bool:
@@ -138,6 +156,7 @@ def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResu
                      st.total, st.min_payment, st.statement_no, mail_id, st.limit, st.available)
     _record_card_limits(db, st)
     res.statements += 1
+    db.cards()                        # yeni kart listeye türüyle eklenir (Paracard eşleşmesi türe bakar)
     used_mail_tx: set = set()
     cash_tag = db.tag_id_by_name("Nakit Çekim")
 
@@ -192,6 +211,11 @@ def import_statement(db: Database, st: ek.Statement, mail_id: str, res: SyncResu
                 # anlık maildeki kayıt kalır (kişi/pay ayarları korunur); kartı ve açıklaması tamamlanır
                 db.update_transaction(mtx, card=st.card)
                 continue
+            if st.card_type == "paracard" and kind == HARCAMA:
+                es = _paracard_esi(db, ln.amount, d, ln.description, ln.cash, used_mail_tx, hesapta=True)
+                if es is not None:
+                    db.update_transaction(es, card=st.card, kind=HARCAMA)
+                    continue
         if db.add_transaction(d, desc, ln.amount, kind, card=st.card, source="ekstre",
                               mail_id=line_id, tag_id=tag):
             res.added += 1
@@ -256,7 +280,8 @@ def _hesap_hareketi(db: Database, mv: garanti.AccountMove, res: SyncResult, used
         if "maaş" in low and "maaş" not in garanti._low(desc):
             desc = f"Maaş - {desc}"
         tag = db.tag_id_by_name("Nakit Çekim") if cekim else None
-        es = _es_kayit(db, (kind,), tutar, mv.date, 1, used)
+        es = (kind in (HARCAMA, ODEME) and _paracard_esi(db, tutar, mv.date, desc, cekim, used, hesapta=False)
+              or _es_kayit(db, (kind,), tutar, mv.date, 1, used))
     if es:
         db.mark_mail(mid, "islendi", mv.date, mv.description)
         return

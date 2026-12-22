@@ -132,10 +132,16 @@ body.dar #cek { padding-left: 0; padding-right: 0; }
 .uzat::after { content: ""; width: 46px; height: 4px; border-radius: 2px; background: var(--yazi); opacity: .18; transition: opacity var(--gecis), width var(--gecis); }
 .uzat:hover::after, .uzat:focus-visible::after, .uzat.tutuldu::after { opacity: 1; width: 90px; background: var(--vurgu); }
 @media (max-width: 1150px) { .yan.genis-dar { grid-template-columns: 1fr; } }
+/* ekranın sekmeleri: hepsi aynı boyda */
+.sekmeler { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 230px)); gap: 8px; margin-bottom: var(--bosluk); }
+.sekmeler .dugme { height: 40px; padding: 0 8px; display: grid; place-items: center; }
 .dizi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* ---- Bu Ay: özet kartları ve etiket çubukları ---- */
-.ozet { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--bosluk); }
+.ozet { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: var(--bosluk); margin-bottom: var(--bosluk); }
+.ozet .kart { margin-bottom: 0; }
+.ozet .deger { white-space: nowrap; }
+@media (max-width: 1150px) { .ozet { grid-template-columns: repeat(2, 1fr); } }
 .ozet .kart > * { margin: 0; }
 .ozet .ad { font-size: .8em; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .65; }
 .ozet .deger { font-size: 1.9em; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
@@ -232,6 +238,9 @@ dialog.pencere.gun-pencere { width: 760px; }
 .dugme:hover { border-color: color-mix(in srgb, var(--vurgu) 80%, transparent); filter: brightness(var(--ustune)); }
 .dugme:active { filter: brightness(var(--basinca)); }
 .dugme:disabled { opacity: .5; pointer-events: none; }
+/* satırdaki düğmeler aynı boyda; daha uzun yazılılar esboy */
+.dizi:not(.esit) > .dugme { min-width: 158px; }
+.dizi:not(.esit) > .dugme.esboy { width: 220px; }
 .dugme.kucuk { padding: 6px 11px; font-size: .92em; }
 .dugme.ana {
   color: #fff; border-color: transparent;

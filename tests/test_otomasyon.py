@@ -131,9 +131,9 @@ def _ornek(db):
 def test_takvim_toplami_ozetle_ayni(db):
     _ornek(db)
     s, gunler = calc.month_summary(db, 2026, 12), calc.gunluk_kalemler(db, 2026, 12)
-    assert sum(g["sayilan"] for g in gunler) == s.harcama + s.odeme == 45000       # 10.000+6.000-1.000+10.000 taksit+20.000 kredi
+    assert sum(g["sayilan"] for g in gunler) == s.harcama + s.odeme + s.kisiler_adina == 45000       # 10.000+6.000-1.000+10.000 taksit+20.000 kredi
     b = calc.person_balances(db, 2026, 12)[0]
-    assert sum(map(calc.benim_payim, gunler)) == 45000 - b.kart
+    assert sum(map(calc.benim_payim, gunler)) == s.harcama + s.odeme == 45000 - b.kart
     v = Kopru(db).sayfa("buay", 2026, 12)
     assert v["kisiler"]["s"][0][:2] == ["Ben", 45000 - b.kart] and v["kisiler"]["k"][0] == BEN
     assert {k["kimlik"].split(":")[0] for g in v["gunler"].values() for k in g} == {"islem", "taksit", "kredi"}

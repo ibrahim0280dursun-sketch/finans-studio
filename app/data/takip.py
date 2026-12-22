@@ -1,4 +1,4 @@
-"""Takip ekranı: bütçeler, abonelikler, iadeler, şüpheli kayıtlar ve bunlardan çıkan uyarı / yorum metinleri.
+"""Bütçeler, abonelikler (Plan), iadeler, şüpheli kayıtlar (Kayıtlar → Kontrol et) ve bunlardan çıkan uyarı / yorum metinleri.
 
 Elle girilenler ayarlar tablosunda JSON listedir (analiz.LISTELER). Hepsi yerel kurallarla hesaplanır, ağa çıkılmaz.
 "Sorun yok" denenler 'yoksayilan' ayarında anahtarla durur (ör. "kopya:12").
@@ -77,13 +77,14 @@ def odeme_gunleri(ab: dict, bas: date, bit: date) -> list[date]:
 def abonelikler(db: Database, today: date | None = None) -> list[dict]:
     """Güncel tutar son ödemeden okunur; önceki ödemeden farkı fiyat değişimidir."""
     today = today or date.today()
-    gider, out = _giderler(db), []
+    gider, paylar, out = _giderler(db), db.all_splits(PAY_ISLEM), []
     for ab in db.get_json("abonelikler", []):
         es = [t for t in gider if _gecer(ab["kalip"], t["description"])]
         guncel = es[-1]["amount_kurus"] if es else ab["tutar"]
+        kisi_payi = sum(a for _p, _n, a in calc.tx_share_amounts(es[-1], paylar.get(es[-1]["id"]))) if es else 0
         eski = es[-2]["amount_kurus"] if len(es) > 1 else ab["tutar"]
         ay = 12 if ab["dongu"] == "yil" else 1
-        out.append({**ab, "guncel": guncel, "eski": eski, "yillik": guncel * 12 // ay,
+        out.append({**ab, "guncel": guncel, "kisi_payi": kisi_payi, "eski": eski, "yillik": guncel * 12 // ay,
                     "artis": round((guncel - eski) * 1000 / eski) / 10 if eski else 0,
                     "sonraki": odeme_gunleri(ab, today, add_months(max(today, _d(ab["tarih"])), ay))[0],
                     "kart": es[-1]["card"] if es else None,
@@ -198,6 +199,18 @@ def uyarilar(db: Database, y: int, m: int, today: date | None = None) -> list[st
     return out
 
 
+def haftanin_gunleri(db: Database, y: int, m: int) -> tuple[list[int], int]:
+    """Seçili ayla biten üç ayda haftanın günlerine göre benim harcamam (iadeler düşülür) ve kayıt sayısı. Taksit, kredi ve
+    fatura girmez: günlerini alışveriş alışkanlığı belirlemez."""
+    gunluk, adet = [0] * 7, 0
+    for i in range(3):
+        for k in calc.gunluk_kalemler(db, *analiz._onceki(y, m, i)):
+            if k["hedef"] == PAY_ISLEM and k["tur"] in (TURLER[HARCAMA], TURLER[IADE]) and (pay := calc.benim_payim(k)):
+                gunluk[_d(k["gun"]).weekday()] += pay
+                adet += 1
+    return gunluk, adet
+
+
 def yorumlar(db: Database, y: int, m: int, today: date | None = None) -> list[str]:
     """Rakamların kısa cümleleri. Süren ay, geçen ayın aynı gününe kadar olan kısmıyla karşılaştırılır."""
     today, out = today or date.today(), []
@@ -222,12 +235,8 @@ def yorumlar(db: Database, y: int, m: int, today: date | None = None) -> list[st
     mk = analiz.maas_yeterliligi(db, y, m)
     if mk["gelir"] > 0 and mk["taksit_kredi"]:
         out.append(f"Maaşının %{round(mk['taksit_kredi'] * 100 / mk['gelir'])} kadarı kredi ve taksitlere gidiyor.")
-    harcama = [k for i in range(3) for k in calc.gunluk_kalemler(db, *analiz._onceki(y, m, i))
-               if k["hedef"] == PAY_ISLEM and k["tur"] == TURLER[HARCAMA] and calc.benim_payim(k)]
-    if len(harcama) >= 10:
-        gunluk = [0] * 7
-        for t in harcama:
-            gunluk[_d(t["gun"]).weekday()] += calc.benim_payim(t)
+    gunluk, adet = haftanin_gunleri(db, y, m)
+    if adet >= 10:
         out.append(f"Son üç ayda en fazla harcama yaptığın gün {GUNLER[gunluk.index(max(gunluk))]}.")
     if not out:
         out.append(f"{month_label(y, m)} için yorum yapacak kadar kayıt yok.")

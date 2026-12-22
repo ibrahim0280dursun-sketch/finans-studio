@@ -49,10 +49,10 @@ def test_month_summary_and_people(db):
     db.add_person_move(beyto, "2026-12-07", 50000, ALDIM)
 
     s = calc.month_summary(db, 2026, 12)
-    assert s.harcama == 100000 + 50000 + 100000
+    assert s.harcama == 100000 and s.kisiler_adina == 50000 + 100000      # Beyto'nun harcaması ve taksiti benim giderim değil
     assert s.odeme == 300000
     assert s.kisilere_net == 150000
-    assert s.kalan == 4500000 - 250000 - 300000 - 150000
+    assert s.kalan == 4500000 - 100000 - 300000
 
     b = calc.person_balances(db, 2026, 12)[0]
     assert b.kart == 50000 + 100000
