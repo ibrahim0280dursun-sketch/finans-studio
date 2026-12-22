@@ -99,7 +99,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 │ Sefa    bu ay     0 ₺   toplam 1.500 ₺                       │
 └──────────────────────────────────────────────────────────────┘
 ```
-1b. **Analiz (v0.4.0):** Sağlık puanı (tasarruf 40 + borç yükü 30 + nakit akışı 30), maaş yeterliliği (o ayın taksit ve kredisi + geçmiş dolu ayların ortalama fatura ve harcaması), etiket bazında önceki aylarla karşılaştırma, hedef birikim, döviz ve altın, hesaplar, vergi ve kesintiler, kategori öğrenme, Excel / CSV / yazdırılabilir rapor. Giderlerde yalnızca kullanıcının payı sayılır (bütçeler de öyle). Dolar, euro ve gram altın kuru her açılışta finans.truncgil.com'dan çekilir (alış fiyatı; Ayarlar'dan kapatılabilir, o zaman elle girilir). Banka / nakit bakiyeleri elle girilir. Aynı işletme iki kez aynı etiketi alınca kural kendiliğinden eklenir (kapatılabilir). Listeler `settings` tablosunda JSON durur; yeni tablo yok.
+1b. **Analiz (v0.4.0):** Sağlık puanı (tasarruf 40 + borç yükü 30 + nakit akışı 30), maaş yeterliliği (o ayın taksit ve kredisi + geçmiş dolu ayların ortalama fatura ve harcaması), etiket bazında önceki aylarla karşılaştırma, hedef birikim, döviz ve altın, hesaplar, vergi ve kesintiler, kategori öğrenme, Excel / CSV / yazdırılabilir rapor. Giderlerde yalnızca kullanıcının payı sayılır (bütçeler de öyle). Dolar, euro ve gram altın kuru her açılışta finans.truncgil.com'dan çekilir (alış fiyatı; Sistem'den kapatılabilir, o zaman elle girilir). Banka / nakit bakiyeleri elle girilir. Aynı işletme iki kez aynı etiketi alınca kural kendiliğinden eklenir (kapatılabilir). Listeler `settings` tablosunda JSON durur; yeni tablo yok.
 1c. **Grafikler (2026-12-21):** Kayıtlardan sekiz dağılım (pasta / halka / yatay çubuk / sütun) ve dört seri (sütun / çizgi / yatay çubuk). Kullanıcı kendi pastasını ya da grafiğini satır satır elle girer, hazır olanı kopyalayıp düzenler. Elle girilen veri yalnızca grafiktir; kayıtlara ve toplamlara karışmaz. `settings` tablosunda JSON durur.
 1c. **Plan (v0.4.0):** İleriye dönük her şey tek ekranda.
    - *Nakit akışı tahmini (6 ay):* banka ve nakit − birikmiş kart borcu ile başlar; maaş (maaş günü ayarı), beklenen gelirler, kişilerin payı eklenir; taksit, kredi, abonelik ve geçmiş dolu 3 ayın ortalama harcaması düşülür. Abonelikler ortalamaya ikinci kez girmez. İçinde bulunulan ayın yalnızca kalan günleri sayılır.
@@ -155,7 +155,7 @@ Uygulama Excel mantığıyla çalışıyor (satırlar, toplamlar, otomatik hesap
 ## 11b. Excel'e aktarma
 
 - Veri uygulamanın içinde SQLite'ta durur. Excel ana depo yapılmadı, çünkü açık bir Excel dosyası Windows'ta kilitlenir ve uygulamanın yazmasını engeller. Ayrıca tekrar eden kayıtları önlemek Excel'de zordur.
-- Ayarlar'da ve araç çubuğunda **"Excel'e aktar"** butonu var. Sade sayfalar üretilir: Bu Ay, Borçlar (12 aylık takvim), Kişiler, Kayıtlar, Etiketler.
+- Sistem'de ve araç çubuğunda **"Excel'e aktar"** butonu var. Sade sayfalar üretilir: Bu Ay, Borçlar (12 aylık takvim), Kişiler, Kayıtlar, Etiketler.
 - İsteğe bağlı **aylık otomatik aktarım:** Yeni ay başlayınca bir önceki ayın Excel'i `Belgeler\FinansStudio\` klasörüne kendiliğinden kaydedilir (açılışta mailler çekildikten sonra).
 
 ## 11c. v0.1 kapsamı (ilk sürüm)
