@@ -27,6 +27,7 @@ body.dar #cek { padding-left: 0; padding-right: 0; }
 /* sıfır öncelik: ortak.css'teki öğelerin (düğme, satır, kaydırıcı) kendi boşluğu korunur */
 :where(.kart) > * + * { margin-top: 12px; }
 .kart > h2 + * { margin-top: 0; }
+body:not([data-ipucu=yazi]) .kart > h2 + .not + * { margin-top: 0; }      /* gizli açıklama boşluk bırakmasın */
 .aciklama { margin: 0; }
 .metin { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
@@ -195,7 +196,9 @@ table.tablo.sabit-en { table-layout: fixed; min-width: 100%; }      /* daraltıl
 .tablo tbody tr[tabindex]:hover { background: color-mix(in srgb, var(--vurgu) 10%, transparent); }
 .tablo tbody tr.secili { background: color-mix(in srgb, var(--vurgu) 28%, transparent); box-shadow: inset 3px 0 0 var(--vurgu); }
 .tablo tbody tr.sabit { opacity: .7; }
-.tablo td.bos { text-align: center; opacity: .5; padding: 18px; }
+.tablo td.bos { text-align: center; padding: 18px; }
+.tablo td.bos > p { margin: 0; opacity: .65; white-space: normal; }
+.tablo td.bos > .dugme { margin-top: 10px; }
 .nokta { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
 
 /* ---- Pencereler (<dialog>) ---- */
@@ -216,6 +219,7 @@ dialog.pencere .hata { margin: 10px 0 0; min-height: 1.4em; }
   all: unset; cursor: pointer; padding: 12px 16px; border-radius: var(--kose-kucuk); white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--kart-dolu); border: 1px solid var(--cam-cizgi); border-left: 4px solid var(--onay); box-shadow: 0 10px 30px rgba(0, 0, 0, .4);
 }
+.bildirim.geri-al { cursor: default; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .bildirim.kotu { border-left-color: var(--tehlike); }
 
 .satir .kullanilan { color: var(--onay); }

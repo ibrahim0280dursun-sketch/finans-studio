@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import traceback
 import webbrowser
 from datetime import date
@@ -55,6 +56,8 @@ TASINAN = {"takvim:Taksitlerde tarih ve tutarlar": "borclar:Taksitlerde tarih ve
            "borclar:Kart ekstreleri geçmişi": "kartlar:Kart ekstreleri geçmişi", "borclar:ekstreler": "kartlar:ekstreler",
            "ayarlar:Excel": "kesinti:Excel"}
 BEN = "ben"        # Kişiler tablosunda kullanıcının kendi satırı
+IPUCU = ("yazi", "soru", "gizli")        # açıklamaların görünümü (ortak.css: body[data-ipucu])
+GERI_AL_SN = 15        # silme bu süre geri alınabilir; sayfadaki düğme 8 sn durur (kopru.js: geriBildir)
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
 
 
@@ -163,6 +166,7 @@ class Kopru:
         self._kilit = threading.RLock()
         self._cekiyor = threading.Lock()
         duvar.OZEL = db.get_setting("we_path", "") or ""
+        self._geri = None             # son silmeden önceki veri: (kopya, silmeden sonraki sürüm, zaman)
         self._pencere = None          # pywebview penceresi (dosya seçme pencereleri için; main.py yazar)
 
     # ================================================================ kabuk
@@ -171,6 +175,7 @@ class Kopru:
         return {"surum": VERSION, "gorunum": self._gorunum(), "ekranlar": EKRANLAR,
                 "bugun": date.today().isoformat(), "sutunlar": self._olculer("sutunlar"),
                 "paneller": self._olculer("paneller"), "menu_dar": db.get_setting("menu_dar", "0") == "1",
+                "katli": self._katli(), "ipucu": ipucu if (ipucu := db.get_setting("ipucu")) in IPUCU else "soru",
                 "acilista_cek": db.get_setting("acilista_cek", "1") == "1" and bool(db.get_setting("gmail_adres")),
                 "acilista_kur": db.get_setting("acilista_kur", "1") == "1"}
 
@@ -204,6 +209,15 @@ class Kopru:
             s.pop(str(ad)[:120], None)
         self._db.set_setting("paneller", json.dumps(s))
 
+    def _katli(self) -> list:
+        v = self._db.get_json("katli_paneller")
+        return [a for a in v if isinstance(a, str)] if isinstance(v, list) else []
+
+    def katla(self, ad, kapali):
+        """Başlığından kapatılan paneli hatırlar ("sayfa:panel")."""
+        ad = str(ad)[:120]
+        self._db.set_json("katli_paneller", [a for a in self._katli() if a != ad] + ([ad] if kapali else []))
+
     def acilis(self, mail_tamam=True):
         """Açılış işleri, mailler çekildikten sonra: iki kez sayılan kredi taksitleri ayrılır; geçen ayın Excel'i (ayar açıksa, ayda
         bir kez). Mailler çekilemediyse Excel eksik olmasın diye sonraki açılışa kalır; ayın 7'sinden sonra beklenmez."""
@@ -219,7 +233,8 @@ class Kopru:
         if ad not in dict(SAYFALAR):
             raise Hata(f"Bilinmeyen sayfa: {ad}")
         v = getattr(self, "_s_" + ad)(int(yil), int(ay), sec or {})
-        return {**v, "rozet": {"kontrol": len(self._db.review_mails())}}       # sekme adının yanındaki sayı
+        return {**v, "rozet": {"kontrol": len(self._db.review_mails())},       # sekme adının yanındaki sayı
+                "geri_al": self._geri_alinabilir()}
 
     def form(self, ad, kimlik=None, ek=None):
         return self._kapi("_f_", ad)(kimlik, ek or {})
@@ -1440,19 +1455,40 @@ class Kopru:
         return {"mesaj": f"Kaydedildi:\n{yol}", "dosya": str(yol)}
 
     def sil(self, tur, ids):
-        """Onay sayfada sorulur. Borçlar tablosunun kimlikleri 'taksit:3' / 'kredi:4' biçimindedir."""
+        """Onay sayfada sorulur. Kısa süre geri alınabilir (geri_al): önce bütün verinin bellekte kopyası alınır."""
+        ids = [i for i in ids or [] if i is not None]
+        if not ids:
+            return {}
+        kopya = self._db.kopya()
+        self._sil(tur, ids)
+        self._geri = (kopya, self._db._surum(), time.monotonic())
+        return {"geri": True}
+
+    def _geri_alinabilir(self) -> bool:
+        """Silmeden sonra başka bir şey yazıldıysa ya da süre dolduysa kopya atılır: geri almak yeni veriyi silmesin."""
+        if self._geri and (self._geri[1] != self._db._surum() or time.monotonic() - self._geri[2] > GERI_AL_SN):
+            self._geri = None
+        return self._geri is not None
+
+    def geri_al(self):
+        if not self._geri_alinabilir():
+            raise Hata("Geri alınamadı: silmeden sonra başka bir değişiklik yapıldı ya da süre doldu.")
+        self._db.kopyaya_don(self._geri[0])
+        self._geri = None
+        return {"mesaj": "Silme geri alındı."}
+
+    def _sil(self, tur, ids):
+        """Borçlar tablosunun kimlikleri 'taksit:3' / 'kredi:4' biçimindedir."""
         db = self._db
         if tur in analiz.LISTELER:
-            silinecek = {int(i) for i in ids or [] if i is not None}
+            silinecek = {int(i) for i in ids}
             liste = db.get_json(analiz.LISTELER[tur], [])
             db.set_json(analiz.LISTELER[tur], [x for i, x in enumerate(liste) if i not in silinecek])
             return
         sil = {"islem": db.delete_transaction, "taksit": db.delete_plan, "kredi": db.delete_loan,
                "hareket": db.delete_person_move, "etiket": db.delete_tag, "kural": db.delete_rule,
                "avans": db.delete_advance, "avans_hareket": db.delete_advance_move, "kart": db.delete_card}
-        for i in ids or []:
-            if i is None:
-                continue
+        for i in ids:
             t, i = str(i).split(":") if tur == "borc" else (tur, i)
             sil[t](i if t == "kart" else int(i))          # kart kimliği 4 hanedir, baştaki sıfır kaybolmasın
 
@@ -1578,6 +1614,9 @@ class Kopru:
             return calc.gelir_yaz(db, deger, date.today())
         elif anahtar in ("acilista_cek", "acilista_kur", "otomatik_excel", "otomatik_ogren", "menu_dar", "basla_gizli"):
             deger = "1" if deger else "0"
+        elif anahtar == "ipucu":
+            if deger not in IPUCU:
+                raise Hata("Açıklama görünümü yazı, soru ya da gizli olabilir.")
         elif anahtar not in SERBEST_AYAR:
             raise Hata(f"Bilinmeyen ayar: {anahtar}")
         db.set_setting(anahtar, str(deger).strip())

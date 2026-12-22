@@ -1,4 +1,4 @@
-"""Ortak görünüm: ortak.css ile stil.css çakışmasın; RGB Studio yanındaysa iki programın ortak.css'i birebir aynı olsun."""
+"""Ortak görünüm: ortak.css ile stil.css çakışmasın; RGB Studio yanındaysa iki programın ortak.css ve ortak.js'i birebir aynı olsun."""
 
 import re
 from pathlib import Path
@@ -9,7 +9,8 @@ from app import updater
 
 KOK = Path(__file__).resolve().parents[1]
 ARAYUZ = KOK / "app" / "arayuz"
-OTEKI = KOK.parent / "rgb-studio-main" / "program" / "dosyalar" / "arayuz" / "ortak.css"
+OTEKI = KOK.parent / "rgb-studio-main" / "program" / "dosyalar" / "arayuz"
+ORTAK = pytest.mark.parametrize("ad", ("ortak.css", "ortak.js"))
 # iki dosyada da bulunabilen seçiciler: stil.css yalnızca farklı satırları yazar
 ISTISNA = {":root", ".kart", ".durum", ".aciklama", "dialog.pencere", ".tema-sayfa > .kart:first-child"}
 
@@ -54,13 +55,18 @@ def test_ortak_ve_stil_cakismaz():
 
 
 def test_sayfa_once_ortagi_yukler():
-    assert 0 < oku("index.html").find("ortak.css") < oku("index.html").find("stil.css")
+    index = oku("index.html")
+    assert 0 < index.find("ortak.css") < index.find("stil.css")
+    assert 0 < index.find("ortak.js") < index.find("kopru.js")
 
 
-def test_guncelleyici_ortagi_indirir():
-    assert updater._wanted("app/arayuz/ortak.css")
+@ORTAK
+def test_ortak_dosya_dagitilir(ad):
+    assert updater._wanted("app/arayuz/" + ad)
+    assert f'"{ad}"' in (KOK / "tools" / "web_prototip.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(not OTEKI.exists(), reason="RGB Studio yan klasörde değil")
-def test_rgb_studio_ile_ayni():
-    assert oku("ortak.css") == OTEKI.read_text(encoding="utf-8"), "iki programın ortak.css'i farklı: değişikliği ötekine de kopyala"
+@ORTAK
+def test_rgb_studio_ile_ayni(ad):
+    assert oku(ad) == (OTEKI / ad).read_text(encoding="utf-8"), f"iki programın {ad} dosyası farklı: değişikliği ötekine de kopyala"

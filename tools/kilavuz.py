@@ -133,7 +133,7 @@ METIN = {
         "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)": "Gmail adresi ve 16 haneli uygulama şifresi. Şifre Windows Kimlik Bilgisi Yöneticisi'nde durur. 'Baştan çek' son günlerin "
             "maillerini yeniden okur; kayıtlar çift olmaz.",
         "Genel": "Adın (kendi hesapların arasındaki havaleyi tanımak için de kullanılır) ve aylık gelirin. Maaş o ay bankadan kayıt olarak "
-            "geldiyse gelir iki kez sayılmaz.",
+            "geldiyse gelir iki kez sayılmaz. 'Görünüm: açıklamalar' anlatım yazılarını yazı, soru işareti ya da gizli yapar.",
         "Kullanım kılavuzu": "Bu belgeyi bilgisayarına kaydeder.",
         "Kısayol": "Programın kısayolunu masaüstüne koyar; varsa üstüne yazar.",
         "Güncelleme ve yedek": "Yeni sürüm açılışta sorulur. Güncellemeden ve geri yüklemeden önce yedek alınır; "
@@ -150,6 +150,9 @@ GENEL = [
     ("Elle gerekenler", "Kişileri eklemek, bir harcamanın kime ait olduğunu seçmek, elden verilen para, açık hesabın limiti ve maili gelmeyen hesaplar."),
     ("Sol menü", "☰ menüyü yalnızca simgelere daraltır; seçim hatırlanır."),
     ("Panelleri uzatma", "Her panelin alt kenarındaki tutamaç aşağı ya da yukarı sürüklenir. Yan yana duran paneller birlikte uzar. Tutamaca çift tıklamak ilk boyuna döndürür."),
+    ("Panelleri kapatma", "Panelin başlığına tıklayınca içi gizlenir, yeniden tıklayınca açılır; seçim hatırlanır. Dikkat ve Başlayalım panelleri kapanmaz."),
+    ("Arama", "Menüdeki 'Ara' ya da Ctrl+K: sayfa ya da ayar adı yazılır, seçilince oraya gidilir."),
+    ("Silmeyi geri alma", "Silmeden sonra sağ altta 8 saniye 'Geri al' durur. Bu sırada başka bir şey kaydedilirse kalkar."),
     ("Tablolar", "Başlığa tıklamak sıralar. Başlığın sağ kenarı sürüklenince sütun daralır ya da genişler; son sütun kalan yeri doldurur. Kenara çift tıklamak ilk haline döndürür."),
 ]
 BETIK = """<script>addEventListener("load", async () => {

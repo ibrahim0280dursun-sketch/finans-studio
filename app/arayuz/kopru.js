@@ -25,8 +25,89 @@ const paneller = {};        // "sayfa:panel" -> yükseklik (px); veritabanında 
 let D = null, acik = "buay", yil = 0, ay = 0, sayac = 0;
 const $ = id => document.getElementById(id);
 
+// Aramada (Ctrl+K) çıkanlar: [sayfa, panel, eş anlamlılar]. Panel "": sayfanın kendisi. Denetleyen: tests/test_tek_tanim.py
+const ARAMA = [
+  ["buay", "", "özet gelir gider harcama kalan nakit"],
+  ["buay", "Takvim: gün gün harcama", "günlük"],
+  ["buay", "Harcamalar nereye gitti?", "pasta grafik etiket kategori"],
+  ["buay", "Kişiler bu ay", "para verdim geri aldım"],
+  ["buay", "Kart ekstreleri (ödenecek)", "son ödeme"],
+  ["buay", "Bu ay düşen taksit ve krediler", "ödeme"],
+  ["kayitlar", "", "işlem harcama"],
+  ["kayitlar", "Kayıtlar", "işlem ekle ara içe aktar paylaş fstudio"],
+  ["kontrol", "", "şüpheli"],
+  ["kontrol", "İncelenecek mailler", "okunamayan banka"],
+  ["kontrol", "Kontrol edilecek kayıtlar", "mükerrer çift alışılmadık"],
+  ["kontrol", "İade ve iptal", "geri ödeme"],
+  ["etiketler", "", "kategori"],
+  ["etiketler", "Etiketler", "kategori renk"],
+  ["etiketler", "Otomatik etiket kuralları", "kategori kelime"],
+  ["etiketler", "Otomatik kategori öğrenme", "etiket öneri"],
+  ["kisiler", "", "borç alacak"],
+  ["kisiler", "Kişiler", "alacak ortak harcama para verdim paylaş arşiv"],
+  ["borclar", "", "taksit kredi"],
+  ["borclar", "Taksitler ve krediler", "taksitli alışveriş ekle"],
+  ["borclar", "Önümüzdeki 12 ay", "aylık yük"],
+  ["borclar", "Hesaplayıcı (bilinmeyen tarih / tutar)", "taksit hesapla"],
+  ["borclar", "Taksitlerde tarih ve tutarlar", "ilk son hesap kesim"],
+  ["borclar", "Borcun azalışı", "grafik"],
+  ["kartlar", "", "limit ekstre"],
+  ["kartlar", "Kartlarım", "limit borç ödedim"],
+  ["kartlar", "Bu karttaki taksitler", "taksit"],
+  ["kartlar", "Kart ekstreleri geçmişi", "eski ekstre"],
+  ["krediler", "", "ihtiyaç kredisi"],
+  ["krediler", "Krediler", "ihtiyaç konut"],
+  ["krediler", "Ödeme planı", "taksit"],
+  ["krediler", "Borç kapatma", "erken ara ödeme faiz"],
+  ["krediler", "Açık avans hesabı", "ek hesap kmh kredili mevduat"],
+  ["plan", "", "tahmin gelecek"],
+  ["plan", "Nakit akışı tahmini", "gelecek maaş günü"],
+  ["plan", "Senaryo: bunu alırsam?", "alışveriş deneme"],
+  ["plan", "Beklenen gelirler", "ikramiye prim"],
+  ["takvim", "", "ödeme günleri"],
+  ["takvim", "Finansal takvim", "ödeme günleri giriş çıkış"],
+  ["takvim", "Takvimdeki hareketlerin listesi", "tablo"],
+  ["takvim", "Nakit nereye gitti?", "pasta grafik"],
+  ["butce", "", "sınır"],
+  ["butce", "Kategori bütçeleri", "sınır limit etiket"],
+  ["butce", "Abonelikler ve düzenli ödemeler", "netflix internet fatura zam"],
+  ["varliklar", "", "birikim"],
+  ["varliklar", "Net servet", "toplam varlık borç"],
+  ["varliklar", "Hesaplar", "banka nakit bakiye"],
+  ["varliklar", "Döviz ve altın", "dolar euro kur"],
+  ["varliklar", "Hedef birikim", "tasarruf"],
+  ["analiz", "", "yorum"],
+  ["analiz", "Bu ay ne oldu?", "yorum"],
+  ["analiz", "Finansal sağlık puanı", "skor"],
+  ["analiz", "Maaş yeterliliği", "gelir yük"],
+  ["analiz", "Harcama karşılaştırması", "geçen ay fark"],
+  ["grafikler", "", "pasta çizgi"],
+  ["grafikler", "Kendi grafiklerin", "pasta yeni"],
+  ["kesinti", "", "pdf csv"],
+  ["kesinti", "Rapor", "pdf csv yazdır"],
+  ["kesinti", "Excel", "dışa aktar"],
+  ["kesinti", "Vergi ve kesintiler", "brüt net maaş komisyon faiz"],
+  ["tema", "", "görünüm"],
+  ["tema", "Temalar", "açık koyu karanlık aydınlık görünüm içe dışa aktar"],
+  ["tema", "Seçili tema", "görünüm"],
+  ["tema", "Renkler", "vurgu zemin"],
+  ["tema", "Yazı tipi", "font"],
+  ["tema", "Köşeler", "yuvarlak çerçeve"],
+  ["tema", "Düğme animasyonları", "hareket parlama"],
+  ["tema", "Kaydırıcılar", "çubuk"],
+  ["tema", "Arka plan", "aurora spektrum wallpaper engine duvar kağıdı"],
+  ["ayarlar", "", "ayarlar"],
+  ["ayarlar", "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)", "mail şifre baştan çek"],
+  ["ayarlar", "Genel", "ad aylık gelir maaş kur döviz"],
+  ["ayarlar", "Görünüm: açıklamalar", "soru işareti yardım yazı ipucu"],
+  ["ayarlar", "Kullanım kılavuzu", "yardım pdf"],
+  ["ayarlar", "Kısayol", "ikon simge masaüstü"],
+  ["ayarlar", "Güncelleme ve yedek", "sürüm yedekle geri yükle programı kaldır sil klasör"],
+];
+
 // Python'daki Kopru yöntemini çağırır: await py("sil", "islem", [3]). {"hata": ...} dönerse Error atar.
 async function py(ad, ...args) {
+  if (/^(panel|sutun|katla|ayar|duvar_yolu_sec|tema_(uygula|kaydet|sil|ice|dosyadan))$/.test(ad)) geriKaldir();      // veritabanına yazar: silme artık geri alınamaz
   const r = DEV ? await (await fetch("/api/" + ad, { method: "POST", body: JSON.stringify(args) })).json()
                 : await window.pywebview.api[ad](...args);
   if (r && r.hata) throw Object.assign(new Error(r.hata), { cevap: r });
@@ -59,9 +140,11 @@ function dugme(yazi, sinif, tikla) {
 function dizi(...ogeler) { const d = el("div", "dizi"); d.append(...ogeler); return d; }
 function esit(...dugmeler) { const d = dizi(...dugmeler); d.classList.add("esit"); d.style.setProperty("--n", dugmeler.length); return d; }      // satırı eşit paylaşır
 // Her panel alt kenarından uzatılabilir (panelleriHazirla); başlığı değişen panele ad verilir: kart({ baslik, ad }, ...)
+// hepAcik: uyarı paneli, başlığından kapanmaz
 function kart(baslik, ...ogeler) {
   const k = el("section", "kart");
-  k.dataset.ad = baslik.ad || baslik || "liste";
+  k.dataset.ad = baslik.ad || baslik.baslik || baslik || "liste";
+  k.classList.toggle("hep-acik", !!baslik.hepAcik);
   baslik = baslik.baslik ?? baslik;
   if (baslik) k.append(el("h2", null, baslik));
   k.append(...ogeler);
@@ -97,6 +180,7 @@ function kiyas(a, b) {
 
 // Tablo. v: Python'daki _t(...) çıktısı. o.ad: tablonun adı (sıralama ve seçim bununla hatırlanır).
 // o.sec: ana tablo: tıklanan satırın kimliği seçim[o.sec] olur ve sayfa yenilenir (tek seçim).
+// o.bos: boş tablonun yazısı; o.ilk: [yazı, f]: onun altındaki ilk adım düğmesi (aynı düğme panelde zaten varsa verilmez).
 // o.dugme: [yazı, f(kimlik)]: son sütundaki satır düğmesi (son başlık boş gelir).
 // Yoksa çoklu seçim (Ctrl / Shift); o.secince(kimlikler): seçim değişince. o.cift(kimlik): çift tıklama / Enter. o.renk: satır başına renkli nokta.
 // Sütun genişliği: başlığın sağ kenarı sürüklenir, hatırlanır; kenara çift tıklama ilk haline döndürür.
@@ -186,7 +270,13 @@ function tablo(v, o = {}) {
     }
     govde.append(tr);
   }
-  if (!v.s.length) { const td = el("td", "bos", o.bos || "Kayıt yok"); td.colSpan = v.b.length; govde.append(el("tr")); govde.lastChild.append(td); }
+  if (!v.s.length) {
+    const td = el("td", "bos"), tr = el("tr");
+    td.append(el("p", null, o.bos || "Kayıt yok"), ...(o.ilk ? [dugme(o.ilk[0], "kucuk", o.ilk[1])] : []));
+    td.colSpan = v.b.length;
+    tr.append(td);
+    govde.append(tr);
+  }
   t.append(el("thead"), govde);
   t.firstChild.append(bas);
   kutu.append(t);
@@ -316,17 +406,32 @@ function onay(metin, evet = "Evet", tehlikeli = false) {
   });
 }
 async function silSor(tur, ids, metin, evet = "Sil") {
-  if (ids && ids.length && await onay(metin, evet, true)) await yap("sil", tur, ids);
+  if (!ids || !ids.length || !await onay(metin, evet, true)) return;
+  const r = await yap("sil", tur, ids);
+  if (r && r.geri && geriVar) geriBildir(evet === "Sil" ? "Silindi." : "Çıkarıldı.");
+}
+// Silmeden sonraki "Geri al": 8 sn durur; arada başka bir şey yazılırsa kalkar (Python: geri_al, sayfa()["geri_al"]).
+let geriVar = false;
+const geriKaldir = () => document.querySelector(".geri-al")?.remove();
+function geriBildir(yazi) {
+  const b = el("div", "bildirim geri-al");
+  geriKaldir();
+  b.append(el("span", null, yazi), dugme("Geri al", "kucuk", () => { geriKaldir(); yap("geri_al"); }));
+  bildirimKoy(b, 8000);
 }
 
 function bildir(metin, tur) {
-  const kutu = $("bildirimler"), b = el("button", "bildirim " + (tur || ""), metin);
+  const b = el("button", "bildirim " + (tur || ""), metin);
   b.title = "Kapatmak için tıkla";
   b.addEventListener("click", () => b.remove());
+  bildirimKoy(b, tur === "kotu" ? 12000 : 7000);
+}
+function bildirimKoy(b, sure) {
+  const kutu = $("bildirimler");
   kutu.append(b);
   kutu.hidePopover();      // yeniden göster: açık pencerenin (dialog) üstüne çıksın
   kutu.showPopover();
-  setTimeout(() => b.remove(), tur === "kotu" ? 12000 : 7000);
+  setTimeout(() => b.remove(), sure);
 }
 function durumYaz(metin, sinif) {
   const d = $("durum");
@@ -356,11 +461,15 @@ async function yenile() {
   const no = ++sayac, S = secim[acik] ??= {};
   let v;
   try { v = await py("sayfa", acik, yil, ay, S); } catch (e) { return bildir(e.message, "kotu"); }
+  geriVar = v.geri_al;
   if (no !== sayac) return;         // bu arada yeni bir istek çıktı
   Object.assign(S, v.sec || {});
+  if (!geriVar) geriKaldir();
   const kok = $("sayfa"), y = kok.scrollTop, odak = document.activeElement, yer = odak && odak.selectionStart;
+  kok.dataset.sayfa = acik;
   kok.replaceChildren(el("h1", null, ekrani(acik)[1]), ...sekmeler(v.rozet), ...SAYFA[acik](v, S));
   panelleriHazirla(kok);
+  ortakHazirla();                   // gözlemciyi bekleme: paneller kapanmadan kaydırma yeri tutmaz
   kok.scrollTop = y;
   const yeni = odak && odak.id && $(odak.id);
   if (yeni) { yeni.focus(); if (yer != null && yeni.setSelectionRange) yeni.setSelectionRange(yer, yer); }
@@ -467,6 +576,9 @@ async function basla() {
   gorunumYaz(D.gorunum);
   Object.assign(genislik, D.sutunlar);
   Object.assign(paneller, D.paneller);
+  D.katli.forEach(a => katli.add(a));
+  document.body.dataset.ipucu = D.ipucu;
+  aramaKur(() => D.ekranlar.flatMap(([, ekran, s]) => s.map(([id, ad]) => [id, s.length > 1 ? `${ekran}: ${ad}` : ad])), () => ARAMA, git);
   document.body.classList.toggle("dar", D.menu_dar);
   $("menu-dar").addEventListener("click", () => py("ayar", "menu_dar", document.body.classList.toggle("dar")).catch(() => {}));
   $("surum").textContent = "Sürüm " + D.surum;

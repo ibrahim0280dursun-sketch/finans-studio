@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Finans Studio'nun kabuğu: sol menü, üstte ay seçici, sayfa alanı. Görünüm ortak.css ve stil.css'te,
-     ortak parçalar kopru.js'te, ekranların içi sayfalar.js'te. Python tarafı: app/kopru.py. -->
+     RGB Studio ile ortak davranışlar ortak.js'te, ortak parçalar kopru.js'te, ekranların içi sayfalar.js'te. Python tarafı: app/kopru.py. -->
 <html lang="tr">
 <head>
   <meta charset="utf-8">
@@ -27,6 +27,8 @@
     <main id="sayfa"></main>
   </div>
   <div id="bildirimler" popover="manual" aria-live="polite"></div>
+  <div id="soru-kutu" popover="manual" role="tooltip"></div>
+  <script src="ortak.js"></script>
   <script src="kopru.js"></script>
   <script src="tema.js"></script>
   <script src="sayfalar.js"></script>

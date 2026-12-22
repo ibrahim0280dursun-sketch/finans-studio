@@ -273,7 +273,7 @@ const temaSayfa = (() => {
   async function disaAktar() {
     const kod = await py("tema_kod", ad), p = pencereAc(`“${ad}” temasını dışa aktar`, true), y = el("textarea");
     y.value = kod; y.readOnly = true;
-    p.govde.append(aciklama("Paylaşım kodu. Arkadaşın Tema > İçe aktar ile ekleyebilir. Duvar kağıdı ve eklediğin yazı tipi dosyası koda girmez: onda yoksa düz arka plan ve Segoe UI kullanılır."), y);
+    p.govde.append(ipucu("Paylaşım kodu. Arkadaşın Tema > İçe aktar ile ekleyebilir."), aciklama("Duvar kağıdı ve eklediğin yazı tipi dosyası koda girmez: onda yoksa düz arka plan ve Segoe UI kullanılır."), y);
     p.alt.append(dugme("Dosyaya kaydet…", "sol", async () => { const r = await py("tema_dosyaya", ad); if (!hataVarsa(r) && r) bildir("Kaydedildi: " + r.yol); }),
       dugme("Kodu kopyala", "onay", () => { y.select(); document.execCommand("copy"); }), dugme("Kapat", "", () => p.kapat(null)));
   }
