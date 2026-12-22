@@ -6,7 +6,7 @@
 "use strict";
 
 // Yan yana seçenek düğmeleri. liste: ["a", "b"] ya da [{k, ad}]; seçili olan vurgulu.
-// Düğmeler satırı eşit paylaşır (stil.css: .dizi.esit); 6'dan çoksa dörderli satırlara bölünür.
+// Düğmeler satırı eşit paylaşır (ortak.css: .dizi.esit); 6'dan çoksa dörderli satırlara bölünür.
 function secenekler(liste, secili, tikla, sinif) {
   const d = el("div", "dizi esit");
   d.style.setProperty("--n", liste.length <= 6 ? liste.length : 4);
@@ -30,7 +30,7 @@ function kaydirici(etiket, enAz, enCok, deger, yaz, degis, bitti) {
   return s;
 }
 
-// Kaydırıcının dolu kısmı (stil.css: --dolu)
+// Kaydırıcının dolu kısmı (ortak.css: --dolu)
 function dolu(i) {
   const oran = (i.value - i.min) / ((i.max - i.min) || 1);
   i.style.setProperty("--dolu", oran * 100 + "%"); i.style.setProperty("--oran", oran);
@@ -105,7 +105,7 @@ function gorunumYaz(g) {
   temaYaz(g.tema);
   const [r, gr, b] = hexRgb(g.tema["--zemin"]);      // tarih seçici, kaydırma çubuğu gibi tarayıcının kendi parçaları
   document.documentElement.style.colorScheme = (0.299 * r + 0.587 * gr + 0.114 * b) / 255 > 0.55 ? "light" : "dark";
-  for (const k of ["ustune", "basinca", "cubuk", "surgu"]) document.body.dataset[k] = g[k];      // görünümleri stil.css sonunda: body[data-ustune=...] ...
+  for (const k of ["ustune", "basinca", "cubuk", "surgu"]) document.body.dataset[k] = g[k];      // görünümleri ortak.css sonunda: body[data-ustune=...] ...
   if (g.font_dosya) fontYukle(g.font, g.font_dosya);
   arkaplanYaz(g.arkaplan, g.duvar);
 }
@@ -124,7 +124,7 @@ function fontYukle(ad, adres) {
   f.load().catch(() => {});
 }
 
-// Hareketli arka plan (Tema sayfası): görünümü stil.css sonunda, body[data-arkaplan=...]
+// Hareketli arka plan (Tema sayfası): görünümü ortak.css sonunda, body[data-arkaplan=...]
 // "we": Wallpaper Engine'den seçilen duvar kağıdı (Python: _duvar); video oynar, scene'in yalnızca önizleme resmi var.
 function arkaplanYaz(ad, duvar) {
   document.body.dataset.arkaplan = ad;
@@ -389,7 +389,8 @@ const temaSayfa = (() => {
     const basinca = secim(BASINCA, "basinca", k => { degis("basinca", k); basinca.goster(); });
     const cubuk = secim(SURGU, "cubuk", k => { degis("cubuk", k); cubuk.goster(); });
     const surgu = secim(SURGU, "surgu", k => { degis("surgu", k); surgu.goster(); });
-    const dene = el("div", "dizi"), satir = el("div", "satir"), bos = () => {};
+    const dene = el("div", "dizi esit"), satir = el("div", "satir"), bos = () => {};
+    dene.style.setProperty("--n", 5);
     dene.append(dugme("Ana düğme", "ana", bos), dugme("Düğme", "", bos), dugme("Seçili", "secili", bos), dugme("Kaydet", "onay", bos), dugme("Sil", "tehlike", bos));
     satir.append(el("span", "sira", "1"), el("span", "ad", "Örnek satır"), el("span", "hal kullanilan", "Kullanılıyor"));
     const duzen = el("div", "tema-sayfa");

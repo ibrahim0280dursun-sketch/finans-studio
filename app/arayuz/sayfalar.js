@@ -329,11 +329,10 @@ async function geriYukle() {
 function baslaKarti(b) {
   const sirada = ["gmail", "profil", "mail"].find(a => !b[a]);
   const adim = (ad, no, yazi, f) => dugme((b[ad] ? "✓ " : no + ". ") + yazi, ad === sirada ? "ana" : "", f);
-  const d = dizi(adim("gmail", 1, "Gmail'i bağla", () => formAc("gmail")), adim("profil", 2, "Adını ve gelirini yaz", () => formAc("profil")),
+  const d = esit(adim("gmail", 1, "Gmail'i bağla", () => formAc("gmail")), adim("profil", 2, "Adını ve gelirini yaz", () => formAc("profil")),
     adim("mail", 3, "Mailleri çek", () => mailCek(false)),
     dugme("Yedekten geri yükle", "", geriYukle), dugme("Kullanım kılavuzu", "", () => yap("kilavuz")),
     dugme("Bu kartı gizle", "", () => yap("ayar", "basla_gizli", true)));
-  d.classList.add("esit");
   d.style.setProperty("--n", 3);
   return kart("Başlayalım", aciklama("Üç adımda hazırsın; bitince bu kart kaybolur. Daha önce kullandıysan yedeğini geri yükleyebilirsin."), d);
 }
@@ -470,7 +469,6 @@ function grafikDuzenle(turler, g, sira = null) {
 }
 
 SAYFA.grafikler = (v, S) => {
-  const esit = (...o) => { const d = dizi(...o); d.classList.add("esit"); return d; };
   const ikili = l => l.flatMap((_, i) => i % 2 ? [] : [yan("", ...l.slice(i, i + 2))]);
   const turu = S.turu ??= {};
   const yeni = (yazi, tur) => dugme(yazi, "ana", () => grafikDuzenle(v.turler, { ad: "", tur, satirlar: [] }));
@@ -539,7 +537,7 @@ SAYFA.kartlar = (v, S) => {
   const islemler = tablo(v.islemler, { ad: "islemler", cift: id => formAc("bol", id, { hedef: "islem" }) });
   const taksitler = tablo(v.taksitler, { ad: "taksitler", cift: id => formAc("bol", id, { hedef: "taksit" }) });
   return [
-    dizi(dugme("+ Kart", "ana", () => formAc("kart")),
+    esit(dugme("+ Kart", "ana", () => formAc("kart")),
       dugme("Kartı düzenle / limit gir", "", kartla(no => formAc("kart", no))),
       dugme("+ Borç ödedim", "ana", () => formAc("kart_odeme", null, { kart: S.kart })),
       dugme("Kartı çıkar", "tehlike", kartla(no => silSor("kart", [no], `**** ${no} listeden çıkarılsın mı? İşlemleri ve ekstreleri silinmez; aynı numarayı yeniden eklersen geri gelir.`, "Çıkar")))),
@@ -685,8 +683,8 @@ SAYFA.ayarlar = v => {
   return [
     kart("Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)",
       el("p", v.sifre_var ? "iyi" : "aciklama", v.gmail ? `${v.gmail} · ${v.sifre_var ? "şifre kayıtlı ✓" : "şifre kayıtlı değil"} · ilk çekmede geriye ${v.gun} gün` : "Henüz bağlanmadı."),
-      dizi(dugme("Gmail bağlantısını ayarla", "ana", () => formAc("gmail")), dugme("Mailleri şimdi çek", "", () => mailCek(false)),
-        dugme("Baştan çek", "", bastan), isaret("Uygulama açılınca mailleri çek", "acilista_cek", v.acilista_cek))),
+      dizi(dugme("Gmail bağlantısını ayarla", "ana esboy", () => formAc("gmail")), dugme("Mailleri şimdi çek", "esboy", () => mailCek(false)),
+        dugme("Baştan çek", "esboy", bastan), isaret("Uygulama açılınca mailleri çek", "acilista_cek", v.acilista_cek))),
     kart("Genel", yazi("Adın", "kullanici_adi", v.ad, "Paylaşım dosyalarında görünecek adın"),
       yazi("Aylık gelir (₺)", "aylik_gelir", v.gelir, "ör. 45.000"),
       aciklama("Değiştirirsen bu aydan itibaren geçerli olur, geçmiş aylar eski gelirle kalır. Başka bir ay için: Plan → Maaş ve maaş günü."),

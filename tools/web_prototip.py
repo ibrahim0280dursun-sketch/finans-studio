@@ -168,7 +168,7 @@ def main():
     with zipfile.ZipFile(tekerlek) as z:
         yaz("sqlite.json", [(n, z.read(n).decode("utf-8")) for n in z.namelist() if not n.endswith(".so")])
         (HEDEF / "sqlite.wasm").write_bytes(z.read("_sqlite3.so"))
-    for ad in ("stil.css", "kopru.js", "tema.js", "sayfalar.js"):
+    for ad in ("ortak.css", "stil.css", "kopru.js", "tema.js", "sayfalar.js"):
         shutil.copy(KOK / "app" / "arayuz" / ad, HEDEF / ad)
     sayfa = (KOK / "app" / "arayuz" / "index.html").read_text(encoding="utf-8")
     for a, b in (('<link rel="stylesheet" href="stil.css">', BAS), ("<title>Finans Studio</title>", "<title>Finans Studio prototip</title>"),
