@@ -3,7 +3,7 @@
 import traceback
 from pathlib import Path
 
-from app import APP_NAME, VERSION
+from app import APP_NAME, VERSION, windows_kaydi
 from app.data.db import Database
 from app.kopru import Kopru
 from app.paths import data_dir, db_path
@@ -12,6 +12,10 @@ UI = Path(__file__).resolve().parent / "arayuz" / "index.html"
 
 
 def main():
+    try:
+        windows_kaydi.tazele(UI.parents[2])
+    except Exception:       # Windows'un uygulama listesindeki kayıt açılışı engellemesin
+        pass
     try:
         import webview
         db = Database(db_path())
