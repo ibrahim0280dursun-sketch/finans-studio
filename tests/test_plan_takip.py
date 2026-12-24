@@ -1,23 +1,20 @@
-"""Plan (tahmin.py) ve Takip (takip.py) ekranlarının hesapları."""
+"""Plan (tahmin.py) ve Takip (takip.py): nakit akışı, takvim, senaryo, borç kapatma, bütçe, abonelik, iade, uyarılar."""
 
 from datetime import date
 
 import pytest
 
-from app.data import tahmin, takip
-from app.data.db import Database
-from app.kopru import Kopru
+from app.data import calc, tahmin, takip
+from app.kopru import BEN, Kopru
+from tests.ornekler import ornek
 
 BUGUN = date(2026, 12, 12)
 
 
 @pytest.fixture
-def db(tmp_path, monkeypatch):
-    monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
-    d = Database(tmp_path / "t.db")
-    d.set_setting("aylik_gelir", 5000000)
-    yield d
-    d.close()
+def db(db):
+    db.set_setting("aylik_gelir", 5000000)
+    return db
 
 
 def _abone(db, **ek):
@@ -57,6 +54,37 @@ def test_senaryo_kaydetmez(db):
     assert r[-1]["simdi"] - r[-1]["sonra"] == 2500000 and not db.plans()
 
 
+def test_geciken_maas_tahminde_kalir(db):
+    db.set_setting("aylik_gelir", 6000000)
+    db.set_setting("maas_gunu", 15)
+    gelir = lambda gun: tahmin.nakit_akisi(db, date(2026, 12, gun))["satirlar"][0]["gelir"]      # noqa: E731
+    assert (gelir(14), gelir(16)) == (6000000, 0)                        # maaş bankadan izlenmiyor: elle yazılan bakiyededir
+    db.add_transaction("2026-11-15", "MAAS", 6000000, kind="gelir", source="mail")
+    assert (gelir(15), gelir(16)) == (6000000, 6000000)
+    db.add_transaction("2026-12-16", "MAAS", 6000000, kind="gelir", source="mail")
+    assert gelir(16) == 0
+
+
+@pytest.mark.parametrize("gun,yatan,bugun", [(25, "2026-12-24", date(2026, 12, 24)), (1, "2026-12-31", date(2026, 12, 31))])
+def test_erken_yatan_maas_tahminde_bir_kez(db, gun, yatan, bugun):
+    db.set_setting("aylik_gelir", 5000000)
+    db.set_setting("maas_gunu", gun)
+    db.set_account_balance("1", yatan, 5000000)
+    db.add_transaction(yatan, "Maaş - ODEME", 5000000, kind="gelir", source="mail")
+    s = tahmin.nakit_akisi(db, bugun)["satirlar"]
+    assert s[0]["bakiye"] == 5000000 and sum(x["gelir"] for x in s[:3]) == (10000000 if gun == 25 else 5000000)
+
+
+def test_gelen_beklenen_gelir_yeniden_sayilmaz(db):
+    db.set_setting("aylik_gelir", 0)
+    b = {"ad": "İkramiye", "tutar": 1000000, "tarih": "2026-12-25"}
+    db.set_json("beklenenler", [b, {**b, "ad": "Prim"}])
+    db.add_transaction("2026-12-20", "Gelen havale", 1000000, kind="gelir", source="mail")
+    assert tahmin.takvim(db, 2026, 12, date(2026, 12, 21))["giris"] == 2000000         # biri geldi, öteki bekleniyor
+    assert tahmin.nakit_akisi(db, date(2026, 12, 21))["satirlar"][0]["gelir"] == 1000000
+    assert [r[3] for r in Kopru(db).sayfa("plan", 2026, 12)["beklenenler"]["s"]] == ["geldi", ""]
+
+
 def test_takvim_kart_parasini_son_odemede_sayar(db):
     db.add_statement("k1", "1234", "kredi", "2026-11-25", "2026-12-05", 400000, 80000, "1", "m1", None, None)
     db.add_plan("TELEFON", 1200000, 6, "2026-12-12", card="1234")
@@ -68,6 +96,34 @@ def test_takvim_kart_parasini_son_odemede_sayar(db):
     assert ocak["gunluk"]["2027-01-04"] == 200000                        # 25 Aralık kesim + 10 gün
     t = tahmin.taksit_tarihleri(db, 2026, 12)[0]
     assert t[1:] == ["2026-12-12", "2026-12-12", "2026-12-25", "2027-01-04", 1200000, 200000, 1000000]
+
+
+def test_takvim_toplami_ozetle_ayni(db):
+    ornek(db)
+    s, gunler = calc.month_summary(db, 2026, 12), calc.gunluk_kalemler(db, 2026, 12)
+    assert sum(g["sayilan"] for g in gunler) == s.harcama + s.odeme + s.kisiler_adina == 45000       # 10.000+6.000-1.000+10.000 taksit+20.000 kredi
+    b = calc.person_balances(db, 2026, 12)[0]
+    assert sum(map(calc.benim_payim, gunler)) == s.harcama + s.odeme == 45000 - b.kart
+    v = Kopru(db).sayfa("buay", 2026, 12)
+    assert v["kisiler"]["s"][0][:2] == ["Ben", 45000 - b.kart] and v["kisiler"]["k"][0] == BEN
+    assert {k["kimlik"].split(":")[0] for g in v["gunler"].values() for k in g} == {"islem", "taksit", "kredi"}
+
+
+def test_takvimde_odenen_ekstre_yeniden_istenmez(db):
+    db.add_statement("k1", "1234", "kredi", "2026-11-25", "2026-12-05", 400000, 80000, "1", "m1", None, None)
+    db.add_transaction("2026-12-03", "Kart borcu ödemesi", 150000, kind="kart_odemesi", card="1234")
+    t = tahmin.takvim(db, 2026, 12, date(2026, 12, 13))
+    assert t["gunluk"] == {"2026-12-03": 150000, "2026-12-05": 250000}
+
+
+def test_kisiyle_para_hareketi_takvimde_bir_kez(db):
+    db.set_setting("aylik_gelir", 0)
+    ali = db.add_person("Ali")
+    db.add_person_move(ali, "2026-12-03", 20000, "verdim")
+    db.add_person_move(ali, "2026-12-09", 5000, "aldim")
+    db.add_transaction("2026-12-03", "Havale → ALI", 20000, kind="odeme", person_id=ali, source="mail")      # aynı para mailden de geldi
+    t = tahmin.takvim(db, 2026, 12, BUGUN)
+    assert (t["giris"], t["cikis"]) == (5000, 20000) and tahmin.nakit_dagilimi(db, 2026, 12, BUGUN) == [["Kişilere verilen", 20000]]
 
 
 def test_borc_kapatma(db):
@@ -117,6 +173,25 @@ def test_abonelik_zam_oneri_ve_ay_sonu(db):
     assert ("İnternet 450 ₺ iken 620 ₺ oldu (+%37,8).", "butce", "abonelik", 0) in takip.uyarilar(db, 2026, 12, BUGUN)
     ay_sonu = {"dongu": "ay", "tarih": "2026-01-31"}
     assert takip.odeme_gunleri(ay_sonu, date(2026, 2, 1), date(2026, 3, 31)) == [date(2026, 2, 28), date(2026, 3, 31)]
+
+
+def test_erken_odenen_abonelik_bir_kez(db):
+    db.set_json("abonelikler", [{"ad": "Net", "kalip": "TURKNET", "tutar": 50000, "dongu": "ay", "tarih": "2026-10-25", "kullanim": True}])
+    abone = lambda: [s["abonelik"] for s in tahmin.nakit_akisi(db, date(2026, 12, 23))["satirlar"][:2]]      # noqa: E731
+    assert abone() == [50000, 50000]
+    db.add_transaction("2026-12-22", "TURKNET", 50000, kind="odeme")
+    assert abone() == [0, 50000]
+    assert takip.abonelikler(db, date(2026, 12, 23))[0]["sonraki"] == date(2027, 1, 25)
+
+
+def test_paylasilan_abonelik_tahminde_payim_kadar(db):
+    ali = db.add_person("Ali")
+    db.set_json("abonelikler", [{"ad": "Film", "kalip": "NETFLIX", "tutar": 20000, "dongu": "ay", "tarih": "2026-11-20", "kullanim": True}])
+    i = db.add_transaction("2026-11-20", "NETFLIX", 20000)
+    once = tahmin.nakit_akisi(db, BUGUN)["satirlar"][-1]["bakiye"]
+    db.set_splits("islem", i, {ali: 15000})
+    s = tahmin.nakit_akisi(db, BUGUN)["satirlar"]
+    assert (s[1]["abonelik"], s[1]["kisiler"]) == (20000, 15000) and s[-1]["bakiye"] == once + 6 * 15000
 
 
 def test_iade_eslesmesi_ve_iptal(db):

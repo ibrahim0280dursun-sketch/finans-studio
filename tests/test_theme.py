@@ -8,6 +8,12 @@ from app.theme import gallery, tema
 from app.theme.tema import BUILTIN_THEMES
 
 
+def test_tema_css_degiskenleri(k):
+    assert k.tema_uygula("Aydınlık")["tema"]["--zemin"] == "#eceef4"
+    assert "hata" in k.ayar("olmayan_ayar", 1)
+    assert k.ayar("aylik_gelir", "45.000") is None and k.sayfa("ayarlar", 2026, 12)["gelir"] == "45.000,00"
+
+
 def test_kod_ile_paylasim_ve_rgb_studio_uyumu():
     kod = tema.theme_to_code("Gece", BUILTIN_THEMES["Karanlık"])
     assert kod.startswith("RGBSTUDIO-TEMA:")
@@ -26,6 +32,15 @@ def test_bozuk_deger_css_e_gecmez():
     assert t["ustune"] == "yuksel" and t["duvar"] == ""
 
 
+@pytest.fixture
+def k(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
+    monkeypatch.setenv("FINANS_STUDIO_HOME", str(tmp_path / "veri"))
+    db = Database(tmp_path / "t.db")
+    yield Kopru(db)
+    db.close()
+
+
 def test_benzer_adli_temalar_birbirini_ezmez(tmp_path):
     g = tmp_path / "g"
     for ad, kaynak in (("a/b", "Mor"), ("ab", "Aydınlık"), ("AB", "Karanlık")):
@@ -35,15 +50,6 @@ def test_benzer_adli_temalar_birbirini_ezmez(tmp_path):
     assert [temalar[a]["bg"] for a in ("a/b", "ab", "AB")] == [BUILTIN_THEMES[k]["bg"] for k in ("Mor", "Aydınlık", "Karanlık")]
     gallery.save_theme("ab", BUILTIN_THEMES["Mor"], g)            # aynı ad kendi dosyasının üzerine yazılır
     assert len(gallery.list_themes(g)) == 3 and gallery.list_themes(g)["ab"]["bg"] == BUILTIN_THEMES["Mor"]["bg"]
-
-
-@pytest.fixture
-def k(tmp_path, monkeypatch):
-    monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
-    monkeypatch.setenv("FINANS_STUDIO_HOME", str(tmp_path / "veri"))
-    db = Database(tmp_path / "t.db")
-    yield Kopru(db)
-    db.close()
 
 
 def test_tema_sayfasi_kaydet_adlandir_sil(k):

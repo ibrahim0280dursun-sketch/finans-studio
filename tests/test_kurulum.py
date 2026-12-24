@@ -1,0 +1,293 @@
+"""Kurulum, kısayol, güncelleme, kaldırma, Windows kaydı ve sürüm numarası."""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+import kaldirma
+import kurulum
+from app import VERSION, updater, windows_kaydi
+from app.data.db import Database
+
+
+def test_kurulum_python_surumu(monkeypatch):
+    bat = (updater.APP_DIR / "Kurulum.bat").read_text(encoding="ascii")
+    assert f'set "PYMINOR={kurulum.EN_YENI[1]}"' in bat
+    for surum, uygun in (((3, 10), False), ((3, 11), True), (kurulum.EN_YENI, True), ((3, kurulum.EN_YENI[1] + 1), False)):
+        monkeypatch.setattr(kurulum.sys, "version_info", surum)
+        assert (kurulum.python_sorunu() == "") is uygun, surum
+
+
+# ---------------------------------------------------------------- kurulum
+@pytest.mark.parametrize("surum, kurar, sonuc, winget", [
+    (["120.0.1"], True, True, 0),             # zaten var
+    (["", "120.0.1"], True, True, 1),         # yoktu, winget kurdu
+    (["", ""], True, False, 1),               # winget kuramadı
+    (["", ""], False, False, 1),              # winget yok
+])
+def test_webview2_yoksa_kurulur(monkeypatch, capsys, surum, kurar, sonuc, winget):
+    cagrilar = []
+
+    def run(cmd, **kw):
+        cagrilar.append(cmd)
+        if not kurar:
+            raise FileNotFoundError("winget")
+        return subprocess.CompletedProcess(cmd, 0)
+    monkeypatch.setattr(kurulum, "webview2_surumu", lambda: surum.pop(0))
+    monkeypatch.setattr(kurulum.subprocess, "run", run)
+    assert kurulum.install_webview2() is sonuc
+    assert len(cagrilar) == winget
+    assert (kurulum.WEBVIEW2_ADRES in capsys.readouterr().out) is not sonuc     # olmadıysa elle kurma adresi
+
+
+def test_masaustu_kisayolu(k, monkeypatch):
+    cagri = []
+    monkeypatch.setattr(kurulum, "calistirici", lambda: r"C:\x\Finans Studio.exe")
+    monkeypatch.setattr(kurulum, "make_shortcut", lambda *a, **b: cagri.append((a, b)) or True)
+    assert k.masaustu_kisayolu() == {"mesaj": "Masaüstüne 'Finans Studio' kısayolu oluşturuldu."}
+    assert cagri == [(("Finans Studio.lnk", r"C:\x\Finans Studio.exe"), {"special": "Desktop"})]
+
+
+def test_kisayol_olmazsa_hata_soylenir(k, monkeypatch):
+    cagri = []
+    monkeypatch.setattr(kurulum, "make_shortcut", lambda *a, **b: cagri.append(a) and False)
+    monkeypatch.setattr(kurulum, "calistirici", lambda: "")
+    assert "çalıştırıcısı bulunamadı" in k.masaustu_kisayolu()["hata"] and not cagri
+    monkeypatch.setattr(kurulum, "calistirici", lambda: "x.exe")
+    assert "oluşturulamadı" in k.masaustu_kisayolu()["hata"] and cagri
+
+
+def test_calistirici_sirasi(tmp_path, monkeypatch):
+    monkeypatch.setattr(kurulum, "RUNTIME", str(tmp_path))
+    monkeypatch.setattr(kurulum, "PYW", str(tmp_path / "pythonw.exe"))
+    exe, pyw = tmp_path / "Finans Studio.exe", tmp_path / "pythonw.exe"
+    exe.touch()
+    pyw.touch()
+    assert kurulum.calistirici() == str(exe)
+    exe.unlink()
+    assert kurulum.calistirici() == str(pyw)
+    pyw.unlink()
+    assert kurulum.calistirici() == ""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows kısayolu")
+def test_kisayol_dosyasi_uzerine_yazilir(tmp_path, monkeypatch):
+    tazelendi = []
+    monkeypatch.setattr(kurulum, "simgeleri_tazele", lambda: tazelendi.append(1))
+    lnk = tmp_path / "deneme.lnk"
+    for ad in ("eski.exe", "yeni.exe"):
+        (tmp_path / ad).touch()
+        assert kurulum.make_shortcut(str(lnk), str(tmp_path / ad))
+    oku = f"$k=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$k.TargetPath;$k.Arguments;$k.IconLocation"
+    cikti = subprocess.run(["powershell", "-NoProfile", "-Command", oku], capture_output=True, text=True, timeout=60).stdout
+    assert "yeni.exe" in cikti and "eski.exe" not in cikti and "run.py" in cikti and "simge.ico" in cikti
+    assert len(tazelendi) == 2       # yoksa Windows kısayolu sakladığı eski logoyla çizer
+
+
+def test_pencere_simgesi_dosyadan_gelir(monkeypatch, tmp_path):
+    """Simge verilmezse pywebview onu kurulumdan kalan exe'den alır: logo değişince eskisi görünür."""
+    from app import main as ana
+    verilen = {}
+    sahte = SimpleNamespace(create_window=lambda *a, **kw: None, start=lambda **kw: verilen.update(kw))
+    monkeypatch.setitem(sys.modules, "webview", sahte)
+    monkeypatch.setattr(ana, "db_path", lambda: tmp_path / "a.db")
+    monkeypatch.setattr(ana.windows_kaydi, "tazele", lambda klasor: None)
+    ana.main()
+    assert Path(verilen["icon"]).name == "simge.ico" and Path(verilen["icon"]).is_file()
+
+
+def test_surum_yukseltme():
+    from tools.surum_yukselt import next_version
+    assert next_version("0.2.0", ["v0.1.1", "v0.2.0"]) == "0.2.1"      # birleştirmede yama artar
+    assert next_version("0.2.0", ["v0.2.9", "v0.2.10"]) == "0.2.11"    # sayısal karşılaştırma
+    assert next_version("0.3.0", ["v0.2.5", "eski"]) == "0.3.0"        # elle yükseltilen sürüm korunur
+
+
+def test_blob_ozeti_git_ile_ayni():
+    assert updater.blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"      # git hash-object
+    assert updater.blob_sha(b"") == hashlib.sha1(b"blob 0\0").hexdigest()
+
+
+# ---------------------------------------------------------------- güncelleme
+def _depo(monkeypatch, dosyalar, bozuk=()):
+    """Sahte GitHub: dosyalar = {yol: içerik}. İndirilen yolları döndürür."""
+    indirilen = []
+    agac = {"tree": [{"path": p, "type": "blob", "sha": updater.blob_sha(d)} for p, d in dosyalar.items()]}
+
+    def get(url, timeout=15):
+        if "/git/trees/" in url:
+            return json.dumps(agac).encode()
+        yol = url.split("/v9.9.9/", 1)[1]
+        indirilen.append(yol)
+        return b"bozuk" if yol in bozuk else dosyalar[yol]
+    monkeypatch.setattr(updater, "_get", get)
+    return indirilen
+
+
+def test_yalnizca_degisen_dosyalar_iner(tmp_path, monkeypatch):
+    yeni = {"run.py": b"yeni", "app/__init__.py": b"ayni", "app/arayuz/stil.css": b"css",
+            "requirements.txt": b"pywebview\n", "tests/test_x.py": b"inmez", ".github/x.yml": b"inmez"}
+    (tmp_path / "app" / "ui").mkdir(parents=True)
+    (tmp_path / "app" / "__init__.py").write_bytes(b"ayni")
+    (tmp_path / "app" / "ui" / "eski.py").write_bytes(b"artik yok")
+    (tmp_path / "run.py").write_bytes(b"eski")
+    (tmp_path / "requirements.txt").write_bytes(b"pywebview\r\n")       # satır sonu farkı: pip çalışmaz
+    (tmp_path / "kurulum_kaydi.json").write_bytes(b"{}")
+    indirilen = _depo(monkeypatch, yeni)
+    assert updater.install("a/b", "v9.9.9", tmp_path) == 3
+    assert sorted(indirilen) == ["app/arayuz/stil.css", "requirements.txt", "run.py"]
+    assert (tmp_path / "run.py").read_bytes() == b"yeni"
+    assert (tmp_path / "app" / "arayuz" / "stil.css").read_bytes() == b"css"
+    assert not (tmp_path / "app" / "ui" / "eski.py").exists()       # yeni sürümde olmayan program dosyası silinir
+    assert (tmp_path / "kurulum_kaydi.json").exists() and not (tmp_path / "tests").exists()
+
+
+def test_bozuk_inen_dosya_hicbir_seyi_degistirmez(tmp_path, monkeypatch):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "run.py").write_bytes(b"eski")
+    _depo(monkeypatch, {"run.py": b"yeni", "app/__init__.py": b"x", "app/kopru.py": b"y"}, bozuk={"app/kopru.py"})
+    with pytest.raises(RuntimeError, match="bozuk"):
+        updater.install("a/b", "v9.9.9", tmp_path)
+    assert (tmp_path / "run.py").read_bytes() == b"eski" and not (tmp_path / "app" / "__init__.py").exists()
+
+
+# ---------------------------------------------------------------- kaldırma
+@pytest.fixture
+def kurulu(tmp_path, monkeypatch):
+    """Geçici kurulum: program klasörü (adında boşluk, Türkçe harf ve % var), veriler ve Belgeler ayrı yerde."""
+    kok = tmp_path / "Program ğ %50"
+    for ad in ("app", ".venv", "tests", "docs"):
+        (kok / ad).mkdir(parents=True)
+        (kok / ad / "x.txt").write_text("x")
+    for ad in ("run.py", "Kaldir.bat", "README.md"):
+        (kok / ad).write_text("x")
+    veri = tmp_path / "veri"
+    veri.mkdir()
+    db = Database(veri / "finans.db")
+    db.add_person("Beyto")
+    db.close()
+    for ad, deger in (("APP_DIR", kok), ("VENV", kok / ".venv"), ("RECORD", kok / "kurulum_kaydi.json"),
+                      ("DATA_DIR", veri), ("DOCS_DIR", tmp_path / "belgeler")):
+        monkeypatch.setattr(kaldirma, ad, str(deger))
+    monkeypatch.setattr(kaldirma.tempfile, "gettempdir", lambda: str(tmp_path))
+    return kok
+
+
+def test_gelistirme_klasorunde_yalnizca_venv_silinir(kurulu):
+    (kurulu / ".git").mkdir()
+    assert kaldirma.program_files() == ([str(kurulu / ".venv")], None, [])
+
+
+def _temizle():
+    yollar, klasor, _ = kaldirma.program_files()
+    subprocess.run(["cmd", "/c", kaldirma.cleanup_script([], yollar, klasor)], timeout=60, stdin=subprocess.DEVNULL)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd betiği")
+def test_kaldirma_kullanicinin_dosyalarina_dokunmaz(kurulu):
+    (kurulu / "tatil.jpg").write_text("benim")
+    assert kaldirma.program_files()[1:] == (None, ["tatil.jpg"])
+    _temizle()
+    assert sorted(p.name for p in kurulu.iterdir()) == ["README.md", "docs", "tatil.jpg", "tests"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd betiği")
+def test_kaldirma_temiz_klasoru_tamamen_siler(kurulu):
+    _temizle()
+    assert not kurulu.exists()
+
+
+def test_depodaki_kok_dosyalar_kaldirma_listesinde():
+    kok = updater.APP_DIR
+    adlar = {p.split("/")[0].lower() for p in subprocess.run(["git", "ls-files"], cwd=kok, capture_output=True,
+                                                             text=True, check=True).stdout.splitlines()}
+    assert adlar and adlar <= kaldirma.OURS | kaldirma.MAYBE_OURS
+
+
+def test_sessiz_kaldirma_verilere_dokunmaz(kurulu, monkeypatch):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    kaldirma.remove_data({})
+    assert os.path.isfile(os.path.join(kaldirma.DATA_DIR, "finans.db"))
+    monkeypatch.setattr(kaldirma, "DELETE_DATA", True)
+    kaldirma.remove_data({})
+    assert not os.path.exists(kaldirma.DATA_DIR)
+    yedek, = os.listdir(kaldirma.DOCS_DIR)                     # silmeden önce son yedek alındı
+    db = Database(os.path.join(kaldirma.DOCS_DIR, yedek))
+    assert [p["name"] for p in db.people()] == ["Beyto"]
+    db.close()
+
+
+def test_yedek_alinamazsa_veriler_silinmez(kurulu, monkeypatch):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    monkeypatch.setattr(kaldirma, "DELETE_DATA", True)
+    monkeypatch.setattr(kaldirma, "last_backup", lambda: (_ for _ in ()).throw(OSError("disk dolu")))
+    kaldirma.remove_data({})
+    assert os.path.isfile(os.path.join(kaldirma.DATA_DIR, "finans.db"))
+
+
+def test_kayit_ve_kaldirma_ayni_anahtari_kullanir():
+    assert windows_kaydi.ANAHTAR == kaldirma.UNINSTALL_KEY
+
+
+@pytest.fixture
+def kayit_defteri(monkeypatch):
+    """Gerçek kayıt defterinde, uygulamalar listesinin dışında geçici bir anahtar."""
+    winreg = pytest.importorskip("winreg")
+    anahtar = rf"Software\FinansStudioTest{os.getpid()}"
+    monkeypatch.setattr(windows_kaydi, "ANAHTAR", anahtar)
+    monkeypatch.setattr(kaldirma, "UNINSTALL_KEY", anahtar)
+
+    def oku():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, anahtar) as k:
+                return {ad: deger for ad, deger, _ in (winreg.EnumValue(k, i) for i in range(winreg.QueryInfoKey(k)[1]))}
+        except FileNotFoundError:
+            return None
+    yield oku
+    if oku() is not None:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, anahtar)
+
+
+def test_uygulama_listesindeki_kaldir_komutu_calisir(kurulu, kayit_defteri):
+    (kurulu / "Kaldir.bat").write_bytes(b'@echo off\r\n>"%~dp0calisti.txt" echo [%*]\r\n')
+    windows_kaydi.yaz(kurulu)
+    kayit = kayit_defteri()
+    assert (kayit["DisplayName"], kayit["DisplayVersion"]) == ("Finans Studio", VERSION)
+    for ad, beklenen in (("UninstallString", "[]"), ("QuietUninstallString", "[--evet]")):
+        subprocess.run(kayit[ad], timeout=60, stdin=subprocess.DEVNULL)
+        assert (kurulu / "calisti.txt").read_text().strip() == beklenen
+
+
+def test_acilista_kayit_yalnizca_kurulu_programda_yenilenir(kurulu, kayit_defteri, monkeypatch, tmp_path):
+    windows_kaydi.tazele(kurulu)
+    assert kayit_defteri() is None                       # kısayolu yok: kurulmamış, kaynak klasörü
+    (kurulu / "Finans Studio.lnk").write_text("x")
+    windows_kaydi.tazele(kurulu)
+    monkeypatch.setattr(windows_kaydi, "VERSION", "99.0.0")
+    windows_kaydi.tazele(kurulu)
+    assert kayit_defteri()["DisplayVersion"] == "99.0.0"     # güncellemeden sonra sürüm eski kalmaz
+    ikinci = tmp_path / "ikinci"
+    ikinci.mkdir()
+    (ikinci / "Finans Studio.lnk").write_text("x")
+    windows_kaydi.tazele(ikinci)
+    assert kayit_defteri()["InstallLocation"] == str(kurulu)     # duran başka kurulumun kaydı ezilmez
+
+
+def test_kaldirma_yalnizca_kendi_kaydini_siler(kurulu, kayit_defteri, monkeypatch, tmp_path):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    windows_kaydi.yaz(tmp_path)                          # başka klasördeki kurulum
+    kaldirma.final_cleanup({})
+    assert kayit_defteri() is not None
+    windows_kaydi.yaz(kurulu)
+    monkeypatch.setattr(kaldirma, "ask", lambda *a, **k: False)
+    kaldirma.final_cleanup({})
+    assert kayit_defteri() is not None                   # program dosyaları bırakıldı: listede kalsın
+    monkeypatch.setattr(kaldirma, "ask", lambda *a, **k: True)
+    kaldirma.final_cleanup({})
+    assert kayit_defteri() is None
