@@ -66,7 +66,7 @@ Yeni test **konusu en yakın dosyaya** yazılır, en son eklenen dosyaya değil.
 | `test_yedek.py` | Excel, paylaşım dosyası, yedek ve geri yükleme, silmeyi geri alma | `share/excel_export.py`, `share/share_file.py` |
 | `test_arayuz.py` | sayfalar, menü, pencereler, hatırlanan görünüm ayarları | `kopru.py` |
 | `test_ortak.py` | arayüz dosyalarının (css / js) denetimi; bu haritanın denetimi | `arayuz/` |
-| `test_theme.py` | temalar, ortak galeri, yazı tipi, duvar kağıdı sunucusu | `theme/tema.py`, `theme/gallery.py`, `theme/duvar.py`, `theme/yazitipi.py` |
+| `test_theme.py` | temalar, ortak galeri, yazı tipi, duvar kağıdı sunucusu, sahne görseli, renk uyumu | `theme/tema.py`, `theme/gallery.py`, `theme/duvar.py`, `theme/sahne.py`, `theme/renk_uyumu.py`, `theme/yazitipi.py` |
 | `test_kurulum.py` | kurulum, kısayol, güncelleme, kaldırma, Windows kaydı, sürüm numarası | `updater.py`, `windows_kaydi.py`, `main.py`, `paths.py`, `secrets_store.py` |
 
 Ortak hazırlık (`db`, örnek kayıtlı `k`) `tests/conftest.py`'de, birden çok dosyanın kullandığı örnek mail ve kayıtlar `tests/ornekler.py`'de: dosyada yeniden yazma. Haritada olmayan test dosyası ya da `app/` modülü `test_ortak.py`'yi düşürür.
