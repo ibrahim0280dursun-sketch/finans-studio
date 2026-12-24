@@ -1,0 +1,25 @@
+# Her PR'da testleri çalıştırır: hata, main'e birleşip yayını durdurmadan önce görünsün. Yayın (release.yml) testleri yeniden çalıştırır.
+name: Testler
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:   # aynı PR'a yeni commit gelince eskisinin testi durur
+  group: testler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # release.yml ile aynı
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
