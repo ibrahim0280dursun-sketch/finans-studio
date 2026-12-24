@@ -277,10 +277,11 @@ SAYFA.butce = v => {
   ];
 };
 
-// Uyarının "aç" düğmesi: sayfaya gider, ilgili satırı seçer ve göstererek bulur (hedef: takip.uyarilar)
-const UYARI_AC = { butce: "Bütçeyi aç", abonelik: "Aboneliği aç", iade: "İadeyi aç" };
+// Uyarının "aç" düğmesi: sayfaya gider, ilgili satırı seçer ve göstererek bulur (hedef: takip.uyarilar, tahmin.odeme_uyarilari)
+const UYARI_AC = { butce: "Bütçeyi aç", abonelik: "Aboneliği aç", iade: "İadeyi aç", kartlar: "Kartı aç", akis: "Tahmini aç" };
 async function uyariAc(sayfa, ad, kimlik) {
   isaretler[`${sayfa}:${ad}`] = new Set([kimlik]);
+  if (ad === "kartlar") (secim[sayfa] ??= {}).kart = kimlik;      // bu tabloda seçili satır sayfanın kartıdır
   await git(sayfa);
   document.querySelector(`#sayfa [data-ad="${ad}"] tr.secili, #${ad}-${kimlik}`)?.scrollIntoView({ block: "center" });
 }
@@ -719,7 +720,7 @@ SAYFA.ayarlar = v => {
       dizi(dugme(v.yedek2 ? "İkinci klasörü değiştir" : "İkinci yedek klasörü seç", "esboy", () => yap("yedek_klasoru_sec")),
         ...(v.yedek2 ? [dugme("İkinci klasörü bırak", "esboy", () => yap("yedek_klasoru_birak"))] : [])),
       v.yedek2 ? el("p", v.yedek2.sorun ? "kotu" : "aciklama", `İkinci yedek klasörü: ${v.yedek2.yol} · ${v.yedek2.durum}`)
-        : ipucu("Alınan her yedek ikinci bir klasöre de kopyalanabilir. Disk bozulursa diye başka bir disk, USB ya da bulut klasörü seç.")),
+        : ipucu("Son yedek 7 günden eskiyse açılışta kendiliğinden yenisi alınır. Alınan her yedek ikinci bir klasöre de kopyalanabilir. Disk bozulursa diye başka bir disk, USB ya da bulut klasörü seç.")),
   ];
 };
 

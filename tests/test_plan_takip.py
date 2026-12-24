@@ -180,3 +180,39 @@ def test_formlar_ve_eylemler(db):
     assert "çekilen tutar" in k.borc_kapat({"kredi": "1", "ek": "500"})["metin"].lower()
     assert len(k.senaryo({"tutar": "25.000", "taksit": "6", "tarih": "2026-12-12"})["tablo"]["s"]) == 6
     assert "hata" in k.senaryo({"tutar": "", "taksit": "6", "tarih": "2026-12-12"})
+
+
+def _ekstre(db, kart, son_odeme, tutar, tur="kredi"):
+    db.upsert_card(kart, card_type=tur)
+    db.add_statement(f"e{kart}", kart, tur, "2026-11-25", son_odeme, tutar, tutar // 5, "1", f"m{kart}", None, None)
+
+
+def test_son_odeme_uyarisi(db):
+    kart = lambda gun=BUGUN: [u for u in tahmin.odeme_uyarilari(db, gun) if u[1] == "kartlar"]      # noqa: E731
+    _ekstre(db, "1111", "2026-12-17", 100000)
+    _ekstre(db, "2222", "2026-12-12", 50000)
+    _ekstre(db, "3333", "2026-12-18", 70000)                        # 6 gün var
+    _ekstre(db, "4444", "2026-11-11", 70000)                        # 31 gün önce geçmiş: yeni ekstresi gelmiş olmalıydı
+    _ekstre(db, "5555", "2026-12-10", 30000)
+    assert kart() == [
+        ("**** 5555 ekstresinin son ödeme günü geçti (10.12.2026), 300 ₺ ödenmemiş görünüyor.", "kartlar", "kartlar", "5555"),
+        ("**** 2222 ekstresinin son ödeme günü bugün, 500 ₺ ödenecek.", "kartlar", "kartlar", "2222"),
+        ("**** 1111 ekstresinin son ödeme gününe 5 gün var (17.12.2026), 1.000 ₺ ödenecek.", "kartlar", "kartlar", "1111")]
+    # para önce günü yakın olana sayılır: 300 + 500 yeter, 1.000'in 100'ü kalmıştır
+    db.set_json("hesaplar", [{"ad": "V", "tur": "Banka", "bakiye": 90000}])
+    assert ["eksik" in u[0] for u in kart()] == [False, False, True] and kart()[2][0].endswith("Banka ve nakitte 900 ₺ eksik.")
+    db.add_transaction("2026-12-11", "Kart borcu ödemesi", 100000, kind="kart_odemesi", card="1111")
+    assert [u[3] for u in kart()] == ["5555", "2222"]
+
+
+def test_nakit_eksiye_dusme_uyarisi(db):
+    akis = lambda: [u for u in tahmin.odeme_uyarilari(db, BUGUN) if u[1] == "plan"]                 # noqa: E731
+    db.add_loan("Kredi", 6000000, 24, "2026-12-20", 30000000)
+    assert akis() == []                                             # bakiye yazılmamış: tahmin 0'dan başlar, uyarmaz
+    db.set_json("hesaplar", [{"ad": "V", "tur": "Banka", "bakiye": 7500000}])
+    satirlar = tahmin.nakit_akisi(db, BUGUN)["satirlar"]
+    assert [s["bakiye"] for s in satirlar[:3]] == [1500000, 500000, -500000]
+    assert akis() == [("Tahmine göre Şubat 2027 sonunda elindeki para 5.000 ₺ eksiye düşüyor.", "plan", "akis", 2)]
+    assert Kopru(db).sayfa("plan", 2026, 12)["akis"]["tablo"]["k"][2] == 2      # düğme o ayın satırını seçer
+    db.set_setting("aylik_gelir", 0)
+    assert akis() == []                                             # gelir yazılmamış: her tahmin eksi çıkar
