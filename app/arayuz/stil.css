@@ -227,6 +227,7 @@ dialog.pencere .hata { margin: 10px 0 0; min-height: 1.4em; }
 }
 
 /* ---- Tema sayfası (tema.js) ---- */
-.tema-dugmeler + .tema-dugmeler { grid-template-columns: 1fr; }      /* Wallpaper Engine klasörü: alt alta */
+img#we-arka.net { filter: none; transform: none; }      /* sahnenin ana görseli: önizleme gibi küçük değil, bulandırılmaz */
+.tema-dugmeler.tek { grid-template-columns: 1fr; }      /* Wallpaper Engine klasörü: alt alta */
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

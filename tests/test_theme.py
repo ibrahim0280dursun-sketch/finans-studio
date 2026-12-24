@@ -1,10 +1,17 @@
 """Temalar (RGB Studio ile ortak biçim), ortak galeri ve Tema sayfasının Python tarafı."""
 
+import json
+import struct
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
 import pytest
+from PIL import Image
 
 from app.data.db import Database
 from app.kopru import Kopru
-from app.theme import gallery, tema
+from app.theme import duvar, gallery, renk_uyumu, tema
+from app.theme.renk_uyumu import hex_to_rgb as tema_rgb
 from app.theme.tema import BUILTIN_THEMES
 
 
@@ -82,3 +89,62 @@ def test_eklenen_yazi_tipi_yerel_sunucudan_gelir(k, tmp_path):
     (tmp_path / "kotu.ttf").write_bytes(b"MZ..")
     with pytest.raises(ValueError):
         yazitipi.ekle(str(tmp_path / "kotu.ttf"))
+
+
+def _paket(tex):
+    """Tek dokulu en küçük scene.pkg."""
+    def s(b):
+        return struct.pack("<I", len(b)) + b
+    dosyalar = {"scene.json": b'{"objects": [{"text": "x"}, {"image": "m.json"}]}', "m.json": b'{"material": "a.json"}',
+                "a.json": b'{"passes": [{"textures": ["a"]}]}', "materials/a.tex": tex}
+    bas, govde = s(b"PKGV0001") + struct.pack("<I", len(dosyalar)), b""
+    for ad, d in dosyalar.items():
+        bas += s(ad.encode()) + struct.pack("<II", len(govde), len(d))
+        govde += d
+    return bas + govde
+
+
+def _doku(bayrak):
+    veri = bytes((10, 20, 30, 255)) * (1024 * 512)
+    return (b"TEXV0005\0TEXI0001\0" + struct.pack("<7i", 0, bayrak, 1024, 512, 1000, 500, 0) + b"TEXB0002\0"
+            + struct.pack("<iiiiiII", 1, 1, 1024, 512, 0, 0, len(veri)) + veri)
+
+
+def test_sahnenin_ana_gorseli_verilir(tmp_path, monkeypatch):
+    """Çıkarılamıyorsa (bozuk paket, animasyon kareleri, paketsiz) 404: sayfa bulanık önizlemede kalır."""
+    son = {}
+    for kimlik, icerik in (("1", _paket(_doku(2))), ("2", b"abc"), ("3", _paket(_doku(6)))):
+        (tmp_path / kimlik).write_bytes(icerik)
+        son[kimlik] = {"paket": str(tmp_path / kimlik)}
+    monkeypatch.setattr(duvar, "_son", {**son, "4": {"paket": None}})
+    with urlopen(duvar.adres("1", "gorsel"), timeout=5) as c, Image.open(c) as im:
+        assert c.headers["Content-Type"] == "image/jpeg" and im.size == (1000, 500)
+    for kimlik in "2345":
+        with pytest.raises(HTTPError) as h:
+            urlopen(duvar.adres(kimlik, "gorsel"), timeout=5)
+        assert h.value.code == 404
+
+
+def test_renk_uyumu_masaustundeki_duvar_kagidina_uyar(k, tmp_path, monkeypatch):
+    we, kagit = tmp_path / "we", tmp_path / "kagit"
+    we.mkdir(), kagit.mkdir()
+    monkeypatch.setattr(renk_uyumu, "we_klasoru", lambda: str(we))
+    monkeypatch.setattr(renk_uyumu, "ana_sira", lambda: 1)
+    monkeypatch.setattr(renk_uyumu, "_iz", None)
+    monkeypatch.setattr(renk_uyumu, "_renk", None)
+    monkeypatch.setenv("USERNAME", "biri")
+    secili = {"Monitor0": {"file": "yok/scene.pkg"}, "Monitor1": {"file": str(kagit / "scene.pkg")}}
+    (we / "config.json").write_text(json.dumps({"biri": {"general": {"wallpaperconfig": {"layout": 0, "selectedwallpapers": secili}}}}), encoding="utf-8")
+    Image.new("RGB", (64, 36), (0, 200, 0)).save(kagit / "p.png")
+    (kagit / "project.json").write_text('{"preview": "p.png"}', encoding="utf-8")
+    asil = k.durum()["gorunum"]["tema"]["--vurgu"]
+    g = k.renk_kaynak("duvar")
+    kirmizi, yesil, mavi = tema_rgb(g["gorunum"]["tema"]["--vurgu"])
+    assert g["renk"] and yesil > 2 * max(kirmizi, mavi)
+    assert k.tema_onizle(None)["tema"]["--vurgu"] == g["gorunum"]["tema"]["--vurgu"]              # Vazgeç uyumu bozmaz
+    assert k.tema_onizle({**BUILTIN_THEMES["Mor"]})["tema"]["--vurgu"] == BUILTIN_THEMES["Mor"]["accent"]      # taslak kendi rengiyle
+    (we / "config.json").write_text("{", encoding="utf-8")                                           # Wallpaper Engine o an yazıyor
+    assert k.renk_uyumu()["renk"]
+    assert "hata" in k.renk_kaynak("baska")
+    g = k.renk_kaynak("")
+    assert g["gorunum"]["tema"]["--vurgu"] == asil and not g["renk"]
