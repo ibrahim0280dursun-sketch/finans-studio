@@ -308,7 +308,7 @@ body[data-arkaplan=spektrum]::before {
 /* ---- Düğme animasyonları (Tema sayfası; listesi Python: tema.UI_CHOICES). Süre --gecis'ten ---- */
 /* üzerine gelince */
 body[data-ustune=yuksel] .dugme:hover { transform: translateY(-3px); box-shadow: 0 6px 14px color-mix(in srgb, var(--vurgu) 30%, transparent); }
-body[data-ustune=buyu] .dugme:hover { transform: scale(1.05); }
+body[data-ustune=buyu] .dugme:hover { transform: scale(calc(1 + min(.05, var(--pay-en, 1))), calc(1 + min(.05, var(--pay-boy, 1)))); }
 body[data-ustune=isilda] .dugme:hover { box-shadow: 0 0 20px color-mix(in srgb, var(--vurgu) 75%, transparent); }
 body[data-ustune=supur] .dugme { position: relative; overflow: hidden; }
 body[data-ustune=supur] .dugme::after { content: ""; position: absolute; top: 0; bottom: 0; left: -70%; width: 50%; transform: skewX(-20deg); pointer-events: none;
@@ -322,7 +322,7 @@ body[data-ustune=egil] .dugme:hover { transform: skewX(-8deg); }
 /* tıklayınca: kucul / bas / sisir / cevir basılı tutarken, ötekiler tıklanınca bir kez (kopru.js .basildi sınıfını koyar) */
 body[data-basinca=kucul] .dugme:active { transform: scale(.93); }
 body[data-basinca=bas] .dugme:active { transform: translateY(3px); box-shadow: none; }
-body[data-basinca=sisir] .dugme:active { transform: scale(1.08); }
+body[data-basinca=sisir] .dugme:active { transform: scale(calc(1 + min(.08, var(--pay-en, 1))), calc(1 + min(.08, var(--pay-boy, 1)))); }
 body[data-basinca=cevir] .dugme:active { transform: perspective(300px) rotateX(28deg); }
 body[data-basinca=halka] .dugme.basildi { animation: dg-halka calc(var(--gecis) * 3) ease-out; }
 body[data-basinca=dalga] .dugme { position: relative; overflow: hidden; }
@@ -331,7 +331,7 @@ body[data-basinca=dalga] .dugme.basildi::before { content: ""; position: absolut
 body[data-basinca=yaylan] .dugme.basildi { animation: dg-yaylan calc(var(--gecis) * 4) ease; }
 body[data-basinca=titre] .dugme.basildi { animation: dg-titre calc(var(--gecis) * 2) linear; }
 body[data-basinca=flas] .dugme.basildi { animation: dg-flas calc(var(--gecis) * 3) ease-out; }
-@keyframes dg-nabiz { 50% { transform: scale(1.04); box-shadow: 0 0 16px color-mix(in srgb, var(--vurgu) 60%, transparent); } }
+@keyframes dg-nabiz { 50% { transform: scale(calc(1 + min(.04, var(--pay-en, 1))), calc(1 + min(.04, var(--pay-boy, 1)))); box-shadow: 0 0 16px color-mix(in srgb, var(--vurgu) 60%, transparent); } }
 @keyframes dg-salla { 25% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } 75% { transform: rotate(-1deg); } }
 @keyframes dg-halka { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--vurgu) 80%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
 @keyframes dg-dalga { from { transform: scale(0); opacity: 1; } to { transform: scale(1); opacity: 0; } }

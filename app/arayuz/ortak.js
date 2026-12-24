@@ -49,6 +49,14 @@ function soruKapat() {
 }
 addEventListener("scroll", soruKapat, true);
 
+// ---- Düğme animasyonları ----
+// Büyüyen düğme yanındakinin üstüne çıkmasın: en çok 6 piksel büyür (ortak.css: --pay-en, --pay-boy).
+document.addEventListener("pointerover", e => {
+  const b = e.target.closest?.(".dugme");
+  if (!b || b.contains(e.relatedTarget)) return;
+  b.style.setProperty("--pay-en", 6 / b.offsetWidth); b.style.setProperty("--pay-boy", 6 / b.offsetHeight);
+});
+
 // ---- Kapanan paneller ----
 // Başlığa tıklayınca panelin içi gizlenir; "sayfa:panel" olarak programın ayarında saklanır (Python: katla, durum()["katli"]).
 // Panelin adı data-ad, yoksa başlığının yazısıdır. Kapanmayanlar: Tema, Işıklar, özet kutuları ve hep-acik sınıflı (uyarı) paneller.
