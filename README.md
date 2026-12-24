@@ -68,7 +68,7 @@ Garanti her harcama için ayrı mail atmıyor; harcamalar aylık **ekstre mailin
 ## Veriler nerede?
 
 - Veritabanı: `%APPDATA%\FinansStudio\finans.db`
-- Yedekler: `%APPDATA%\FinansStudio\yedekler\` (son 10 yedek tutulur). Sistem → *Güncelleme ve yedek*'ten ikinci bir klasör seçilirse her yedek oraya da kopyalanır
+- Yedekler: `%APPDATA%\FinansStudio\yedekler\` (son 10 yedek tutulur). Son yedek 7 günden eskiyse açılışta kendiliğinden yenisi alınır. Sistem → *Güncelleme ve yedek*'ten ikinci bir klasör seçilirse her yedek oraya da kopyalanır
 - Excel çıktıları: `Belgeler\FinansStudio\`
 - Hata kaydı: `%APPDATA%\FinansStudio\hata.log`
 

@@ -14,6 +14,9 @@ from app.data.analiz import _dolu_aylar, _onceki, elle_nakit, hesap_ozeti, varli
 from app.data.db import AKTARIM, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI, VERDIM, Database, _norm
 from app.data.money import add_months, fmt_tl, month_bounds, month_label
 
+ODEME_UYARI_GUN = 5      # son ödemeye bu kadar gün kalınca uyarılır
+ESKI_EKSTRE_GUN = 30     # günü bundan eski ekstrenin yenisi gelmiş olmalıdır; kapanan kart sonsuza dek uyarmasın
+
 
 def _d(s: str) -> date:
     return date.fromisoformat(s)
@@ -112,6 +115,32 @@ def nakit_akisi(db: Database, today: date | None = None, aylar: int = 6, ek=()) 
         satirlar.append(s)
     return {"baslangic": bas_bakiye, "satirlar": satirlar, "gecmis_ay": len(gecmis),
             "hesap_var": bool(calc.bank_accounts(db)) or any(h["tur"] in ("Banka", "Nakit") for h in db.get_json("hesaplar", []))}
+
+
+def odeme_uyarilari(db: Database, today: date | None = None) -> list[tuple]:
+    """Bu Ay'daki "Dikkat" için yaklaşan kart ödemeleri ve nakdin eksiye düşeceği ilk ay; biçimi takip.uyarilar ile aynı."""
+    today, out, borc = today or date.today(), [], 0
+    akis = nakit_akisi(db, today)
+    para = elle_nakit(db) + sum(b.balance for b in calc.bank_accounts(db))
+    for c in sorted((c for c in calc.card_statuses(db) if c.card_type == "kredi" and c.statement_left and c.due_date),
+                    key=lambda c: c.due_date):
+        gun = (_d(c.due_date) - today).days
+        if not -ESKI_EKSTRE_GUN <= gun <= ODEME_UYARI_GUN:
+            continue
+        borc += c.statement_left
+        tarih, tutar = f"{_d(c.due_date):%d.%m.%Y}", fmt_tl(c.statement_left)
+        metin = f"**** {c.card} ekstresinin son ödeme " + (
+            f"günü geçti ({tarih}), {tutar} ödenmemiş görünüyor." if gun < 0 else
+            f"günü bugün, {tutar} ödenecek." if gun == 0 else f"gününe {gun} gün var ({tarih}), {tutar} ödenecek.")
+        if akis["hesap_var"] and borc > para:                       # para önce günü yakın olana sayılır
+            metin += f" Banka ve nakitte {fmt_tl(min(c.statement_left, borc - para))} eksik."
+        out.append((metin, "kartlar", "kartlar", c.card))
+    if akis["hesap_var"] and int(db.get_setting("aylik_gelir", "0") or 0):      # ikisi yoksa tahmin yanıltır
+        for i, s in enumerate(akis["satirlar"]):
+            if s["bakiye"] < 0:
+                out.append((f"Tahmine göre {s['ay']} sonunda elindeki para {fmt_tl(-s['bakiye'])} eksiye düşüyor.", "plan", "akis", i))
+                break
+    return out
 
 
 def senaryo(db: Database, tutar: int, taksit: int, ilk: date, today: date | None = None) -> list[dict]:

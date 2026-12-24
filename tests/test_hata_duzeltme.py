@@ -1,7 +1,7 @@
 """Raporlanan hatalar: maaşın ayı, silinen kaydın geri gelmesi, aynı tutarlı ikinci kayıt, tutar ve taksit okuma, paylaşım, yedek."""
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -20,6 +20,7 @@ from app.share import share_file
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
     monkeypatch.setenv("FINANS_STUDIO_HOME", str(tmp_path / "veri"))
+    monkeypatch.setattr(kopru, "export_dir", lambda: tmp_path)          # açılıştaki Excel gerçek Belgeler'e yazılmasın
     d = Database(tmp_path / "t.db")
     yield d
     d.close()
@@ -213,3 +214,32 @@ def test_ikinci_yedek_klasoru(db, tmp_path, monkeypatch):
     assert "Yedek alındı" in m and "kopyalanamadı" in m and k._yedek2_durum()["sorun"] and not ikinci.exists()
     k.yedek_klasoru_birak()
     assert "kopyalanamadı" not in k.yedekle()["mesaj"] and k._yedek2_durum() is None
+
+
+def test_haftalik_otomatik_yedek(db, tmp_path, monkeypatch):
+    y, usb = tmp_path / "y", tmp_path / "usb"
+    y.mkdir()
+    usb.mkdir()
+    monkeypatch.setattr(kopru, "backup_dir", lambda: y)
+    db.set_setting("otomatik_excel", 0)
+    k = Kopru(db)
+    ad = lambda gun: f"finans-{date.today() - timedelta(days=gun):%Y%m%d}-000000.db"        # noqa: E731
+    (y / ad(7)).write_bytes(b"")
+    assert k.acilis() == {} and len(db.yedekler(y)) == 1            # 7 günlük yedek yeterince yeni
+    (y / ad(7)).rename(y / ad(8))
+    db.set_setting("yedek_klasoru", str(usb))
+    assert k.acilis() == {} and len(db.yedekler(y)) == 2 and len(db.yedekler(usb)) == 1
+    assert k.acilis() == {} and len(db.yedekler(y)) == 2
+    for f in y.iterdir():
+        f.unlink()
+    db.set_setting("yedek_klasoru", str(tmp_path / "yok"))
+    assert "İkinci klasöre kopyalanamadı" in k.acilis()["mesaj"] and len(db.yedekler(y)) == 1
+
+
+def test_yarim_kalan_yedek_yedek_sayilmaz(db, tmp_path, monkeypatch):
+    def dolu(*a):
+        raise OSError("disk dolu")
+    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    monkeypatch.setattr("app.data.db.Path.replace", dolu)
+    assert "disk dolu" in Kopru(db).acilis()["mesaj"]               # açılış sürer, sonraki açılışta yeniden denenir
+    assert list((tmp_path / "y").iterdir()) == []

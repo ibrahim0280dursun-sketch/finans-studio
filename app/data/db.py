@@ -352,10 +352,16 @@ class Database:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = target_dir / f"finans-{stamp}.db"
         self.conn.commit()
-        bck = sqlite3.connect(str(dest))
-        with bck:
-            self.conn.backup(bck)
-        bck.close()
+        gecici = dest.with_suffix(".tmp")            # yarıda kalan yedek sağlam sanılmasın
+        try:
+            bck = sqlite3.connect(str(gecici))
+            try:
+                self.conn.backup(bck)
+            finally:
+                bck.close()
+            gecici.replace(dest)
+        finally:
+            gecici.unlink(missing_ok=True)
         self._eski_yedekleri_sil(target_dir, koru)
         return dest
 

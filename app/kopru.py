@@ -17,7 +17,7 @@ import threading
 import time
 import traceback
 import webbrowser
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from app import VERSION, kur, updater
@@ -219,9 +219,18 @@ class Kopru:
         self._db.set_json("katli_paneller", [a for a in self._katli() if a != ad] + ([ad] if kapali else []))
 
     def acilis(self, mail_tamam=True):
-        """Açılış işleri, mailler çekildikten sonra: iki kez sayılan kredi taksitleri ayrılır; geçen ayın Excel'i (ayar açıksa, ayda
-        bir kez). Mailler çekilemediyse Excel eksik olmasın diye sonraki açılışa kalır; ayın 7'sinden sonra beklenmez."""
-        mesaj = [r["mesaj"]] if (r := self._kredi_ayir()) else []
+        """Açılış işleri, mailler çekildikten sonra: son yedek 7 günden eskiyse yenisi alınır; iki kez sayılan kredi
+        taksitleri ayrılır; geçen ayın Excel'i yazılır (ayar açıksa, ayda bir kez). Mailler çekilemediyse Excel eksik olmasın diye sonraki açılışa kalır; ayın 7'sinden sonra beklenmez."""
+        mesaj = []
+        try:
+            son = self._db.yedekler(backup_dir())
+            if not son or son[-1].name < f"finans-{date.today() - timedelta(days=7):%Y%m%d}":
+                _, hata = self._yedekle()
+                mesaj += [hata.strip()] if hata else []
+        except Exception as e:
+            _kaydet_hata()
+            mesaj.append(f"Otomatik yedek alınamadı: {e}")
+        mesaj += [r["mesaj"]] if (r := self._kredi_ayir()) else []
         try:
             p = excel_export.maybe_auto_export(self._db, export_dir()) if mail_tamam or date.today().day > 7 else None
             mesaj += [f"Geçen ayın Excel'i kaydedildi: {p}"] if p else []
@@ -341,7 +350,7 @@ class Kopru:
                      ["Kalan", s.kalan, "ayrıca " + ", ".join(haric) if haric else "gelir − harcama − ödeme",
                       "iyi" if s.kalan >= 0 else "kotu"]],
             "bu_ay": bu_ay, "ay_adi": month_label(y, m), "basla": self._basla(),
-            "uyarilar": takip.uyarilar(db, y, m, today),
+            "uyarilar": tahmin.odeme_uyarilari(db, today) + takip.uyarilar(db, y, m, today),
             "etiketler": [list(r) for r in calc.tag_breakdown(db, y, m)],
             "gunler": gunler, "kisi_sec": self._kisi_sec("Ben"),
             "kisiler": _t(["Kişi", "Bu ay", "Toplam borç"],
@@ -757,7 +766,7 @@ class Kopru:
                      "seri": [[s["ay"], s["bakiye"]] for s in na["satirlar"]],
                      "tablo": _t(["Ay", "Gelir", "Kişilerden", "Taksit ve kredi", "Abonelik", "Tahmini harcama", "Ay farkı", "Elde kalan"],
                                  [[s[a] for a in ("ay", "gelir", "kisiler", "taksit_kredi", "abonelik", "harcama", "net", "bakiye")]
-                                  for s in na["satirlar"]], para=range(1, 8))},
+                                  for s in na["satirlar"]], list(range(len(na["satirlar"]))), para=range(1, 8))},
             "beklenenler": _t(["Gelir", "Tutar", "Tarih", "Durum"],
                               [[b["ad"], b["tutar"], b["tarih"], "geldi" if geldi else ""] for b, geldi in zip(bek, tahmin.gelen_beklenenler(db))],
                               list(range(len(bek))), para=(1,), tarih=(2,)),
