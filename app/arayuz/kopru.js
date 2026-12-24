@@ -95,6 +95,7 @@ const ARAMA = [
   ["tema", "Köşeler", "yuvarlak çerçeve"],
   ["tema", "Düğme animasyonları", "hareket parlama"],
   ["tema", "Kaydırıcılar", "çubuk"],
+  ["tema", "Renk uyumu", "duvar kağıdı vurgu wallpaper engine"],
   ["tema", "Arka plan", "aurora spektrum wallpaper engine duvar kağıdı"],
   ["ayarlar", "", "ayarlar"],
   ["ayarlar", "Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)", "mail şifre baştan çek"],
@@ -107,7 +108,7 @@ const ARAMA = [
 
 // Python'daki Kopru yöntemini çağırır: await py("sil", "islem", [3]). {"hata": ...} dönerse Error atar.
 async function py(ad, ...args) {
-  if (/^(panel|sutun|katla|ayar|duvar_yolu_sec|tema_(uygula|kaydet|sil|ice|dosyadan))$/.test(ad)) geriKaldir();      // veritabanına yazar: silme artık geri alınamaz
+  if (/^(panel|sutun|katla|ayar|duvar_yolu_sec|renk_kaynak|tema_(uygula|kaydet|sil|ice|dosyadan))$/.test(ad)) geriKaldir();      // veritabanına yazar: silme artık geri alınamaz
   const r = DEV ? await (await fetch("/api/" + ad, { method: "POST", body: JSON.stringify(args) })).json()
                 : await window.pywebview.api[ad](...args);
   if (r && r.hata) throw Object.assign(new Error(r.hata), { cevap: r });

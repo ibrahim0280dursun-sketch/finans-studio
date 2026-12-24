@@ -125,19 +125,25 @@ function fontYukle(ad, adres) {
 }
 
 // Hareketli arka plan (Tema sayfası): görünümü ortak.css sonunda, body[data-arkaplan=...]
-// "we": Wallpaper Engine'den seçilen duvar kağıdı (Python: _duvar); video oynar, scene'in yalnızca önizleme resmi var.
+// "we": Wallpaper Engine'den seçilen duvar kağıdı (Python: _duvar); video oynar; scene'in ana görseli gelene kadar
+// (ya da çıkarılamıyorsa hep) bulanık önizleme resmi durur.
 function arkaplanYaz(ad, duvar) {
   document.body.dataset.arkaplan = ad;
   const eski = document.getElementById("we-arka"), adres = ad === "we" && duvar ? duvar.dosya || duvar.onizleme : "";
-  if (eski && eski.src === adres) return;            // aynı duvar kağıdı: video baştan başlamasın
+  if (eski && eski.dataset.adres === adres) return;            // aynı duvar kağıdı: video baştan başlamasın
   eski?.remove();
   if (!adres) return;
   const e = el(duvar.dosya ? "video" : "img");
   e.id = "we-arka";
-  if (duvar.dosya) { e.muted = e.loop = e.playsInline = true; e.autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  if (duvar.dosya) { e.poster = duvar.onizleme || ""; e.muted = e.loop = e.playsInline = true; e.autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches; }
   else e.alt = "";
-  e.src = adres;
+  e.dataset.adres = e.src = adres;
   document.body.prepend(e);
+  if (duvar.dosya || !duvar.gorsel) return;
+  const net = el("img");
+  net.id = "we-arka"; net.className = "net"; net.alt = ""; net.dataset.adres = adres;
+  net.onload = () => e.replaceWith(net);             // bu arada başka arka plan seçildiyse e sayfada değildir, bir şey olmaz
+  net.src = duvar.gorsel;
 }
 
 // Tıklama animasyonu: :active kısa tıklamada yarım kalacağı için animasyon biten kadar sınıfla oynar.
@@ -157,11 +163,11 @@ const temaSayfa = (() => {
   const hataVarsa = r => { if (r && r.hata) { bildir(r.hata, "kotu"); return true; } return false; };
   const USTUNE = { yuksel: "Yüksel", buyu: "Büyü", isilda: "Işılda", supur: "Süpür", dol: "Dol", cerceve: "Çerçeve", nabiz: "Nabız", salla: "Salla", egil: "Eğil", yok: "Yok" };
   const BASINCA = { kucul: "Küçül", bas: "Bas", sisir: "Şişir", cevir: "Çevir", halka: "Halka", dalga: "Dalga", yaylan: "Yaylan", titre: "Titre", flas: "Flaş", yok: "Yok" };
-  const ARKA = { duz: "Düz", aurora: "Aurora", spektrum: "Spektrum", we: "Wallpaper Engine…" };
+  const arka = () => ({ duz: "Düz", aurora: "Aurora", spektrum: "Spektrum", ...(v.we ? { we: "Wallpaper Engine…" } : {}) });
   let kok = null, v = null;                   // v: Python'daki liste (temalar, secili, fontlar)
   let ad = "", benim = false, t = null;       // düzenlenen tema; t: bütün ayarları (tema.theme_full)
   const SURGU = { klasik: "Klasik", neon: "Neon", hap: "Hap", ince: "İnce", cam: "Cam", cizgili: "Çizgili" };
-  let liste, adGirisi, not, kaydetDugme, vazgecDugme, kirli = false;
+  let liste, uyumKutu, uyumNot, adGirisi, not, kaydetDugme, vazgecDugme, kirli = false;
 
   const aciklama = (yazi, sinif) => el("p", "aciklama " + (sinif || ""), yazi);
   function kart(baslik, ...icerik) {
@@ -201,7 +207,7 @@ const temaSayfa = (() => {
   async function vazgec() {
     kirli = false;                              // ciz() kayıtlı değerleri geri yükler
     ciz();
-    await onizle();
+    gorunumYaz(await py("tema_onizle", null));      // kayıtlı görünüm; renk uyumu açıksa onunla birlikte
   }
   function kirlet(k = true) {
     kirli = k;
@@ -243,6 +249,32 @@ const temaSayfa = (() => {
     return d;
   }
 
+  // ---- sol: renk uyumu (Python: renk_uyumu, renk_kaynak). Taslaktan ayrıdır, hemen uygulanır ----
+  function uyumCiz(u) {
+    const d = [];
+    if (u.we || u.kaynak) {
+      d.push(el("div", "baslik-alt", "Renk uyumu"),
+        ipucu("Duvar kağıdı: programın vurgu renkleri, masaüstündeki Wallpaper Engine duvar kağıdına uyar. Temaların değişmez, kapatınca kendi renkleri geri gelir."),
+        secenekler([{ k: "", ad: "Kapalı" }, { k: "duvar", ad: "Duvar kağıdı" }], u.kaynak, async k => {
+          const r = await py("renk_kaynak", k);
+          if (hataVarsa(r)) return;
+          if (!kirli) gorunumYaz(r.gorunum);
+          uyumCiz(r);
+        }));
+      if (u.kaynak && !u.renk) d.push(el("p", "uyari", u.we ? "Bu duvar kağıdında belirgin bir renk yok; temanın kendi renkleri kullanılıyor." : "Wallpaper Engine bulunamadı; temanın kendi renkleri kullanılıyor."));
+    }
+    uyumKutu.replaceChildren(...d);
+    uyumNot.hidden = !u.renk;
+  }
+  // shortcut: duvar kağıdı yalnızca pencereye dönünce denetlenir; pencere açıkken kendisi değişen liste kullanılırsa süreli denetim gerekir
+  addEventListener("focus", async () => {
+    if (!document.body.dataset.arkaplan) return;             // sayfa daha açılmadı
+    const u = await py("renk_uyumu");
+    if (u.hata || !u.kaynak) return;
+    if (!kirli) gorunumYaz(u.gorunum);
+    if (uyumKutu) uyumCiz(u);
+  });
+
   // ---- sol: temalar ----
   function listeCiz() {
     liste.replaceChildren(...v.temalar.map(x => {
@@ -263,8 +295,9 @@ const temaSayfa = (() => {
     const sec = async varsayilan => {
       const r = await py("duvar_yolu_sec", varsayilan);
       if (!r || hataVarsa(r)) return;
-      if (!kirli) gorunumYaz(r.gorunum);
-      weYolu(kutu);
+      if (kirli) return weYolu(kutu);
+      gorunumYaz(r.gorunum);
+      await tazele();                           // Wallpaper Engine seçeneği yeni klasörle çıkabilir
     };
     kutu.replaceChildren(el("div", "baslik-alt", "Wallpaper Engine klasörü"), yol, dugme("📁  Klasörü değiştir…", "", () => sec(false)));
     if (d.ozel) kutu.append(dugme("⟲  Kendisi bulsun", "", () => sec(true)));
@@ -300,7 +333,7 @@ const temaSayfa = (() => {
       kutular.append(k);
     }
     p.govde.append(kagitlar.length ? kutular : aciklama("Wallpaper Engine bulunamadı ya da kütüphanende kullanılabilir duvar kağıdı yok."),
-      aciklama("Video türündekiler hareketli oynar. Scene türündekileri yalnızca Wallpaper Engine çizebildiği için durağan önizleme resmi kullanılır; web türündekiler listelenmez."));
+      ipucu("Video türündekiler hareketli oynar. Scene türündekileri yalnızca Wallpaper Engine oynatabildiği için ana görseli hareketsiz kullanılır, görseli çıkarılamayanın önizleme resmi bulanık gösterilir; web türündekiler listelenmez."));
     p.alt.append(dugme("Kapat", "", () => p.kapat(null)));
     await p.bitti;
     bitince();
@@ -347,7 +380,7 @@ const temaSayfa = (() => {
     return d;
   }
   function arkaPlan() {
-    const d = el("div"), s = secim(ARKA, "arkaplan", k => { if (k === "we") return duvarSec(goster); degis("arkaplan", k); goster(); });
+    const d = el("div"), s = secim(arka(), "arkaplan", k => { if (k === "we") return duvarSec(goster); degis("arkaplan", k); goster(); });
     const gorunurluk = ayar("Duvar kağıdı görünürlüğü", "gorunurluk", 10, 100, x => "%" + x);
     const goster = () => { s.goster(); gorunurluk.hidden = t.arkaplan !== "we"; };
     goster();
@@ -364,12 +397,16 @@ const temaSayfa = (() => {
     const dugmeler = el("div", "tema-dugmeler");
     kaydetDugme = dugme("Kaydet", "onay", kaydet);
     vazgecDugme = dugme("Vazgeç", "tehlike", vazgec);
-    const we = el("div", "tema-dugmeler");
+    const we = el("div", "tema-dugmeler tek");
     dugmeler.append(kaydetDugme, vazgecDugme,
       dugme("＋  Yeni tema", "", async () => { if (await ayril()) yeniTema("Temam", v.temalar.find(x => x.ad === "Mor").t); }),
       dugme("✎  Kopyala", "", () => yeniTema(ad + " kopya", t)),
       dugme("⇩  İçe aktar", "", iceAktar), dugme("⇪  Dışa aktar", "", async () => { if (await ayril()) disaAktar(); }));
     weYolu(we);
+    uyumKutu = el("div");
+    uyumNot = aciklama("Vurgu ve İkinci vurgu şu an duvar kağıdından geliyor (Renk uyumu). Burada seçtiklerin renk uyumu kapanınca görünür.");
+    uyumNot.hidden = true;
+    py("renk_uyumu").then(u => { if (!u.hata) uyumCiz(u); });
 
     adGirisi = el("input");
     adGirisi.type = "text"; adGirisi.maxLength = 40; adGirisi.value = ad; adGirisi.disabled = !benim;
@@ -394,8 +431,8 @@ const temaSayfa = (() => {
     dene.append(dugme("Ana düğme", "ana", bos), dugme("Düğme", "", bos), dugme("Seçili", "secili", bos), dugme("Kaydet", "onay", bos), dugme("Sil", "tehlike", bos));
     satir.append(el("span", "sira", "1"), el("span", "ad", "Örnek satır"), el("span", "hal kullanilan", "Kullanılıyor"));
     const duzen = el("div", "tema-sayfa");
-    duzen.append(kart("Temalar", liste, dugmeler, we), kart("Seçili tema", adSatiri, not,
-      el("div", "baslik-alt", "Renkler"), renkler(),
+    duzen.append(kart("Temalar", liste, dugmeler, uyumKutu, we), kart("Seçili tema", adSatiri, not,
+      el("div", "baslik-alt", "Renkler"), uyumNot, renkler(),
       el("div", "baslik-alt", "Yazı tipi"), yaziTipi(),
       el("div", "baslik-alt", "Köşeler"),
       ayar("Düğmeler ve satırlar", "dugme_kose", 0, 100, kose), ayar("Kartlar", "kart_kose", 0, 100, kose),

@@ -30,7 +30,7 @@ from app.mail.sync import import_mails
 from app.paths import backup_dir, data_dir, export_dir
 from app.secrets_store import Secrets
 from app.share import excel_export, rapor, share_file
-from app.theme import duvar, gallery, tema, yazitipi
+from app.theme import duvar, gallery, renk_uyumu, tema, yazitipi
 
 # Menü: (kimlik, ad, sekmeler). Her sekme bir sayfadır (`_s_<kimlik>`, sayfalar.js: SAYFA.<kimlik>); ekranın kimliği ilk sekmesinindir.
 EKRANLAR = (("buay", "Bu Ay", (("buay", "Bu Ay"),)),
@@ -282,6 +282,8 @@ class Kopru:
     def _gorunum(self, taslak=None) -> dict:
         """Temanın sayfaya yazılacak hâli (kopru.js: gorunumYaz): kullanılan tema ya da düzenlenen taslak."""
         t = tema.theme_full(taslak) if taslak else self._tema_renk(self._tema_adi())
+        if not taslak and self._db.get_setting("renk_kaynak") == "duvar":
+            t = renk_uyumu.uyarla(t, renk_uyumu.masaustu_rengi())
         d = {"tema": tema.css(t), **{k: t[k] for k, _ in tema.UI_CHOICES},
              "font": t["font"], "font_dosya": yazitipi.eklenenler().get(t["font"])}
         if t["arkaplan"] == "we":
@@ -294,7 +296,7 @@ class Kopru:
 
     def _duvar(self, kimlik, d):
         return {"id": kimlik, "ad": d["ad"], "tur": d["tur"], "onizleme": d["onizleme"] and duvar.adres(kimlik, "onizleme"),
-                "dosya": d["dosya"] and duvar.adres(kimlik, "dosya")}
+                "dosya": d["dosya"] and duvar.adres(kimlik, "dosya"), "gorsel": d["paket"] and duvar.adres(kimlik, "gorsel")}
 
     def _kisi_sec(self, bos="— Kimse (benim) —"):
         return ([["", bos]] if bos else []) + [[p["id"], p["name"]] for p in self._db.people()]
@@ -1638,15 +1640,27 @@ class Kopru:
         return {"secili": self._tema_adi(), "anahtarlar": [list(k) for k in tema.THEME_KEYS if k[0] != "heading"],
                 "temalar": [kutu(ad, tema.BUILTIN_THEMES[ad], False) for ad in sirali(tema.BUILTIN_THEMES)]
                 + [kutu(ad, benim[ad], True) for ad in sirali(benim)],
-                "fontlar": yazitipi.liste(), "font_dosyalari": yazitipi.eklenenler()}
+                "fontlar": yazitipi.liste(), "font_dosyalari": yazitipi.eklenenler(), "we": bool(renk_uyumu.we_klasoru() or duvar.klasorler())}
+
+    def renk_uyumu(self):
+        """Tema > Renk uyumu: vurgu renkleri masaüstündeki Wallpaper Engine duvar kağıdına uyar (theme/renk_uyumu.py)."""
+        kaynak = self._db.get_setting("renk_kaynak") or ""
+        return {"kaynak": kaynak, "we": bool(renk_uyumu.we_klasoru()), "renk": bool(kaynak and renk_uyumu.masaustu_rengi()),
+                "gorunum": self._gorunum()}
+
+    def renk_kaynak(self, k):
+        if k not in ("", "duvar"):
+            raise Hata("Bilinmeyen renk kaynağı.")
+        self._db.set_setting("renk_kaynak", k)
+        return self.renk_uyumu()
 
     def tema_uygula(self, ad):
         self._db.set_setting("tema", ad)
         return self._gorunum()
 
     def tema_onizle(self, taslak):
-        """Kaydetmeden görünüm (kaydırıcı sürüklenirken)."""
-        return self._gorunum(taslak or {"accent": "#8b5cf6"})
+        """Kaydetmeden görünüm (kaydırıcı sürüklenirken); taslak yoksa kayıtlı görünüm."""
+        return self._gorunum(taslak)
 
     def tema_kaydet(self, eski, ad, renkler):
         """Kendi temasını yazar (eski None: yeni tema) ve uygular."""
