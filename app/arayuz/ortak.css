@@ -37,6 +37,8 @@
   --parilti: .45;                        /* vurgu renginin parıltısı (0 = kapalı) */
   --yazi-boyu: 14px;
   --menu-genislik: 210px;
+  --menu-gecis: 260ms cubic-bezier(.3, 0, .1, 1);      /* menünün daralıp genişlemesi */
+  --menu-ic: calc(var(--menu-genislik) - 2 * var(--bosluk));
 }
 
 * { box-sizing: border-box; }
@@ -53,36 +55,44 @@ body {
   grid-template-columns: var(--menu-genislik) 1fr;
   user-select: none;
   overflow: hidden;
-  transition: grid-template-columns 200ms ease;
+  transition: grid-template-columns var(--menu-gecis);
 }
 
 /* ---- Sol menü ---- */
 /* üstte simge + ad, altında ☰ (menü genişliğinde): ikisi de sabit yükseklikte */
 .logo { font-weight: 700; font-size: 1.25em; height: 34px; padding: 0 0 0 5px; display: flex; align-items: center; gap: 10px; overflow: hidden; flex: none; }
-.logo .ad { white-space: nowrap; font-size: .92em; }
+.logo .ad { font-size: .92em; }
 #menu-dar { all: unset; cursor: pointer; height: 34px; margin: 6px 0 8px; text-align: center; flex: none; opacity: .6; border-radius: var(--kose-kucuk); border: 1px solid var(--cam-cizgi); box-sizing: border-box; }
 #menu-dar:hover { opacity: 1; background: var(--cam); }
 .menu-oge .ikon { width: 20px; height: 20px; flex: none; }
 .ikon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* daraltılmış menü: yalnızca simgeler */
+/* daraltılmış menü: yalnızca simgeler. Yazılar açık menüdeki yerinde kalır, kesilip solar: simge zıplamaz, satır bölünmez */
 body.dar { grid-template-columns: 64px 1fr; }
-body.dar .menu-oge, body.dar .durum { justify-content: center; text-align: center; padding-left: 0; padding-right: 0; }
+#menu .ad { white-space: nowrap; transition: opacity var(--menu-gecis), width var(--menu-gecis); }
+body.dar #menu .ad, body.dar .surum { opacity: 0; }
+#menu .durum .ad { white-space: inherit; }
+body.dar .menu-oge { padding-left: 8px; }
+body.dar .durum { padding-left: 14px; }
+/* alttaki düğme: yazının eni sıfıra iner, simge ortaya kayar */
+#menu .dugme { padding-left: 0; padding-right: 0; white-space: nowrap; }
+#menu .dugme .ad { display: inline-block; white-space: pre; overflow-x: clip; interpolate-size: allow-keywords; }
+body.dar #menu .dugme .ad { width: 0; }
 .menu-oge {
   all: unset; cursor: pointer; padding: 10px 12px; border-radius: var(--kose-kucuk); opacity: .72;
-  display: flex; align-items: center; gap: 10px; flex: none;
+  display: flex; align-items: center; gap: 10px; flex: none; overflow: hidden;
   /* üzerine gelince soldan sağa akan dolgu */
   background: linear-gradient(90deg, color-mix(in srgb, var(--vurgu) 42%, transparent), color-mix(in srgb, var(--vurgu) 8%, transparent)) no-repeat 0 0 / 0% 100%;
-  transition: background-size 280ms ease-out, opacity var(--gecis);
+  transition: background-size 280ms ease-out, opacity var(--gecis), padding var(--menu-gecis);
 }
 .menu-oge:hover { background-size: 100% 100%; opacity: 1; }
 .menu-oge.secili {
   background: color-mix(in srgb, var(--vurgu) 28%, transparent); opacity: 1;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vurgu) 55%, transparent);
 }
-.durum { padding: 8px 10px; font-size: .85em; opacity: .75; overflow-wrap: anywhere; }
+.durum { width: var(--menu-ic); flex: none; padding: 8px 10px; font-size: .85em; opacity: .75; overflow-wrap: anywhere; transition: padding var(--menu-gecis); }
 .durum.ok { color: var(--onay); opacity: 1; }
 .durum.bad { color: var(--tehlike); opacity: 1; }
-.surum { padding: 0 10px 8px; font-size: .8em; opacity: .45; }
+.surum { width: var(--menu-ic); flex: none; padding: 0 10px 8px; font-size: .8em; opacity: .45; transition: opacity var(--menu-gecis); }
 
 /* ---- Kaydırma çubukları, kartlar ve yazılar ---- */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -210,13 +220,13 @@ body[data-ipucu=gizli] .kart:not(:has(> :not(h2, .not))) { display: none; }     
 body:not([data-ipucu=yazi]) .kart:not(:has(> :not(h2, .not))) > h2 > .kat { display: none; }      /* yalnızca "?"den oluşan panelde kapanacak bir şey yok */
 
 /* ---- Arama (ortak.js: aramaKur) ---- */
-#menu-ara { all: unset; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; margin-bottom: 8px; cursor: pointer;
+#menu-ara { all: unset; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; margin-bottom: 8px; cursor: pointer; overflow: hidden; transition: padding var(--menu-gecis);
   border: 1px solid var(--cam-cizgi); border-radius: var(--kose-kucuk); background: color-mix(in srgb, var(--yuzey) 50%, transparent); }
 #menu-ara:hover { border-color: var(--vurgu); }
 #menu-ara:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
 #menu-ara .ikon { width: 18px; height: 18px; flex: none; }
 #menu-ara kbd { margin-left: auto; font: inherit; font-size: .78em; opacity: .6; white-space: nowrap; }
-body.dar #menu-ara { justify-content: center; padding: 0; }
+body.dar #menu-ara { padding: 0 8px; }
 dialog.pencere.arama { width: min(520px, 92vw); margin-top: 12vh; padding: 14px; }
 .arama > input { width: 100%; box-sizing: border-box; font-size: 1.1em; padding: 10px 12px; }
 .arama-liste { margin-top: 10px; max-height: 50vh; overflow-y: auto; }
