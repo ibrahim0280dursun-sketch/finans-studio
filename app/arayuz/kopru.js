@@ -25,7 +25,7 @@ const paneller = {};        // "sayfa:panel" -> yükseklik (px); veritabanında 
 let D = null, acik = "buay", yil = 0, ay = 0, sayac = 0;
 const $ = id => document.getElementById(id);
 
-// Aramada (Ctrl+K) çıkanlar: [sayfa, panel, eş anlamlılar]. Panel "": sayfanın kendisi. Denetleyen: tests/test_tek_tanim.py
+// Aramada (Ctrl+K) çıkanlar: [sayfa, panel, eş anlamlılar]. Panel "": sayfanın kendisi. Denetleyen: tests/test_ortak.py
 const ARAMA = [
   ["buay", "", "özet gelir gider harcama kalan nakit"],
   ["buay", "Takvim: gün gün harcama", "günlük"],

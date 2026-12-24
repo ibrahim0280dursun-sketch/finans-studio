@@ -43,9 +43,33 @@
 - Panel `kart(başlık, ...)` ile yapılır: alttan uzatma, yan yana eş boy ve hatırlama `panelleriHazirla` ile kendiliğinden gelir. Başlığı aya ya da seçime göre değişen panele sabit ad ver: `kart({ baslik, ad }, ...)`. Paneli ya da tabloyu başka sayfaya taşırsan (ya da adını değiştirirsen) hatırlanan ölçüsünün eski adını `kopru.TASINAN`'a ekle. Tabloda son sütun kalan yeri doldurur. Panel başlığından kapanır (`katla`, ayar `katli_paneller`); uyarı paneli kapanmaz: `kart({ baslik, hepAcik: true }, ...)`. Yeni paneli `kopru.js` `ARAMA`'ya da yaz.
 - **Kılavuz PDF'i her sürümde yenilenmez; yalnızca İbrahim isteyince** `python tools/kilavuz.py` ile yeniden üret (yeni panelin açıklaması `METIN`'e yazılmalı).
 - Şifreler `keyring` ile saklanır, asla diske ya da log'a yazılmaz.
-- Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle.
+- Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle. Testi nereye yazacağını aşağıdaki haritadan bul.
 - Gerçek mail örnekleri `tests/fixtures/mails/` altına **anonimleştirilmiş** olarak konur (isim, kart numarası, hesap bilgisi silinmiş).
 - Güncelleme zip'siz (`app/updater.py`): en yeni sürüm etiketinin dosya listesi okunur, yerelde farklı olan dosyalar doğrudan depodan indirilir (git özetiyle doğrulanır). Yalnızca `updater.SYNC` içindeki yollar güncellenir; kullanıcıya gitmesi gereken yeni bir kök dosya eklersen oraya da ekle. `.bat` dosyaları depoda CRLF kalır (`.gitattributes`). Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
+
+## Test haritası
+
+Yeni test **konusu en yakın dosyaya** yazılır, en son eklenen dosyaya değil. Sıra:
+
+1. Değişen dosyanın satırını bul. Aynı davranışı deneyen test varsa yenisini açma: o teste satır ya da `parametrize` örneği ekle.
+2. Yoksa o dosyada, konusu en yakın testin yanına yeni test yaz.
+3. Yeni test dosyası yalnızca hiçbir satıra uymayan yeni bir konu için açılır ve buraya yazılır. Hata düzeltmesinin testi de konusunun dosyasına gider ("hata düzeltme" dosyası açılmaz).
+
+| Test dosyası | Konusu | Denediği kod |
+|---|---|---|
+| `test_ayristirici.py` | tutar ve tarih okuma, banka maili ve ekstre metni (veritabanı yok) | `parsers/garanti.py`, `parsers/garanti_ekstre.py`, `data/money.py` |
+| `test_mail.py` | mailin veritabanına işlenmesi: çift kayıt, silinen kayıt, ekstre, hesap hareketi | `mail/sync.py`, `mail/imap_client.py` |
+| `test_hesap.py` | ay özeti, maaş, nakit, kart borcu ve limiti, taksit, kredi, avans, etiket kuralı | `data/calc.py`, `data/db.py` |
+| `test_kisi.py` | kişiler: borç, bölme, kişiye taşıma, döküm | `data/calc.py`, `kopru.py` |
+| `test_plan_takip.py` | nakit akışı, takvim, senaryo, borç kapatma, bütçe, abonelik, iade, uyarı | `data/tahmin.py`, `data/takip.py` |
+| `test_analiz.py` | Analiz, Varlıklar, Grafikler, Rapor; etiket öğrenme; kur | `data/analiz.py`, `data/grafikler.py`, `share/rapor.py`, `kur.py` |
+| `test_yedek.py` | Excel, paylaşım dosyası, yedek ve geri yükleme, silmeyi geri alma | `share/excel_export.py`, `share/share_file.py` |
+| `test_arayuz.py` | sayfalar, menü, pencereler, hatırlanan görünüm ayarları | `kopru.py` |
+| `test_ortak.py` | arayüz dosyalarının (css / js) denetimi; bu haritanın denetimi | `arayuz/` |
+| `test_theme.py` | temalar, ortak galeri, yazı tipi, duvar kağıdı sunucusu | `theme/tema.py`, `theme/gallery.py`, `theme/duvar.py`, `theme/yazitipi.py` |
+| `test_kurulum.py` | kurulum, kısayol, güncelleme, kaldırma, Windows kaydı, sürüm numarası | `updater.py`, `windows_kaydi.py`, `main.py`, `paths.py`, `secrets_store.py` |
+
+Ortak hazırlık (`db`, örnek kayıtlı `k`) `tests/conftest.py`'de, birden çok dosyanın kullandığı örnek mail ve kayıtlar `tests/ornekler.py`'de: dosyada yeniden yazma. Haritada olmayan test dosyası ya da `app/` modülü `test_ortak.py`'yi düşürür.
 
 ## Sıradaki işler
 
