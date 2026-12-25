@@ -572,6 +572,11 @@ async function guncellemeBak(sessiz) {
   try { await py("guncelle", r.surum); } catch (e) { durumYaz(""); bildir(e.message, "kotu"); }
 }
 
+// Örnek veriyle gezme açılır / kapanır (Python: ornek). Sayfa baştan yüklenir: seçili satır ve süzgeç öteki veriye taşınmasın.
+async function ornekGec(ac) {
+  try { await py("ornek", ac); location.reload(); } catch (e) { bildir(e.message, "kotu"); }
+}
+
 async function basla() {
   D = await py("durum");
   gorunumYaz(D.gorunum);
@@ -598,7 +603,13 @@ async function basla() {
   $("cek").addEventListener("click", () => mailCek(false));
   [yil, ay] = D.bugun.split("-").map(Number);
   $("ay").textContent = `${AYLAR[ay - 1]} ${yil}`;
+  if (D.ornek) {
+    const b = el("div", "ornek-bant");
+    b.append(el("span", null, "Örnek veriyle geziyorsun. Burada yaptıkların saklanmaz."), dugme("Kendi verime dön", "ana", () => ornekGec(false)));
+    $("ust").before(b);
+  }
   await git("buay");
+  if (D.ornek) return;              // mail, güncelleme ve yedek gerçek veriye döününce
   if (D.acilista_kur) kurCek();
   guncellemeBak(true);
   // geçen ayın Excel'i yeni mailler işlendikten sonra yazılır

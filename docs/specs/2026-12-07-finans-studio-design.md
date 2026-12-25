@@ -274,3 +274,9 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - **İlk açılış:** Bu Ay'da "Başlayalım" kartı (Gmail, ad ve gelir, ilk çekme, yedekten geri yükleme). Bitince ya da gizlenince kaybolur.
 - **WebView2** yoksa kurulum winget ile kurar; olmazsa adresini yazar ve programı açmadan biter. Başka programlar da kullandığı için kaldırmada silinmez.
 - **Yüklü uygulamalar:** Program, Windows'un listesine kullanıcı düzeyinde (HKCU) yazılır; kaldırma düğmesi `Kaldir.bat`'ı, sessiz kaldırma `Kaldir.bat --evet`'i çalıştırır. Uygulama açılışta kaydı tazeler; böylece eski kurulumlar da listeye girer ve sürüm güncel kalır.
+
+## Ek (2026-12-25): ilk izlenim
+
+- **Örnek veriyle gez:** "Başlayalım" kartından açılır. Bütün ekranlar bellekteki uydurma veriyi gösterir; üstteki bantla çıkılır ve örnekte yapılanlar atılır. Mail, yedek, Excel, paylaşım ve güncelleme bu sırada kapalıdır, gerçek veriye dokunulmaz.
+- **Banka sınırı açıkça yazılır:** yalnızca Garanti BBVA mailleri okunur (kart, Gmail penceresi, Sistem).
+- Geçen ayda kayıt, taksit ya da kredi yoksa otomatik Excel yazılmaz.

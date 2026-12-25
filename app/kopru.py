@@ -25,6 +25,7 @@ from app.data import analiz, calc, grafikler, tahmin, takip
 from app.data.db import (ALDIM, AVANS_KULLANIM, AVANS_ODEME, GELIR, HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM, PAY_KREDI,
                          PAY_TAKSIT, TURLER, VERDIM, Database, _norm)
 from app.data.money import fmt_tl, month_bounds, month_label, parse_tl
+from app.data.ornek import ornek_veri
 from app.mail import imap_client
 from app.mail.sync import import_mails
 from app.paths import backup_dir, data_dir, export_dir
@@ -56,6 +57,10 @@ TASINAN = {"takvim:Taksitlerde tarih ve tutarlar": "borclar:Taksitlerde tarih ve
            "borclar:Kart ekstreleri geçmişi": "kartlar:Kart ekstreleri geçmişi", "borclar:ekstreler": "kartlar:ekstreler",
            "ayarlar:Excel": "kesinti:Excel"}
 BEN = "ben"        # Kişiler tablosunda kullanıcının kendi satırı
+# Örnek veriyle gezerken: gerçek ayarlardan taşınan görünüm, ve gerçek veriye / dosyalara / şifreye dokunduğu için kapalı işler
+GORUNUM_AYAR = ("tema", "ozel_tema", "renk_kaynak", "we_path", "ipucu", "menu_dar", "sutunlar", "paneller", "katli_paneller")
+ORNEKTE_KAPALI = ("mail_cek", "bastan_cek", "acilis", "guncelleme_bak", "guncelle", "yedekle", "geri_yukle", "yedek_klasoru_sec",
+                  "yedek_klasoru_birak", "excel", "rapor", "paylas", "ice_aktar", "duvar_yolu_sec")
 IPUCU = ("yazi", "soru", "gizli")        # açıklamaların görünümü (ortak.css: body[data-ipucu])
 GERI_AL_SN = 15        # silme bu süre geri alınabilir; sayfadaki düğme 8 sn durur (kopru.js: geriBildir)
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
@@ -162,6 +167,7 @@ def hesapla_metin(d) -> str:
 class Kopru:
     def __init__(self, db: Database, secrets: Secrets | None = None):
         self._db = db
+        self._asil = None             # örnek veriyle gezerken gerçek veritabanı burada bekler (ornek)
         self._gizli = secrets or Secrets()
         self._kilit = threading.RLock()
         self._cekiyor = threading.Lock()
@@ -177,7 +183,25 @@ class Kopru:
                 "paneller": self._olculer("paneller"), "menu_dar": db.get_setting("menu_dar", "0") == "1",
                 "katli": self._katli(), "ipucu": ipucu if (ipucu := db.get_setting("ipucu")) in IPUCU else "soru",
                 "acilista_cek": db.get_setting("acilista_cek", "1") == "1" and bool(db.get_setting("gmail_adres")),
-                "acilista_kur": db.get_setting("acilista_kur", "1") == "1"}
+                "acilista_kur": db.get_setting("acilista_kur", "1") == "1", "ornek": self._asil is not None}
+
+    def ornek(self, ac):
+        """Örnek veriyle gezme: bütün ekranlar bellekteki uydurma veriyi gösterir, gerçek veriye dokunulmaz.
+        Kapatınca örnekteki her şey atılır. Sayfa ardından kendini yeniden yükler."""
+        if bool(ac) == (self._asil is not None):
+            return
+        self._geri = None             # bir verinin silme kopyası ötekine geri yüklenmesin
+        if not ac:
+            self._db.close()
+            self._db, self._asil = self._asil, None
+            return
+        db = Database(":memory:")
+        ornek_veri(db)
+        db.set_setting("basla_gizli", "1")
+        for a in GORUNUM_AYAR:
+            if (v := self._db.get_setting(a)) is not None:
+                db.set_setting(a, v)
+        self._db, self._asil = db, self._db
 
     def _olculer(self, ayar) -> dict:
         try:
@@ -1378,7 +1402,7 @@ class Kopru:
                    "2. Aşağıdaki düğmeyle uygulama şifreleri sayfasını aç, isim olarak 'Finans Studio' yaz.\n"
                    "3. Çıkan 16 haneli şifreyi buraya yapıştır. Bağlantı kurulunca mailler kendiliğinden çekilir.\n\n"
                    "Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır. Uygulama yalnızca okur, "
-                   "hiçbir maili değiştirmez."}
+                   "hiçbir maili değiştirmez. Şu an yalnızca Garanti BBVA mailleri okunur."}
 
     def _k_gmail(self, k, d, ek):
         db = self._db
@@ -1914,6 +1938,20 @@ def _kilitli(f):
             return {"hata": f"Beklenmeyen hata: {e}"}
     return sarili
 
+
+def _ornekte_kapali(f, kapali):
+    @functools.wraps(f)
+    def sarili(self, *a, **k):
+        if self._asil is not None and kapali(a):
+            return {"hata": "Örnek veriyle gezerken bu kapalı. Üstteki 'Kendi verime dön' ile çıkıp kullanabilirsin."}
+        return f(self, *a, **k)
+    return sarili
+
+
+for _ad in ORNEKTE_KAPALI:
+    setattr(Kopru, _ad, _ornekte_kapali(getattr(Kopru, _ad), lambda a: True))
+for _ad in ("form", "kaydet"):        # Gmail adresi ve şifresi
+    setattr(Kopru, _ad, _ornekte_kapali(getattr(Kopru, _ad), lambda a: a[:1] == ("gmail",)))
 
 KILITSIZ = {"mail_cek", "kur_cek", "guncelleme_bak", "guncelle"}
 for _ad, _f in list(vars(Kopru).items()):
