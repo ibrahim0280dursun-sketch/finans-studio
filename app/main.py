@@ -3,7 +3,7 @@
 import traceback
 from pathlib import Path
 
-from app import APP_NAME, VERSION, windows_kaydi
+from app import APP_NAME, VERSION, updater, windows_kaydi
 from app.data.db import Database
 from app.kopru import Kopru
 from app.paths import data_dir, db_path
@@ -23,6 +23,7 @@ def main():
         api._pencere = webview.create_window(f"{APP_NAME} {VERSION}", url=str(UI), js_api=api, width=1320,
                                              height=860, min_size=(1000, 640),
                                              background_color=api._gorunum()["tema"]["--zemin"][:7])
+        updater.yedegi_sil()        # yeni sürüm açılabildi: güncellemeden önceki dosyalar gerekmez
         # private_mode (varsayılan) açık kalmalı: kapalıyken pywebview sabit 42001 portunu kullanır ve aynı
         # anda açık RGB Studio'nun sayfası yüklenir. Kalıcı tarayıcı verisi gerekmiyor, her şey veritabanında.
         # Simge verilmezse kurulumun hazırladığı exe'den alınır; güncelleme o exe'yi yenilemez (eski logo kalıyordu).

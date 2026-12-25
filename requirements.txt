@@ -1,5 +1,20 @@
-pywebview>=5
-openpyxl>=3.1
-keyring>=24
-pypdf>=4
-pillow>=10
+# Surumler sabit: bugun kurulan yarin da ayni kurulur. Yukseltirken Python 3.11 - 3.15 icin tekerlegi var mi bak.
+pywebview==6.2.1
+openpyxl==3.1.5
+keyring==25.7.0
+pypdf==7.3.0
+pillow==13.0.0
+# Yukaridakilerin getirdikleri
+bottle==0.13.5
+cffi==2.1.1
+clr_loader==0.3.1
+et_xmlfile==2.0.0
+jaraco.classes==3.4.0
+jaraco.context==6.1.2
+jaraco.functools==4.6.0
+more-itertools==11.2.1
+proxy_tools==0.1.0
+pycparser==3.12
+pythonnet==3.2.1
+pywin32-ctypes==0.2.3; sys_platform == "win32"
+typing_extensions==4.16.0

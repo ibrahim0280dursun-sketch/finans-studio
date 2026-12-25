@@ -23,8 +23,8 @@ def db(tmp_path):
 @pytest.fixture
 def k(db):
     """Örnek kayıtlı köprü: iki kişi, bir kart, bir harcama, bir taksit, bir kredi."""
-    db.add_person("Beyto")
-    db.add_person("Miraç")
+    db.add_person("Deniz")
+    db.add_person("Tuğçe")
     db.upsert_card("1234")
     db.add_transaction("2026-12-08", "MIGROS", 125050, card="1234")
     db.add_plan("TELEFON", 5400000, 9, "2026-12-08", card="1234")

@@ -118,7 +118,7 @@ def _metin(d, ad, mesaj):
 
 
 def paylar(shares, total=None) -> str:
-    """[(kişi_id, ad, kuruş)] -> 'Beyti 6.000 ₺ · Mirac 6.000 ₺ · Ben 5.500 ₺'."""
+    """[(kişi_id, ad, kuruş)] -> 'Selin 6.000 ₺ · Tolga 6.000 ₺ · Ben 5.500 ₺'."""
     parts = [f"{name} {fmt_tl(amt)}" for _pid, name, amt in shares if amt]
     if not parts:
         return "Ben"
@@ -330,7 +330,7 @@ class Kopru:
 
     def _kisi_gerek(self):
         if not self._db.people():
-            raise Hata("Önce Kişiler ekranından kişi ekle (ör. Beyto).")
+            raise Hata("Önce Kişiler ekranından kişi ekle (ör. Deniz).")
 
     def _dosya(self, kaydet, ad="", tur=(), klasor=""):
         """Dosya seçme / kaydetme penceresi; vazgeçilirse None."""

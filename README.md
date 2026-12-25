@@ -23,7 +23,7 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Pro
    - Gmail adresini ve bu şifreyi yazıp **"Kaydet ve bağlantıyı test et"** de; bağlantı kurulunca mailler kendiliğinden çekilir.
    - Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır, diske düz yazılmaz.
 2. **Sistem → Genel:** Adını (paylaşım dosyalarında görünür) ve aylık gelirini yaz.
-3. **Kişiler:** Beyto, Miraç gibi kişileri ekle. İsimler istediğin zaman değiştirilebilir, kişi arşivlenebilir.
+3. **Kişiler:** Ayşe, Mehmet gibi kişileri ekle. İsimler istediğin zaman değiştirilebilir, kişi arşivlenebilir.
 4. Üstteki **"↻ Mailleri çek"** butonuna bas.
 
 ## Ekranlar
@@ -76,7 +76,7 @@ Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
 
 ## Güncelleme ve sürüm yayınlama
 
-Uygulama kendini günceller, **zip indirmez**: açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun en yeni sürümüne bakar. Yeni sürüm varsa sürüm notlarıyla sorar; onaylarsan veritabanını yedekler, o sürümde **değişen dosyaları doğrudan depodan** indirir (her dosya özetiyle doğrulanır, hepsi inmeden hiçbir şey değişmez), gerekiyorsa yeni paketleri kurar ve yeniden başlar. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
+Uygulama kendini günceller, **zip indirmez**: açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun en yeni sürümüne bakar. Yeni sürüm varsa sürüm notlarıyla sorar; onaylarsan veritabanını yedekler, o sürümde **değişen dosyaları doğrudan depodan** indirir (her dosya özetiyle doğrulanır, hepsi inmeden hiçbir şey değişmez), gerekiyorsa yeni paketleri kurar ve yeniden başlar. Kurulum yarım kalırsa ya da yeni sürüm yüklenemezse önceki sürüm kendiliğinden geri gelir. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
 
 0.2.2 ve öncesi (PySide6 arayüzlü) kurulumlar bu sürüme kendiliğinden geçemez: yeni sürümü bir kez indirip `Kurulum.bat`'ı çalıştır. Veriler yerinde kalır.
 

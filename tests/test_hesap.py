@@ -20,17 +20,17 @@ def test_auto_tag_rules(db):
 
 def test_month_summary_and_people(db):
     db.set_setting("aylik_gelir", 4500000)
-    beyto = db.add_person("Beyto")
+    deniz = db.add_person("Deniz")
     db.add_transaction("2026-12-03", "MIGROS", 100000)
-    db.add_transaction("2026-12-04", "SHELL", 50000, person_id=beyto)
+    db.add_transaction("2026-12-04", "SHELL", 50000, person_id=deniz)
     db.add_transaction("2026-12-05", "Kart borcu", 999999, KART_ODEMESI)  # toplama katılmaz
-    db.add_plan("Telefon", 1200000, 12, "2026-10-10", person_id=beyto)    # aylık 1000 TL
+    db.add_plan("Telefon", 1200000, 12, "2026-10-10", person_id=deniz)    # aylık 1000 TL
     db.add_loan("İhtiyaç kredisi", 300000, 24, "2026-06-15")
-    db.add_person_move(beyto, "2026-12-06", 200000, VERDIM)
-    db.add_person_move(beyto, "2026-12-07", 50000, ALDIM)
+    db.add_person_move(deniz, "2026-12-06", 200000, VERDIM)
+    db.add_person_move(deniz, "2026-12-07", 50000, ALDIM)
 
     s = calc.month_summary(db, 2026, 12)
-    assert s.harcama == 100000 and s.kisiler_adina == 50000 + 100000      # Beyto'nun harcaması ve taksiti benim giderim değil
+    assert s.harcama == 100000 and s.kisiler_adina == 50000 + 100000      # Deniz'nun harcaması ve taksiti benim giderim değil
     assert s.odeme == 300000
     assert s.kisilere_net == 150000
     assert s.kalan == 4500000 - 100000 - 300000

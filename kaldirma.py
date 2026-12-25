@@ -38,7 +38,7 @@ DELETE_DATA = "--verileri-sil" in sys.argv
 # Program klasöründe bize ait adlar (küçük harf). MAYBE_OURS: kaynak zip'inden gelir ama adı kullanıcının kendi
 # klasörüyle aynı olabilir; yalnızca klasörde yabancı bir şey yoksa silinir. Kök dosya eklersen buraya da ekle.
 OURS = {".venv", "app", "run.py", "requirements.txt", "kurulum.bat", "kaldir.bat", "kurulum.py", "kaldirma.py",
-        "kurulum_kaydi.json", "finans studio.lnk"}
+        "kurulum_kaydi.json", "yedek", "finans studio.lnk"}
 MAYBE_OURS = {"__pycache__", "docs", "tests", "tools", ".github", ".gitattributes", ".gitignore", "readme.md", "claude.md"}
 
 

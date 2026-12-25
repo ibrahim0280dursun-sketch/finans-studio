@@ -18,13 +18,13 @@ def test_forward_and_debts(db):
 
 
 def test_archive_person_keeps_history(db):
-    pid = db.add_person("Sefa")
+    pid = db.add_person("Kerem")
     db.add_transaction("2026-12-01", "X", 1000, person_id=pid)
     db.archive_person(pid)
     assert db.people() == []
     assert len(db.transactions(person_id=pid)) == 1
-    db.rename_person(pid, "Sefa K.")
-    assert db.people(include_inactive=True)[0]["name"] == "Sefa K."
+    db.rename_person(pid, "Kerem K.")
+    assert db.people(include_inactive=True)[0]["name"] == "Kerem K."
 
 
 def test_kisiye_tasima_yalnizca_havale_ve_nakit():
@@ -41,7 +41,7 @@ def test_kisiye_tasima_yalnizca_havale_ve_nakit():
 
 
 def test_kisi_kalemleri_ve_gelecek_ay(db):
-    pid = db.add_person("Beyto")
+    pid = db.add_person("Deniz")
     db.add_transaction("2026-12-03", "MARKET", 10000, HARCAMA, person_id=pid)
     db.add_plan("TELEFON", 30000, 3, "2026-12-10", person_id=pid, card="2518")
     mv = db.add_person_move(pid, "2026-12-20", 5000, ALDIM, "nakit")
@@ -100,33 +100,33 @@ def test_krediyi_tek_kisiye_ata(db):
 
 # ---------------------------------------------------------------- bölme
 def test_loan_split_example(db):
-    """17.500 ₺ kredi: 6.000 Beyti, 6.000 Mirac, kalan 5.500 ben."""
-    beyti, mirac = db.add_person("Beyti"), db.add_person("Mirac")
+    """17.500 ₺ kredi: 6.000 Selin, 6.000 Tolga, kalan 5.500 ben."""
+    selin, tolga = db.add_person("Selin"), db.add_person("Tolga")
     ln = db.add_loan("İhtiyaç kredisi", 1750000, 12, "2026-11-15")
-    db.set_splits(PAY_KREDI, ln, {beyti: 600000, mirac: 600000})
+    db.set_splits(PAY_KREDI, ln, {selin: 600000, tolga: 600000})
 
     dues = calc.dues_in_month(db, 2026, 12)
     assert len(dues) == 1 and dues[0].my_share == 550000
     assert sorted(a for _p, _n, a in dues[0].shares) == [600000, 600000]
 
     b = {x.name: x for x in calc.person_balances(db, 2026, 12)}
-    assert b["Beyti"].bu_ay == 600000 and b["Beyti"].toplam == 1200000   # Kasım + Aralık
+    assert b["Selin"].bu_ay == 600000 and b["Selin"].toplam == 1200000   # Kasım + Aralık
     # Aralık'tan sonra 10 taksit daha
     fut = calc.person_future_debt(db, 2026, 12)
-    assert fut[beyti] == 10 * 600000 and fut[mirac] == 10 * 600000
+    assert fut[selin] == 10 * 600000 and fut[tolga] == 10 * 600000
 
     plan = calc.forward_plan(db, 2026, 12, 12)
-    assert plan[0].by_person == {beyti: 600000, mirac: 600000} and plan[0].ben == 550000
+    assert plan[0].by_person == {selin: 600000, tolga: 600000} and plan[0].ben == 550000
     assert plan[11].total == 0  # Kasım 2027: kredi bitti (12 taksit Ekim 2027'de son)
 
 
 def test_split_caps_and_clears_single_person(db):
-    beyti = db.add_person("Beyti")
-    tx = db.add_transaction("2026-12-03", "MIGROS", 100000, person_id=beyti)
-    db.set_splits(PAY_ISLEM, tx, {beyti: 40000})
+    selin = db.add_person("Selin")
+    tx = db.add_transaction("2026-12-03", "MIGROS", 100000, person_id=selin)
+    db.set_splits(PAY_ISLEM, tx, {selin: 40000})
     assert db.get_transaction(tx)["person_id"] is None          # pay verilince tek kişi ataması kalkar
     assert calc.person_balances(db, 2026, 12)[0].kart == 40000
-    db.update_transaction(tx, person_id=beyti)                  # yeniden tek kişiye atanınca paylar silinir
+    db.update_transaction(tx, person_id=selin)                  # yeniden tek kişiye atanınca paylar silinir
     assert db.splits(PAY_ISLEM, tx) == []
     assert calc.person_balances(db, 2026, 12)[0].kart == 100000
     # payların toplamı tutarı aşamaz
@@ -136,12 +136,12 @@ def test_split_caps_and_clears_single_person(db):
 
 
 def test_plan_split_per_month_and_last_installment(db):
-    mirac = db.add_person("Mirac")
+    tolga = db.add_person("Tolga")
     pl = db.add_plan("Telefon", 1000000, 3, "2026-12-10")   # 3.333,33 + 3.333,33 + 3.333,34
-    db.set_splits(PAY_TAKSIT, pl, {mirac: 166667})          # yarısı
+    db.set_splits(PAY_TAKSIT, pl, {tolga: 166667})          # yarısı
     months = calc.forward_plan(db, 2026, 12, 3)
     # son taksit yuvarlama farkı kadar büyükse pay da aynı oranda büyür
-    assert [m.by_person.get(mirac) for m in months] == [166667, 166667, 166668]
+    assert [m.by_person.get(tolga) for m in months] == [166667, 166667, 166668]
     assert sum(m.ben for m in months) == 1000000 - (2 * 166667 + 166668)
     db.delete_plan(pl)
     assert db.splits(PAY_TAKSIT, pl) == []
@@ -149,11 +149,11 @@ def test_plan_split_per_month_and_last_installment(db):
 
 def test_kisilere_bolme_tutari_asamaz(k):
     f = k.form("bol", 1, {"hedef": PAY_ISLEM})
-    assert f["toplam"] == 125050 and [a["etiket"] for a in f["alanlar"]] == ["Beyto", "Miraç"]
+    assert f["toplam"] == 125050 and [a["etiket"] for a in f["alanlar"]] == ["Deniz", "Tuğçe"]
     assert "hata" in k.kaydet("bol", 1, {"1": "1.000", "2": "500"}, {"hedef": PAY_ISLEM})
     assert k.kaydet("bol", 1, {"1": "400", "2": ""}, {"hedef": PAY_ISLEM}) == {}
     kimin = k.sayfa("kartlar", 2026, 12, {})["islemler"]["s"][0][4]
-    assert kimin == "Beyto 400 ₺ · Ben 850,50 ₺"
+    assert kimin == "Deniz 400 ₺ · Ben 850,50 ₺"
     k.ata(PAY_ISLEM, [1], None)        # bana al: bölme silinir
     assert k.sayfa("kartlar", 2026, 12, {})["islemler"]["s"][0][4] == "Ben"
 

@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -157,6 +158,40 @@ def test_bozuk_inen_dosya_hicbir_seyi_degistirmez(tmp_path, monkeypatch):
     assert (tmp_path / "run.py").read_bytes() == b"eski" and not (tmp_path / "app" / "__init__.py").exists()
 
 
+def test_yarim_kalan_guncelleme_onceki_surume_doner(tmp_path, monkeypatch):
+    eski = {"run.py": b"eski", "app/__init__.py": b"e", "app/silinen.py": b"s", "requirements.txt": b"a==1"}
+    for p, d in eski.items():
+        (tmp_path / p).parent.mkdir(exist_ok=True)
+        (tmp_path / p).write_bytes(d)
+    _depo(monkeypatch, {"run.py": b"yeni", "app/__init__.py": b"y", "requirements.txt": b"a==2"})
+
+    def pip_dustu(*a, **k):
+        assert (tmp_path / "run.py").read_bytes() == b"yeni"        # hata, dosyalar değiştikten sonra
+        raise subprocess.CalledProcessError(1, "pip")
+    monkeypatch.setattr(updater.subprocess, "run", pip_dustu)
+    with pytest.raises(subprocess.CalledProcessError):
+        updater.install("a/b", "v9.9.9", tmp_path)
+    assert {p: (tmp_path / p).read_bytes() for p in eski} == eski and not (tmp_path / "yedek").exists()
+    monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: None)
+    updater.install("a/b", "v9.9.9", tmp_path)
+    assert (tmp_path / "yedek" / "run.py").read_bytes() == b"eski"      # yeni sürüm açılana kadar durur
+    updater.yedegi_sil(tmp_path)
+    assert not (tmp_path / "yedek").exists()
+
+
+def test_acilamayan_surum_yedekten_doner(tmp_path):
+    (tmp_path / "run.py").write_bytes((updater.APP_DIR / "run.py").read_bytes())
+    for kok, kod in (("app", "import olmayan_modul"),
+                     ("yedek/app", "def main():\n    open('acildi.txt', 'w').close()\n")):
+        (tmp_path / kok).mkdir(parents=True)
+        (tmp_path / kok / "main.py").write_text(kod)
+    r = subprocess.run([sys.executable, "run.py"], cwd=tmp_path, timeout=60)
+    son = time.monotonic() + 30
+    while not (tmp_path / "acildi.txt").exists() and time.monotonic() < son:
+        time.sleep(0.1)
+    assert r.returncode == 1 and (tmp_path / "acildi.txt").exists() and not (tmp_path / "yedek").exists()
+
+
 # ---------------------------------------------------------------- kaldırma
 @pytest.fixture
 def kurulu(tmp_path, monkeypatch):
@@ -170,7 +205,7 @@ def kurulu(tmp_path, monkeypatch):
     veri = tmp_path / "veri"
     veri.mkdir()
     db = Database(veri / "finans.db")
-    db.add_person("Beyto")
+    db.add_person("Deniz")
     db.close()
     for ad, deger in (("APP_DIR", kok), ("VENV", kok / ".venv"), ("RECORD", kok / "kurulum_kaydi.json"),
                       ("DATA_DIR", veri), ("DOCS_DIR", tmp_path / "belgeler")):
@@ -219,7 +254,7 @@ def test_sessiz_kaldirma_verilere_dokunmaz(kurulu, monkeypatch):
     assert not os.path.exists(kaldirma.DATA_DIR)
     yedek, = os.listdir(kaldirma.DOCS_DIR)                     # silmeden önce son yedek alındı
     db = Database(os.path.join(kaldirma.DOCS_DIR, yedek))
-    assert [p["name"] for p in db.people()] == ["Beyto"]
+    assert [p["name"] for p in db.people()] == ["Deniz"]
     db.close()
 
 
