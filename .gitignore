@@ -8,4 +8,5 @@ build/
 .pytest_cache/
 .ruff_cache/
 kurulum_kaydi.json
+yedek/
 *.lnk

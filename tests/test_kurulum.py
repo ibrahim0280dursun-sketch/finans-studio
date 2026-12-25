@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -109,24 +110,45 @@ def test_surum_yukseltme():
     assert next_version("0.3.0", ["v0.2.5", "eski"]) == "0.3.0"        # elle yükseltilen sürüm korunur
 
 
-def test_blob_ozeti_git_ile_ayni():
-    assert updater.blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"      # git hash-object
-    assert updater.blob_sha(b"") == hashlib.sha1(b"blob 0\0").hexdigest()
+def test_imza():
+    """Gerçek anahtarın "deneme" için attığı imza: programdaki açık anahtar onun eşi."""
+    imza = "jPxNSAGjADGds7lEK133FDPnzojOEsWO/zuJcw0iVhUNAsqUc+Xs692BZnpnYkMzasIJp9DHz1ZF2NcpcYR2EJi15SS6HN2Fv5TPrPh/yvdxvPBIUcqCJMbr9giVo45O/rz/Mk+/pPZ6tIpt3ik5ie3z8wk2ScSMMCSD+syVQPO35+f+DceEGMfQZB1tUIgCFwDPfep6MuhThcUlU+sTEhlLL3bp6FxZ2Y/TrqD9/n51XOvFB6A4PyrkOP3tDaXXVhsTtkbLAce7H9rJDp4WqyGgcLAtu9Yy7airakntOez8DpopHpamsqsS7BVBzBTAyyWJ3e/5wsJpAs+ACrQ5tx+dlJhdUmrSHFHOWsFVf1djMw/Pr7RfUs5wyQ0dkKFOYAvcb+zfKwFR2PqA6s4ng4b7NGrAdIHAei8Lrk78ZwT7bUpkyVbp3T42OpzMVqOX4gG+EkFDYt129app7AzlinCd/iypXMs5rzaWuaRv7W1U1fcjnYaqaP/HF2QMnoJ4"  # noqa: E501
+    assert updater.imza_dogru(b"deneme", imza)
+    assert not any(updater.imza_dogru(*x) for x in ((b"Deneme", imza), (b"deneme", ""), (b"deneme", "A" + imza[1:])))
+
+
+def test_imzasiz_ya_da_baska_surumun_listesi_kurulmaz(tmp_path, monkeypatch):
+    _depo(monkeypatch, {"run.py": b"yeni", "app/__init__.py": b"x"})
+    with pytest.raises(RuntimeError, match="başka bir sürüme"):
+        updater.install("a/b", "v9.9.10", tmp_path)
+    monkeypatch.undo()
+    monkeypatch.setattr(updater, "_get", lambda url, timeout=15: b"sahte")
+    with pytest.raises(RuntimeError, match="doğrulanamadı"):
+        updater.install("a/b", "v9.9.9", tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_surum_listesi_programin_dosyalarini_tasir():
+    from tools.surum_listesi import liste
+    bas, *satirlar = liste("v1.2.3").decode().splitlines()
+    yollar = {s.split("  ", 1)[1] for s in satirlar}
+    assert bas == "finans-studio v1.2.3" and {"run.py", "app/__init__.py"} <= yollar and not any(y.startswith("tests/") for y in yollar)
 
 
 # ---------------------------------------------------------------- güncelleme
 def _depo(monkeypatch, dosyalar, bozuk=()):
     """Sahte GitHub: dosyalar = {yol: içerik}. İndirilen yolları döndürür."""
     indirilen = []
-    agac = {"tree": [{"path": p, "type": "blob", "sha": updater.blob_sha(d)} for p, d in dosyalar.items()]}
+    liste = "finans-studio v9.9.9\n" + "".join(f"{hashlib.sha256(d).hexdigest()}  {p}\n" for p, d in dosyalar.items())
 
     def get(url, timeout=15):
-        if "/git/trees/" in url:
-            return json.dumps(agac).encode()
+        if "/releases/download/" in url:
+            return b"" if url.endswith(".imza") else liste.encode()
         yol = url.split("/v9.9.9/", 1)[1]
         indirilen.append(yol)
         return b"bozuk" if yol in bozuk else dosyalar[yol]
     monkeypatch.setattr(updater, "_get", get)
+    monkeypatch.setattr(updater, "imza_dogru", lambda veri, imza: veri == liste.encode())
     return indirilen
 
 
@@ -157,6 +179,40 @@ def test_bozuk_inen_dosya_hicbir_seyi_degistirmez(tmp_path, monkeypatch):
     assert (tmp_path / "run.py").read_bytes() == b"eski" and not (tmp_path / "app" / "__init__.py").exists()
 
 
+def test_yarim_kalan_guncelleme_onceki_surume_doner(tmp_path, monkeypatch):
+    eski = {"run.py": b"eski", "app/__init__.py": b"e", "app/silinen.py": b"s", "requirements.txt": b"a==1"}
+    for p, d in eski.items():
+        (tmp_path / p).parent.mkdir(exist_ok=True)
+        (tmp_path / p).write_bytes(d)
+    _depo(monkeypatch, {"run.py": b"yeni", "app/__init__.py": b"y", "requirements.txt": b"a==2"})
+
+    def pip_dustu(*a, **k):
+        assert (tmp_path / "run.py").read_bytes() == b"yeni"        # hata, dosyalar değiştikten sonra
+        raise subprocess.CalledProcessError(1, "pip")
+    monkeypatch.setattr(updater.subprocess, "run", pip_dustu)
+    with pytest.raises(subprocess.CalledProcessError):
+        updater.install("a/b", "v9.9.9", tmp_path)
+    assert {p: (tmp_path / p).read_bytes() for p in eski} == eski and not (tmp_path / "yedek").exists()
+    monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: None)
+    updater.install("a/b", "v9.9.9", tmp_path)
+    assert (tmp_path / "yedek" / "run.py").read_bytes() == b"eski"      # yeni sürüm açılana kadar durur
+    updater.yedegi_sil(tmp_path)
+    assert not (tmp_path / "yedek").exists()
+
+
+def test_acilamayan_surum_yedekten_doner(tmp_path):
+    (tmp_path / "run.py").write_bytes((updater.APP_DIR / "run.py").read_bytes())
+    for kok, kod in (("app", "import olmayan_modul"),
+                     ("yedek/app", "def main():\n    open('acildi.txt', 'w').close()\n")):
+        (tmp_path / kok).mkdir(parents=True)
+        (tmp_path / kok / "main.py").write_text(kod)
+    r = subprocess.run([sys.executable, "run.py"], cwd=tmp_path, timeout=60)
+    son = time.monotonic() + 30
+    while not (tmp_path / "acildi.txt").exists() and time.monotonic() < son:
+        time.sleep(0.1)
+    assert r.returncode == 1 and (tmp_path / "acildi.txt").exists() and not (tmp_path / "yedek").exists()
+
+
 # ---------------------------------------------------------------- kaldırma
 @pytest.fixture
 def kurulu(tmp_path, monkeypatch):
@@ -170,7 +226,7 @@ def kurulu(tmp_path, monkeypatch):
     veri = tmp_path / "veri"
     veri.mkdir()
     db = Database(veri / "finans.db")
-    db.add_person("Beyto")
+    db.add_person("Deniz")
     db.close()
     for ad, deger in (("APP_DIR", kok), ("VENV", kok / ".venv"), ("RECORD", kok / "kurulum_kaydi.json"),
                       ("DATA_DIR", veri), ("DOCS_DIR", tmp_path / "belgeler")):
@@ -219,7 +275,7 @@ def test_sessiz_kaldirma_verilere_dokunmaz(kurulu, monkeypatch):
     assert not os.path.exists(kaldirma.DATA_DIR)
     yedek, = os.listdir(kaldirma.DOCS_DIR)                     # silmeden önce son yedek alındı
     db = Database(os.path.join(kaldirma.DOCS_DIR, yedek))
-    assert [p["name"] for p in db.people()] == ["Beyto"]
+    assert [p["name"] for p in db.people()] == ["Deniz"]
     db.close()
 
 

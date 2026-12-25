@@ -5,7 +5,7 @@ from pathlib import Path
 from app.kopru import Kopru
 from app.mail.imap_client import RawMail
 
-SAMPLE_HTML = """<html><body><p>Sayın IBRAHIM DURSUN,</p>
+SAMPLE_HTML = """<html><body><p>Sayın ORNEK KISI,</p>
 <p>**** **** **** 1234 numaralı kartınızla 05.12.2026 tarihinde MIGROS KADIKOY işyerinde
 1.250,75 TL tutarında harcama yapılmıştır.</p></body></html>"""
 

@@ -64,17 +64,17 @@ def test_maas_yeterliligi_yatan_maasa_bakar(db):
 
 def test_yalniz_benim_payim_sayilir(db):
     """Başkasının harcaması, taksiti ve geri ödemesi yükü, bütçeyi ve karşılaştırmayı değiştirmez."""
-    beyto, market = db.add_person("Beyto"), db.tag_id_by_name("Market")
+    deniz, market = db.add_person("Deniz"), db.tag_id_by_name("Market")
     db.set_json("butceler", [{"etiket": market, "tutar": 100000}])
     db.add_transaction("2026-12-02", "MIGROS", 50000)
     once = (analiz.ay_ozeti(db, 2026, 12), takip.butceler(db, 2026, 12), analiz.harcama_karsilastirma(db, 2026, 12))
-    db.add_transaction("2026-12-03", "MIGROS", 300000, person_id=beyto)
-    db.add_transaction("2026-12-04", "MIGROS", 40000, kind="iade", person_id=beyto)
-    db.add_plan("TELEFON", 600000, 6, "2026-12-12", person_id=beyto)
-    db.add_person_move(beyto, "2026-12-20", 300000, "aldim")
+    db.add_transaction("2026-12-03", "MIGROS", 300000, person_id=deniz)
+    db.add_transaction("2026-12-04", "MIGROS", 40000, kind="iade", person_id=deniz)
+    db.add_plan("TELEFON", 600000, 6, "2026-12-12", person_id=deniz)
+    db.add_person_move(deniz, "2026-12-20", 300000, "aldim")
     assert (analiz.ay_ozeti(db, 2026, 12), takip.butceler(db, 2026, 12), analiz.harcama_karsilastirma(db, 2026, 12)) == once
     bolunen = db.add_transaction("2026-12-05", "MIGROS", 30000)
-    db.set_splits("islem", bolunen, {beyto: 10000})
+    db.set_splits("islem", bolunen, {deniz: 10000})
     assert takip.butceler(db, 2026, 12)[0]["kullanilan"] == 70000
 
 
@@ -131,11 +131,11 @@ def test_varlik_ve_hesap_formlari(db):
 
 
 def test_kayitlar_toplami_turleri_karistirmaz(db):
-    beyto = db.add_person("Beyto")
+    deniz = db.add_person("Deniz")
     for ad, tutar, tur in (("MIGROS", 50000, "harcama"), ("KIRA", 30000, "odeme"), ("MIGROS", 10000, "iade"),
                            ("Prim", 70000, "gelir"), ("Kart", 40000, "kart_odemesi")):
         db.add_transaction("2026-12-05", ad, tutar, kind=tur)
-    db.add_transaction("2026-12-06", "Gelen havale", 5000, kind="gelir", person_id=beyto)
+    db.add_transaction("2026-12-06", "Gelen havale", 5000, kind="gelir", person_id=deniz)
     db.add_plan("TELEFON", 60000, 6, "2026-12-12")
     s = calc.month_summary(db, 2026, 12)
     assert s.harcama + s.odeme == 80000
@@ -191,7 +191,7 @@ def test_grafikler_hazir_ve_elle_girilen(k):
     ozet = calc.month_summary(k._db, 2026, 12)
     for ad in ("etiket", "kisi", "kart"):                    # dağılımların toplamı ay özetini tutar
         assert sum(hazir[ad].values()) == ozet.harcama + ozet.odeme + (ozet.kisiler_adina if ad == "kisi" else 0), ad
-    assert hazir["kisi"]["Beyto"] == 100000 and hazir["isyeri"] == {"MIGROS": 125050}      # BIM Beyto'nun
+    assert hazir["kisi"]["Deniz"] == 100000 and hazir["isyeri"] == {"MIGROS": 125050}      # BIM Deniz'nun
 
     d = {"ad": "Ev", "tur": "pasta", "satirlar": [["Kira", "12.000", "#338ced"], ["", "", ""], ["Market", "4.500,50", "kirmizi"]]}
     assert k.kaydet("grafik", None, d) == {}

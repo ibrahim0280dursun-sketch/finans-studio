@@ -1,6 +1,6 @@
 # CLAUDE.md — Finans Studio
 
-İbrahim'in kişisel finans masaüstü uygulaması. Python 3.11+ ile yazılıyor; arayüz HTML/CSS/JS, pywebview (WebView2) penceresinde açılıyor (RGB Studio ile aynı yöntem), Windows'ta çalışıyor. Kullanıcı Türkçe konuşur; arayüz metinleri ve commit mesajları Türkçe.
+Kişisel finans masaüstü uygulaması. Python 3.11+ ile yazılıyor; arayüz HTML/CSS/JS, pywebview (WebView2) penceresinde açılıyor (RGB Studio ile aynı yöntem), Windows'ta çalışıyor. Kullanıcı Türkçe konuşur; arayüz metinleri ve commit mesajları Türkçe.
 
 ## Tasarım
 
@@ -42,11 +42,11 @@
 - Özelliği anlatan sabit yazı `ipucu(...)` ("?" altına girer); rakam, durum, sınır ve hata yazısı `aciklama(...)` (hep görünür).
 - Silme `Kopru.sil`'den geçer: önce bütün verinin bellekte kopyası alınır, `geri_al` onu geri koyar. Silmeden sonra başka bir şey yazıldıysa (`db._surum()`) kopya atılır; sayfa çizerken veritabanına yazma.
 - Panel `kart(başlık, ...)` ile yapılır: alttan uzatma, yan yana eş boy ve hatırlama `panelleriHazirla` ile kendiliğinden gelir. Başlığı aya ya da seçime göre değişen panele sabit ad ver: `kart({ baslik, ad }, ...)`. Paneli ya da tabloyu başka sayfaya taşırsan (ya da adını değiştirirsen) hatırlanan ölçüsünün eski adını `kopru.TASINAN`'a ekle. Tabloda son sütun kalan yeri doldurur. Panel başlığından kapanır (`katla`, ayar `katli_paneller`); uyarı paneli kapanmaz: `kart({ baslik, hepAcik: true }, ...)`. Yeni paneli `kopru.js` `ARAMA`'ya da yaz.
-- **Kılavuz PDF'i her sürümde yenilenmez; yalnızca İbrahim isteyince** `python tools/kilavuz.py` ile yeniden üret (yeni panelin açıklaması `METIN`'e yazılmalı).
+- **Kılavuz PDF'i her sürümde yenilenmez; yalnızca kullanıcı isteyince** `python tools/kilavuz.py` ile yeniden üret (yeni panelin açıklaması `METIN`'e yazılmalı).
 - Şifreler `keyring` ile saklanır, asla diske ya da log'a yazılmaz.
 - Her değişiklikten sonra `python -m pytest -q` çalıştır. Yeni hesap ya da ayrıştırıcı kuralına test ekle. Testi nereye yazacağını aşağıdaki haritadan bul. GitHub da her PR'da çalıştırır (`.github/workflows/testler.yml`): geçmeden birleştirme.
 - Gerçek mail örnekleri `tests/fixtures/mails/` altına **anonimleştirilmiş** olarak konur (isim, kart numarası, hesap bilgisi silinmiş).
-- Güncelleme zip'siz (`app/updater.py`): en yeni sürüm etiketinin dosya listesi okunur, yerelde farklı olan dosyalar doğrudan depodan indirilir (git özetiyle doğrulanır). Yalnızca `updater.SYNC` içindeki yollar güncellenir; kullanıcıya gitmesi gereken yeni bir kök dosya eklersen oraya da ekle. `.bat` dosyaları depoda CRLF kalır (`.gitattributes`). Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
+- Güncelleme zip'siz (`app/updater.py`): en yeni sürümün imzalı dosya listesi (`dosyalar.txt`, `tools/surum_listesi.py`; gizli anahtar GitHub Secrets'ta `GUNCELLEME_ANAHTARI`) okunur ve `updater.ACIK_ANAHTAR` ile doğrulanır, yerelde farklı olan dosyalar doğrudan depodan indirilir (özetiyle doğrulanır). Önceki dosyalar `yedek/`e alınır: kurulum yarım kalırsa `updater.install`, yeni sürüm yüklenemezse `run.py` geri koyar; açılınca `main.py` siler. `run.py` bu yüzden yalnızca standart kütüphaneyle çalışır. Paket sürümleri `requirements.txt`'te sabittir. Yalnızca `updater.SYNC` içindeki yollar güncellenir; kullanıcıya gitmesi gereken yeni bir kök dosya eklersen oraya da ekle. `.bat` dosyaları depoda CRLF kalır (`.gitattributes`). Sürüm `main`'e birleştirmede kendiliğinden yükselir ve etiketlenir (yama numarası; `.github/workflows/release.yml`). Elle etiket atma. Büyük sürüm için PR'da `app/__init__.py` içindeki `VERSION` değerini yükselt.
 
 ## Test haritası
 

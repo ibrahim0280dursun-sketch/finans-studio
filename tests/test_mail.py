@@ -162,13 +162,13 @@ def test_card_available_from_statement_and_later_spend(db, monkeypatch):
 
 def test_instant_mail_then_statement_not_double_counted(db, monkeypatch):
     monkeypatch.setattr(ek, "pdf_to_text", lambda data: data.decode("utf-8"))
-    beyti = db.add_person("Beyti")
+    selin = db.add_person("Selin")
     body = ANLIK.replace("06.12.2026", "25.11.2026").replace("MIGROS KADIKOY", "UBER EATS YEMEK") \
                 .replace("1.250,50", "500,00")
     r = import_mails(db, [RawMail("<a1>", SENDER, "Kart Harcama Bildirimi", date(2026, 11, 25), body)])
     assert r.added == 1 and r.limits == 1
     tx = db.transactions(search="UBER")[0]
-    db.set_splits(PAY_ISLEM, tx["id"], {beyti: 25000})
+    db.set_splits(PAY_ISLEM, tx["id"], {selin: 25000})
     # aynı harcama ay sonunda ekstrede de geliyor
     import_mails(db, [RawMail("<e1>", SENDER, "Bonus Ekstresi", date(2026, 12, 5), "",
                               [("a.pdf", SAMPLE.encode("utf-8"))])])

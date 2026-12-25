@@ -8,17 +8,17 @@ from app.data.money import add_months
 def ornek_veri(db):
     """Bütün ekranları dolduran uydurma kayıtlar; tarihler bugüne göredir."""
     bugun = date.today().isoformat()
-    beyto = db.add_person("Ayşe")
+    deniz = db.add_person("Ayşe")
     db.add_person("Mehmet")
     db.set_setting("aylik_gelir", 6000000)
     db.upsert_card("1234", name="Bonus", limit_kurus=10000000, avail_kurus=6500000, avail_date=bugun,
                    avail_source="elle")
     db.add_transaction(bugun, "MIGROS KADIKOY", 125050, card="1234")
-    db.add_transaction(bugun, "SHELL AKARYAKIT", 180000, card="1234", person_id=beyto)
+    db.add_transaction(bugun, "SHELL AKARYAKIT", 180000, card="1234", person_id=deniz)
     db.add_transaction(bugun, "Havale - Ali Veli", 300000, kind="odeme")
     db.add_plan("TEKNOSA TELEFON", 5400000, 9, bugun, card="1234")
     db.add_loan("İhtiyaç kredisi", 1750000, 24, bugun, 30000000)
-    db.add_person_move(beyto, bugun, 200000, "verdim")
+    db.add_person_move(deniz, bugun, 200000, "verdim")
     # takvim dolu görünsün: ayın başından bugüne birkaç harcama
     for gun, ad, tutar, tur, kart in ((2, "ELEKTRIK FATURASI", 84000, "odeme", None), (3, "CARREFOURSA", 163500, "harcama", "1234"),
                                       (5, "Nakit çekim", 200000, "harcama", None), (6, "YEMEKSEPETI", 41500, "harcama", "1234"),

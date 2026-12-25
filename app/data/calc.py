@@ -6,7 +6,7 @@ Kurallar:
 - Harcama, ödeme, etiket toplamları ve Kalan yalnızca benim payımdır: Kalan = Gelir - Harcama - Ödeme. Kişiler adına ödenen
   ve kişilerle para alışverişi onların borcudur, ayrı durur (kisiler_adina, kisilere_net).
 - Paylar (bölme): bir işlem, taksit ya da kredi tutar bazında kişilere bölünebilir
-  (ör. 17.500 ₺ kredi: 6.000 Beyti, 6.000 Mirac, kalan 5.500 ben). Pay varsa kaydın
+  (ör. 17.500 ₺ kredi: 6.000 Selin, 6.000 Tolga, kalan 5.500 ben). Pay varsa kaydın
   tek kişiye atanması yerine paylar geçerlidir. Kişiye düşen pay o kişinin bana borcudur.
 - Kart kullanılabilir limiti: bankanın son bildirdiği değer (ekstre ya da mail) çapa alınır,
   o tarihten sonraki harcama/taksitli alışveriş düşülür, iade ve kart ödemesi eklenir.

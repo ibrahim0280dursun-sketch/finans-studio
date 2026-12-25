@@ -29,9 +29,9 @@ def test_nakit_akisi_bir_kez_sayar(db):
     db.add_transaction("2026-11-05", "MARKET", 300000)
     db.add_transaction("2026-11-20", "TURKNET", 45000)              # abonelik: ortalamaya ikinci kez girmez
     db.add_transaction("2026-12-02", "MARKET", 100000)
-    beyto = db.add_person("Beyto")
+    deniz = db.add_person("Deniz")
     i = db.add_plan("TELEFON", 1200000, 6, "2026-12-12")
-    db.set_splits("taksit", i, {beyto: 50000})
+    db.set_splits("taksit", i, {deniz: 50000})
     a = tahmin.nakit_akisi(db, BUGUN)
     aralik, ocak = a["satirlar"][:2]
     # aralıkta maaş (1'i) ve ilk taksit (bugün) geçti; kalan: abonelik ve ortalamadan geri kalan harcama
@@ -141,8 +141,8 @@ def test_borc_kapatma(db):
 
 
 def test_net_servet_toplami(db):
-    beyto = db.add_person("Beyto")
-    db.add_person_move(beyto, "2026-12-01", 30000, "verdim")
+    deniz = db.add_person("Deniz")
+    db.add_person_move(deniz, "2026-12-01", 30000, "verdim")
     db.set_json("hesaplar", [{"ad": "V", "tur": "Banka", "bakiye": 500000}, {"ad": "A", "tur": "Diğer borç", "bakiye": 70000}])
     db.add_plan("TELEFON", 600000, 6, "2026-12-12")                       # kartsız: 500.000 kalan
     n = tahmin.net_servet(db, BUGUN)

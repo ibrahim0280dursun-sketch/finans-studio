@@ -15,14 +15,14 @@ from app.share import excel_export, share_file
 
 
 def test_excel_and_share(db, tmp_path):
-    beyto = db.add_person("Beyto")
-    db.add_transaction("2026-12-03", "MIGROS", 100000, person_id=beyto)
-    db.add_person_move(beyto, "2026-12-06", 200000, VERDIM)
+    deniz = db.add_person("Deniz")
+    db.add_transaction("2026-12-03", "MIGROS", 100000, person_id=deniz)
+    db.add_person_move(deniz, "2026-12-06", 200000, VERDIM)
     out = excel_export.export_month(db, 2026, 12, tmp_path / "a.xlsx")
     wb = load_workbook(out)
     assert wb.sheetnames == ["Bu Ay", "Borçlar", "Kişi hareketleri", "Kayıtlar"]
 
-    data = share_file.build_share(db, "İbrahim", person_id=beyto)
+    data = share_file.build_share(db, "İlker", person_id=deniz)
     f = share_file.write_share(data, tmp_path / "paylasim")
     other = Database(tmp_path / "o.db")
     assert share_file.import_share(other, share_file.read_share(f)) == (2, 0)
@@ -65,10 +65,10 @@ def test_paylasimda_iki_taraf_ayni_borcu_gorur(db, tmp_path):
     db.add_person_move(p, "2026-12-05", 200000, "verdim")
     db.add_person_move(p, "2026-12-06", 40000, "aldim")
     borc = calc.person_balances(db, 2026, 12)[0].toplam
-    veri, o = share_file.build_share(db, "İbrahim", person_id=p, today=bugun), Database(tmp_path / "o.db")
+    veri, o = share_file.build_share(db, "İlker", person_id=p, today=bugun), Database(tmp_path / "o.db")
     assert share_file.import_share(o, veri) == (7, 0) and share_file.import_share(o, veri) == (0, 7)
     b = calc.person_balances(o, 2026, 12)
-    assert [(x.name, x.toplam) for x in b] == [("İbrahim", -borc)]
+    assert [(x.name, x.toplam) for x in b] == [("İlker", -borc)]
     s = calc.month_summary(o, 2026, 12)
     assert (s.harcama, s.odeme) == (50000 - 5000 + 100000, 8000)          # havale ve elden verilen para gider değildir
     veri.pop("borc")                                                     # eski sürümün dosyası: kişi açılmaz
