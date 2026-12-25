@@ -7,12 +7,14 @@
 import email
 import email.message
 import imaplib
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from email.header import decode_header, make_header
 from email.utils import parsedate_to_datetime
 
 IMAP_HOST = "imap.gmail.com"
+ZAMAN_ASIMI = 30          # sn; yanıt vermeyen bağlantı uygulamayı bekletmesin
 ALL_MAIL = '"[Gmail]/All Mail"'
 ALL_MAIL_TR = '"[Gmail]/T&APw-m Postalar"'  # Türkçe Gmail arayüzünde "Tüm Postalar"
 
@@ -79,7 +81,7 @@ def _pdf_attachments(msg: email.message.Message) -> list[tuple[str, bytes]]:
 
 def test_login(address: str, app_password: str) -> None:
     try:
-        with imaplib.IMAP4_SSL(IMAP_HOST) as imap:
+        with imaplib.IMAP4_SSL(IMAP_HOST, timeout=ZAMAN_ASIMI) as imap:
             imap.login(address, app_password.replace(" ", ""))
     except imaplib.IMAP4.error as e:
         raise MailError("Giriş başarısız. Mail adresini ve uygulama şifresini kontrol et.") from e
@@ -87,13 +89,30 @@ def test_login(address: str, app_password: str) -> None:
         raise MailError(f"Gmail'e bağlanılamadı: {e}") from e
 
 
+def _mail_id(msg: email.message.Message, uid: bytes) -> str:
+    return (msg.get("Message-ID") or f"uid-{uid.decode()}").strip()
+
+
+def _yeniler(imap, uids: list[bytes], known_ids: set[str]) -> list[bytes]:
+    """Yalnızca kimlik başlıklarını okuyup tanınan mailleri ayıklar: ekleriyle birlikte boşuna inmesinler."""
+    tanidik = set()
+    for i in range(0, len(uids), 200):          # tek komut satırı fazla uzamasın
+        typ, data = imap.uid("FETCH", b",".join(uids[i:i + 200]), "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+        for parca in data if typ == "OK" else []:
+            uid = re.search(rb"UID (\d+)", parca[0]) if isinstance(parca, tuple) else None
+            if uid and _mail_id(email.message_from_bytes(parca[1]), uid[1]) in known_ids:
+                tanidik.add(uid[1])
+    return [u for u in uids if u not in tanidik]
+
+
 def fetch_bank_mails(address: str, app_password: str, since: date,
                      known_ids: set[str] | None = None,
-                     sender_query: str = "from:(garantibbva.com.tr OR garanti.com.tr)") -> list[RawMail]:
+                     sender_query: str = "from:(garantibbva.com.tr OR garanti.com.tr)",
+                     ilerleme=lambda inen, toplam: None) -> list[RawMail]:
     known_ids = known_ids or set()
     out: list[RawMail] = []
     try:
-        with imaplib.IMAP4_SSL(IMAP_HOST) as imap:
+        with imaplib.IMAP4_SSL(IMAP_HOST, timeout=ZAMAN_ASIMI) as imap:
             imap.login(address, app_password.replace(" ", ""))
             typ, _ = imap.select(ALL_MAIL, readonly=True)
             if typ != "OK":
@@ -107,12 +126,15 @@ def fetch_bank_mails(address: str, app_password: str, since: date,
             if typ != "OK":
                 raise MailError("Mail araması başarısız.")
             uids = data[0].split() if data and data[0] else []
-            for uid in uids:
+            if known_ids:
+                uids = _yeniler(imap, uids, known_ids)
+            for sira, uid in enumerate(uids):
+                ilerleme(sira, len(uids))
                 typ, msg_data = imap.uid("FETCH", uid, "(BODY.PEEK[])")
                 if typ != "OK" or not msg_data or not isinstance(msg_data[0], tuple):
                     continue
                 msg = email.message_from_bytes(msg_data[0][1])
-                mail_id = (msg.get("Message-ID") or f"uid-{uid.decode()}").strip()
+                mail_id = _mail_id(msg, uid)
                 if mail_id in known_ids:
                     continue
                 try:

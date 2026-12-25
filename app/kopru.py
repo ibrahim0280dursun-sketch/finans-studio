@@ -170,7 +170,7 @@ class Kopru:
         self._asil = None             # örnek veriyle gezerken gerçek veritabanı burada bekler (ornek)
         self._gizli = secrets or Secrets()
         self._kilit = threading.RLock()
-        self._cekiyor = threading.Lock()
+        self._cekiyor, self._inen = threading.Lock(), (0, 0)
         duvar.OZEL = db.get_setting("we_path", "") or ""
         self._geri = None             # son silmeden önceki veri: (kopya, silmeden sonraki sürüm, zaman)
         self._pencere = None          # pywebview penceresi (dosya seçme pencereleri için; main.py yazar)
@@ -1867,7 +1867,7 @@ class Kopru:
                 since = imap_client.default_since(db.get_setting("son_mail_cekme"),
                                                   int(db.get_setting("ilk_cekme_gun", "90")))
                 known = db.known_mail_ids()
-            mails = imap_client.fetch_bank_mails(addr, pw, since, known)
+            mails = imap_client.fetch_bank_mails(addr, pw, since, known, ilerleme=self._ilerle)
             with self._kilit:
                 return {"mesaj": import_mails(db, mails).message()}
         except imap_client.MailError as e:
@@ -1876,7 +1876,15 @@ class Kopru:
             _kaydet_hata()
             return {"hata": f"Beklenmeyen hata: {e}"}
         finally:
+            self._inen = (0, 0)
             self._cekiyor.release()
+
+    def _ilerle(self, *inen):
+        self._inen = inen
+
+    def mail_ilerleme(self):
+        """Süren çekmede [inen, toplam]; toplam 0: indirilecek yeni mail yok ya da liste henüz okunmadı."""
+        return list(self._inen)
 
     def kur_cek(self):
         """Kurları internetten yeniler. Ağ yoksa ya da bir birim okunamazsa eldeki kur kalır."""
@@ -1953,7 +1961,7 @@ for _ad in ORNEKTE_KAPALI:
 for _ad in ("form", "kaydet"):        # Gmail adresi ve şifresi
     setattr(Kopru, _ad, _ornekte_kapali(getattr(Kopru, _ad), lambda a: a[:1] == ("gmail",)))
 
-KILITSIZ = {"mail_cek", "kur_cek", "guncelleme_bak", "guncelle"}
+KILITSIZ = {"mail_cek", "mail_ilerleme", "kur_cek", "guncelleme_bak", "guncelle"}
 for _ad, _f in list(vars(Kopru).items()):
     if callable(_f) and not _ad.startswith("_") and _ad not in KILITSIZ:
         setattr(Kopru, _ad, _kilitli(_f))
