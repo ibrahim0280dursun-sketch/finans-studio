@@ -110,24 +110,45 @@ def test_surum_yukseltme():
     assert next_version("0.3.0", ["v0.2.5", "eski"]) == "0.3.0"        # elle yükseltilen sürüm korunur
 
 
-def test_blob_ozeti_git_ile_ayni():
-    assert updater.blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"      # git hash-object
-    assert updater.blob_sha(b"") == hashlib.sha1(b"blob 0\0").hexdigest()
+def test_imza():
+    """Gerçek anahtarın "deneme" için attığı imza: programdaki açık anahtar onun eşi."""
+    imza = "jPxNSAGjADGds7lEK133FDPnzojOEsWO/zuJcw0iVhUNAsqUc+Xs692BZnpnYkMzasIJp9DHz1ZF2NcpcYR2EJi15SS6HN2Fv5TPrPh/yvdxvPBIUcqCJMbr9giVo45O/rz/Mk+/pPZ6tIpt3ik5ie3z8wk2ScSMMCSD+syVQPO35+f+DceEGMfQZB1tUIgCFwDPfep6MuhThcUlU+sTEhlLL3bp6FxZ2Y/TrqD9/n51XOvFB6A4PyrkOP3tDaXXVhsTtkbLAce7H9rJDp4WqyGgcLAtu9Yy7airakntOez8DpopHpamsqsS7BVBzBTAyyWJ3e/5wsJpAs+ACrQ5tx+dlJhdUmrSHFHOWsFVf1djMw/Pr7RfUs5wyQ0dkKFOYAvcb+zfKwFR2PqA6s4ng4b7NGrAdIHAei8Lrk78ZwT7bUpkyVbp3T42OpzMVqOX4gG+EkFDYt129app7AzlinCd/iypXMs5rzaWuaRv7W1U1fcjnYaqaP/HF2QMnoJ4"  # noqa: E501
+    assert updater.imza_dogru(b"deneme", imza)
+    assert not any(updater.imza_dogru(*x) for x in ((b"Deneme", imza), (b"deneme", ""), (b"deneme", "A" + imza[1:])))
+
+
+def test_imzasiz_ya_da_baska_surumun_listesi_kurulmaz(tmp_path, monkeypatch):
+    _depo(monkeypatch, {"run.py": b"yeni", "app/__init__.py": b"x"})
+    with pytest.raises(RuntimeError, match="başka bir sürüme"):
+        updater.install("a/b", "v9.9.10", tmp_path)
+    monkeypatch.undo()
+    monkeypatch.setattr(updater, "_get", lambda url, timeout=15: b"sahte")
+    with pytest.raises(RuntimeError, match="doğrulanamadı"):
+        updater.install("a/b", "v9.9.9", tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_surum_listesi_programin_dosyalarini_tasir():
+    from tools.surum_listesi import liste
+    bas, *satirlar = liste("v1.2.3").decode().splitlines()
+    yollar = {s.split("  ", 1)[1] for s in satirlar}
+    assert bas == "finans-studio v1.2.3" and {"run.py", "app/__init__.py"} <= yollar and not any(y.startswith("tests/") for y in yollar)
 
 
 # ---------------------------------------------------------------- güncelleme
 def _depo(monkeypatch, dosyalar, bozuk=()):
     """Sahte GitHub: dosyalar = {yol: içerik}. İndirilen yolları döndürür."""
     indirilen = []
-    agac = {"tree": [{"path": p, "type": "blob", "sha": updater.blob_sha(d)} for p, d in dosyalar.items()]}
+    liste = "finans-studio v9.9.9\n" + "".join(f"{hashlib.sha256(d).hexdigest()}  {p}\n" for p, d in dosyalar.items())
 
     def get(url, timeout=15):
-        if "/git/trees/" in url:
-            return json.dumps(agac).encode()
+        if "/releases/download/" in url:
+            return b"" if url.endswith(".imza") else liste.encode()
         yol = url.split("/v9.9.9/", 1)[1]
         indirilen.append(yol)
         return b"bozuk" if yol in bozuk else dosyalar[yol]
     monkeypatch.setattr(updater, "_get", get)
+    monkeypatch.setattr(updater, "imza_dogru", lambda veri, imza: veri == liste.encode())
     return indirilen
 
 

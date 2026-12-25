@@ -76,7 +76,7 @@ Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
 
 ## Güncelleme ve sürüm yayınlama
 
-Uygulama kendini günceller, **zip indirmez**: açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun en yeni sürümüne bakar. Yeni sürüm varsa sürüm notlarıyla sorar; onaylarsan veritabanını yedekler, o sürümde **değişen dosyaları doğrudan depodan** indirir (her dosya özetiyle doğrulanır, hepsi inmeden hiçbir şey değişmez), gerekiyorsa yeni paketleri kurar ve yeniden başlar. Kurulum yarım kalırsa ya da yeni sürüm yüklenemezse önceki sürüm kendiliğinden geri gelir. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
+Uygulama kendini günceller, **zip indirmez**: açılışta `ibrahim0280dursun-sketch/finans-studio` deposunun en yeni sürümüne bakar. Yeni sürüm varsa sürüm notlarıyla sorar; onaylarsan veritabanını yedekler, o sürümde **değişen dosyaları doğrudan depodan** indirir (sürüm listesi imzalıdır, her dosya özetiyle doğrulanır; hepsi inmeden hiçbir şey değişmez), gerekiyorsa yeni paketleri kurar ve yeniden başlar. Kurulum yarım kalırsa ya da yeni sürüm yüklenemezse önceki sürüm kendiliğinden geri gelir. Verilere, `.venv` ve `.git` klasörlerine dokunmaz.
 
 0.2.2 ve öncesi (PySide6 arayüzlü) kurulumlar bu sürüme kendiliğinden geçemez: yeni sürümü bir kez indirip `Kurulum.bat`'ı çalıştır. Veriler yerinde kalır.
 
@@ -90,3 +90,7 @@ python -m pytest -q
 python run.py
 python tools/arayuz_dene.py     # arayüzü örnek veriyle tarayıcıda dener: http://127.0.0.1:8765/index.html?dev
 ```
+
+## Lisans
+
+[GNU GPL v3](LICENSE)

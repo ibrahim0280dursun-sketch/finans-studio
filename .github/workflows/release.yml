@@ -1,12 +1,12 @@
 # main'e her birleştirmede (uygulama kodu değiştiyse) sürümü kendiliğinden yükseltir, "vX.Y.Z" etiketi atar ve
-# GitHub Release'i yayınlar. Release'e zip EKLENMEZ: uygulama açılışta en yeni sürüm etiketine bakar ve değişen
+# GitHub Release'i yayınlar. Release'e zip EKLENMEZ, imzalı dosya listesi eklenir: uygulama açılışta en yeni sürüm etiketine bakar ve değişen
 # dosyaları doğrudan depodan çeker (app/updater.py).
 name: Sürüm yayınla
 
 on:
   push:
     branches: [main]
-    paths: ["app/**", "run.py", "requirements.txt", "Kurulum.bat", "Kaldir.bat", "kurulum.py", "kaldirma.py",
+    paths: ["app/**", "run.py", "requirements.txt", "Kurulum.bat", "Kaldir.bat", "kurulum.py", "kaldirma.py", "LICENSE",
             ".github/workflows/release.yml"]
   workflow_dispatch:   # Actions sekmesinden elle de çalıştırılabilir
 
@@ -37,14 +37,27 @@ jobs:
         run: python -m pytest -q
       - name: Sürümü işle ve etiketle
         shell: bash
-        # GITHUB_TOKEN ile yapılan push yeni iş akışı tetiklemez; döngü olmaz.
+        env:
+          ANAHTAR: ${{ secrets.GUNCELLEME_ANAHTARI }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        # İmza, etiketten önce: imzalanamayan sürüm yayınlanmaz. GITHUB_TOKEN ile yapılan push yeni iş akışı tetiklemez; döngü olmaz.
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Sürüm ${{ steps.ver.outputs.tag }}" || echo "sürüm zaten güncel"
+          printf '%s\n' "$ANAHTAR" > "$RUNNER_TEMP/anahtar.pem"
+          # anahtar programdakiyle aynı değilse hiç kimse güncelleyemez: yayınlamadan dur
+          [ "$(openssl rsa -in "$RUNNER_TEMP/anahtar.pem" -noout -modulus | tr -d '\r')" = "Modulus=$(sed -n 's/^ACIK_ANAHTAR = "\([0-9A-F]*\)".*/\1/p' app/updater.py)" ]
+          python tools/surum_listesi.py "$TAG" > dosyalar.txt
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/anahtar.pem" dosyalar.txt | base64 -w0 > dosyalar.txt.imza
+          rm "$RUNNER_TEMP/anahtar.pem"
           git tag "${{ steps.ver.outputs.tag }}"
           git push origin HEAD:main "${{ steps.ver.outputs.tag }}"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
+          files: |
+            dosyalar.txt
+            dosyalar.txt.imza
+          fail_on_unmatched_files: true
           generate_release_notes: true   # uygulama bu notları "yeni sürüm var" penceresinde gösterir
