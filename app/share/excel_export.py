@@ -125,6 +125,8 @@ def maybe_auto_export(db: Database, folder: Path, today: date | None = None) -> 
     key = f"{prev_y:04d}-{prev_m:02d}"
     if db.get_setting("son_otomatik_excel") == key:
         return None
+    if not (db.transactions(*month_bounds(prev_y, prev_m)) or db.plans() or db.loans()):
+        return None                   # yeni kullanıcı: boş dosya yazılmaz, o ayın mailleri gelirse sonraki açılışta yazılır
     path = export_month(db, prev_y, prev_m, folder / f"FinansStudio-{key}.xlsx")
     db.set_setting("son_otomatik_excel", key)
     return path

@@ -326,6 +326,8 @@ async function geriYukle() {
   if (await onay("Mevcut veriler seçeceğin yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?", "Yedek seç")) yap("geri_yukle");
 }
 
+const BANKA_SINIRI = "Şu an yalnızca Garanti BBVA mailleri okunur. Başka bankadaysan kayıtlarını elle ekleyebilirsin.";
+
 // İlk kurulum adımları: sıradaki adımın düğmesi renkli, bitenler ✓. Hepsi bitince Python göndermez.
 function baslaKarti(b) {
   const sirada = ["gmail", "profil", "mail"].find(a => !b[a]);
@@ -335,7 +337,9 @@ function baslaKarti(b) {
     dugme("Yedekten geri yükle", "", geriYukle), dugme("Kullanım kılavuzu", "", () => yap("kilavuz")),
     dugme("Bu kartı gizle", "", () => yap("ayar", "basla_gizli", true)));
   d.style.setProperty("--n", 3);
-  return kart({ baslik: "Başlayalım", hepAcik: true }, aciklama("Üç adımda hazırsın; bitince bu kart kaybolur. Daha önce kullandıysan yedeğini geri yükleyebilirsin."), d);
+  return kart({ baslik: "Başlayalım", hepAcik: true }, aciklama("Üç adımda hazırsın; bitince bu kart kaybolur. Daha önce kullandıysan yedeğini geri yükleyebilirsin."),
+    aciklama(BANKA_SINIRI), d, aciklama("Önce bakmak istersen: uydurma kayıtlarla bütün ekranları gezebilirsin, kendi verine dokunulmaz."),
+    esit(dugme("Örnek veriyle gez", "", () => ornekGec(true))));
 }
 
 SAYFA.buay = v => {
@@ -696,6 +700,7 @@ SAYFA.ayarlar = v => {
   return [
     kart("Gmail bağlantısı (sadece okur, hiçbir maili değiştirmez)",
       el("p", v.sifre_var ? "iyi" : "aciklama", v.gmail ? `${v.gmail} · ${v.sifre_var ? "şifre kayıtlı ✓" : "şifre kayıtlı değil"} · ilk çekmede geriye ${v.gun} gün` : "Henüz bağlanmadı."),
+      aciklama(BANKA_SINIRI),
       dizi(dugme("Gmail bağlantısını ayarla", "ana esboy", () => formAc("gmail")), dugme("Mailleri şimdi çek", "esboy", () => mailCek(false)),
         dugme("Baştan çek", "esboy", bastan), isaret("Uygulama açılınca mailleri çek", "acilista_cek", v.acilista_cek))),
     kart("Genel", yazi("Adın", "kullanici_adi", v.ad, "Paylaşım dosyalarında görünecek adın"),

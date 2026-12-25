@@ -3,8 +3,10 @@
 import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
+from app import kopru
 from app.data.db import Database
 from app.kopru import Kopru, SAYFALAR
 
@@ -61,6 +63,27 @@ def test_baslayalim_karti(tmp_path):
     db.set_setting("son_mail_cekme", "")
     assert basla() and k.ayar("basla_gizli", True) is None and basla() is None
     db.close()
+
+
+def test_ornek_veriyle_gezme_gercege_dokunmaz(k, db):
+    once = "\n".join(db.conn.iterdump())
+    db.set_setting("tema", "Okyanus")
+    k.sil("islem", [1])
+    k.geri_al()
+    k.sil("islem", [1])                                                  # geri alma kopyası örneğe taşınmamalı
+    gercek = "\n".join(db.conn.iterdump())
+    assert gercek != once and k.ornek(True) is None and k.ornek(True) is None and k.durum()["ornek"]
+    assert "hata" in k.geri_al() and k._db.get_setting("tema") == "Okyanus"
+    for ad, _ in SAYFALAR:
+        assert "hata" not in k.sayfa(ad, date.today().year, date.today().month, {}), ad
+    assert k.sayfa("buay", 2026, 12, {})["basla"] is None
+    for ad in kopru.ORNEKTE_KAPALI:
+        assert "Örnek veriyle" in getattr(k, ad)()["hata"], ad
+    assert "hata" in k.form("gmail") and "hata" in k.kaydet("gmail", None, {"adres": "a@example.com", "sifre": "x"})
+    assert k.kaydet("profil", None, {"ad": "Örnek", "gelir": "1"}) == {}
+    k.sil("islem", [1, 2])
+    assert k.ornek(False) is None and not k.durum()["ornek"] and "hata" in k.geri_al()
+    assert "\n".join(db.conn.iterdump()) == gercek
 
 
 def test_tasinan_panellerin_verisi_yeni_sayfada(k):

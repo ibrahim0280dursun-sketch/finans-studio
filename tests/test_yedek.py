@@ -31,6 +31,8 @@ def test_excel_and_share(db, tmp_path):
 
 
 def test_auto_export_once(db, tmp_path):
+    assert excel_export.maybe_auto_export(db, tmp_path, today=date(2027, 1, 1)) is None and not list(tmp_path.glob("*.xlsx"))   # yeni kullanıcı
+    db.add_transaction("2026-12-10", "MIGROS", 1000)
     p = excel_export.maybe_auto_export(db, tmp_path, today=date(2027, 1, 2))
     assert p and p.name == "FinansStudio-2026-12.xlsx"
     assert excel_export.maybe_auto_export(db, tmp_path, today=date(2027, 1, 5)) is None
@@ -44,7 +46,9 @@ def test_otomatik_excel_mailleri_bekler(db, tmp_path, monkeypatch):
         def today(cls):
             return cls(2027, 1, cls.gun)
     monkeypatch.setattr(kopru, "date", Gun)
+    monkeypatch.setattr(excel_export, "date", Gun)
     monkeypatch.setattr(kopru, "export_dir", lambda: tmp_path)
+    db.add_transaction("2026-12-10", "MIGROS", 1000)
     k = Kopru(db)
     assert k.acilis(False) == {}
     Gun.gun = 8                                                          # mailler hiç çekilemiyorsa sonsuza dek beklemez
