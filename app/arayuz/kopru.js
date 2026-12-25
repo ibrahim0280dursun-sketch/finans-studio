@@ -546,8 +546,12 @@ async function mailCek(sessiz) {
   const b = $("cek");
   b.disabled = true;
   b.lastChild.textContent = " Çekiliyor…";
+  let sayac = setInterval(async () => {
+    const [inen, toplam] = await py("mail_ilerleme");
+    if (sayac && toplam) durumYaz(`Yeni mailler indiriliyor: ${inen} / ${toplam}`);
+  }, 500);
   try {
-    const r = await py("mail_cek");
+    const r = await py("mail_cek").finally(() => { clearInterval(sayac); sayac = 0; });
     durumYaz(r.mesaj, "ok");
     if (!sessiz) bildir(r.mesaj);
     await yenile();

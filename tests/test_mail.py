@@ -7,11 +7,42 @@ import pytest
 from app.data import calc, tahmin
 from app.data.db import HARCAMA, IADE, KART_ODEMESI, ODEME, PAY_ISLEM
 from app.kopru import Kopru
+from app.mail import imap_client
 from app.mail.imap_client import RawMail
 from app.mail.sync import SyncResult, import_mails, import_statement
 from app.parsers import garanti_ekstre as ek
 from app.parsers.garanti_ekstre import Statement, StatementLine
 from tests.ornekler import ANLIK, SAMPLE, SAMPLE_HTML, TRANSFER_HTML, hareket
+
+
+def test_taninan_mail_indirilmez(monkeypatch):
+    kutu = {b"7": b"Message-ID: <a@x>\r\n", b"8": b"Message-ID:\r\n <b@x>\r\n", b"9": b""}      # katlanmış başlık, kimliksiz mail
+    indi, adim = [], []
+
+    class Imap:
+        def __init__(self, host, timeout): assert timeout
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def login(self, *a): pass
+        def select(self, ad, readonly): assert readonly; return "OK", []
+
+        def uid(self, komut, *a):
+            if komut == "SEARCH":
+                return "OK", [b" ".join(kutu)]
+            assert "BODY.PEEK[" in a[1]                    # okundu yapılmaz
+            if "HEADER" in a[1]:
+                return "OK", [p for i, u in enumerate(a[0].split(b","))
+                              for p in ((b"%d (UID %s BODY[HEADER.FIELDS (MESSAGE-ID)] {9}" % (i + 1, u), kutu[u] + b"\r\n"), b")")]
+            indi.append(a[0])
+            return "OK", [(b"1 (UID ...", kutu[a[0]] + b"Subject: Harcama\r\n\r\nmetin"), b")"]
+
+    monkeypatch.setattr(imap_client.imaplib, "IMAP4_SSL", Imap)
+    cek = lambda bilinen: [m.mail_id for m in imap_client.fetch_bank_mails(
+        "a@b", "x", date(2026, 12, 1), bilinen, ilerleme=lambda *n: adim.append(n))]
+    assert cek(set()) == ["<a@x>", "<b@x>", "uid-9"] and adim == [(0, 3), (1, 3), (2, 3)]
+    indi.clear()
+    assert cek({"<b@x>", "uid-9"}) == ["<a@x>"] and indi == [b"7"]
+    assert cek({"<a@x>", "<b@x>", "uid-9"}) == [] and indi == [b"7"]
 
 
 def test_import_mails(db):
