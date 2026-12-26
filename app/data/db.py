@@ -12,6 +12,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from app.data import kasa as kasa_
+
 SCHEMA_VERSION = 1
 PARSER_VERSION = 4  # artınca okunamamış mailler (3: ekstreler de, limit bilgisi için) yeniden çekilir
 
@@ -262,14 +264,59 @@ def bellekli(f):
     return sarili
 
 
+class _Baglanti(sqlite3.Connection):
+    """commit'ten sonra şifreli dosyayı da yazdırır (Database._sakla)."""
+    yazinca = None
+
+    def commit(self):
+        super().commit()
+        if self.yazinca:
+            self.yazinca()
+
+
 class Database:
-    def __init__(self, path: str | Path):
-        self.path = Path(path)
-        self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
+    """kasa verilirse veritabanı bellekte durur, her commit'te bütünüyle şifrelenip `path`e yazılır: şifresiz hali diske
+    hiç inmez. shortcut: her yazmada bütün dosya; veri on MB'ları geçerse yavaşlar, o zaman yazmayı seyrelt."""
+
+    def __init__(self, path: str | Path, kasa: "kasa_.Kasa | None" = None, veri: bytes | None = None):
+        self.path, self.kasa = Path(path), kasa
+        self.conn = sqlite3.connect(":memory:" if kasa else str(self.path), check_same_thread=False, factory=_Baglanti)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self._bellek, self._bellek_surum = {}, None       # bellekli() sonuçları
+        if kasa:
+            if veri is not None:
+                self._doldur(veri)
+            self._iz, self._yazilan = self._dosya_izi(), self.conn.total_changes
+            self.conn.yazinca = self._sakla
         self._init()
+        if kasa and self._iz is None:
+            self._sakla(True)
+
+    def _doldur(self, veri: bytes):
+        k = sqlite3.connect(":memory:")
+        try:
+            k.deserialize(veri)
+            k.backup(self.conn)
+        finally:
+            k.close()
+
+    def _dosya_izi(self):
+        try:
+            s = self.path.stat()
+        except FileNotFoundError:
+            return None
+        return s.st_mtime_ns, s.st_size
+
+    def _sakla(self, zorla=False):
+        """Şifreli dosyayı yazar. Yazılamazsa hata verir; değişiklik bellekte kalır ve sonraki kayıtta yeniden denenir."""
+        if self.kasa is None or not zorla and self.conn.total_changes == self._yazilan:
+            return
+        n = self.conn.total_changes
+        if self._dosya_izi() not in (None, self._iz):        # ikinci pencere: onun yazdıkları ezilmesin
+            raise OSError("Veri başka bir Finans Studio penceresinde değişti, bu değişiklik kaydedilmedi. Bu pencereyi kapatıp yeniden aç.")
+        kasa_.dosya_yaz(self.path, self.kasa.kapat(self.conn.serialize()))
+        self._iz, self._yazilan = self._dosya_izi(), n
 
     def _surum(self):
         """Her yazmada değişir: bu bağlantının yazdıkları, başka bağlantınınkiler."""
@@ -350,18 +397,21 @@ class Database:
         """koru: geri yüklenecek yedek; en eskisi olsa da silinmez."""
         target_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        dest = target_dir / f"finans-{stamp}.db"
+        dest = target_dir / f"finans-{stamp}{'.kasa' if self.kasa else '.db'}"
         self.conn.commit()
-        gecici = dest.with_suffix(".tmp")            # yarıda kalan yedek sağlam sanılmasın
-        try:
-            bck = sqlite3.connect(str(gecici))
+        if self.kasa:
+            kasa_.dosya_yaz(dest, self.kasa.kapat(self.conn.serialize()))
+        else:
+            gecici = dest.with_suffix(".tmp")            # yarıda kalan yedek sağlam sanılmasın
             try:
-                self.conn.backup(bck)
+                bck = sqlite3.connect(str(gecici))
+                try:
+                    self.conn.backup(bck)
+                finally:
+                    bck.close()
+                gecici.replace(dest)
             finally:
-                bck.close()
-            gecici.replace(dest)
-        finally:
-            gecici.unlink(missing_ok=True)
+                gecici.unlink(missing_ok=True)
         self._eski_yedekleri_sil(target_dir, koru)
         return dest
 
@@ -380,7 +430,8 @@ class Database:
     @staticmethod
     def yedekler(klasor: Path) -> list[Path]:
         """Uygulamanın aldığı yedekler, eskiden yeniye (kullanıcının kendi adlandırdığı dosyalar girmez)."""
-        return sorted(klasor.glob(f"finans-{'[0-9]' * 8}-{'[0-9]' * 6}.db"))
+        ad = f"finans-{'[0-9]' * 8}-{'[0-9]' * 6}"
+        return sorted([*klasor.glob(ad + ".db"), *klasor.glob(ad + ".kasa")])
 
     def _eski_yedekleri_sil(self, klasor: Path, koru: Path | None):
         """En fazla 10 yedek tutar."""
@@ -388,14 +439,16 @@ class Database:
             if koru is None or old.resolve() != Path(koru).resolve():
                 old.unlink(missing_ok=True)
 
-    def restore(self, source: Path):
-        """Yedeği yükler. Dosya sağlam bir Finans Studio yedeği değilse ValueError; mevcut veriye dokunulmaz."""
+    def restore(self, source: Path, icerik: bytes | None = None):
+        """Yedeği yükler (icerik: şifreli yedeğin çözülmüş hali). Dosya sağlam bir Finans Studio yedeği değilse ValueError; mevcut veriye dokunulmaz."""
         if Path(source).resolve() == self.path.resolve():
             raise ValueError("Bu dosya zaten kullanılan veritabanı.")
         if not Path(source).is_file():
             raise ValueError("Yedek dosyası bulunamadı.")
-        kaynak = sqlite3.connect(f"{Path(source).resolve().as_uri()}?mode=ro", uri=True)
+        kaynak = sqlite3.connect(":memory:" if icerik is not None else f"{Path(source).resolve().as_uri()}?mode=ro", uri=True)
         try:
+            if icerik is not None:
+                kaynak.deserialize(icerik)
             tablolar = {r[0] for r in kaynak.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if not {"transactions", "settings", "people"} <= tablolar or kaynak.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise ValueError("Bu dosya sağlam bir Finans Studio yedeği değil.")
@@ -407,6 +460,7 @@ class Database:
             kaynak.close()
         self._bellek, self._bellek_surum = {}, None
         self._init()                                # eski sürümün yedeğinde eksik tablo ve sütunlar tamamlanır
+        self._sakla(True)
 
     def kopya(self) -> sqlite3.Connection:
         """Bütün verinin bellekteki kopyası (silmeyi geri almak için)."""
@@ -421,9 +475,14 @@ class Database:
         self.conn.rollback()
         kopya.backup(self.conn)
         self._bellek, self._bellek_surum = {}, None
+        self._sakla(True)
 
     def close(self):
-        self.conn.close()
+        try:
+            self._sakla()          # yazılamamış değişiklik kaldıysa son kez
+        finally:
+            self.kasa = None
+            self.conn.close()
 
     # ---------- ayarlar ----------
     def get_setting(self, key: str, default=None):

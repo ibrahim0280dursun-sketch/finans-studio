@@ -232,6 +232,13 @@ dialog.pencere .hata { margin: 10px 0 0; min-height: 1.4em; }
   body[data-arkaplan]::before, body[data-arkaplan]::after { animation: none; }
 }
 
+/* ---- Açılış parolası (kopru.js: kilitEkrani, kodGoster) ---- */
+body.kilitli > :is(#menu, #govde) { display: none; }
+.kilit { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; }
+.kilit > .kart { width: min(460px, 100%); }
+.kilit .hata { min-height: 1.4em; }
+.kod { margin: 16px 0; padding: 12px; border: 1px solid var(--cizgi); border-radius: var(--kose-kucuk); font: 600 1.15em/1.5 Consolas, monospace; text-align: center; user-select: all; }
+
 /* ---- Tema sayfası (tema.js) ---- */
 img#we-arka.net { filter: none; transform: none; }      /* sahnenin ana görseli: önizleme gibi küçük değil, bulandırılmaz */
 .tema-dugmeler.tek { grid-template-columns: 1fr; }      /* Wallpaper Engine klasörü: alt alta */

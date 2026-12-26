@@ -38,7 +38,7 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Pro
 | **Varlıklar** | Net servet, hesaplar, döviz ve altın (kurlar açılışta internetten gelir, Sistem'den kapatılabilir), hedefler |
 | **Analiz** | *Özet:* yorumlar, sağlık puanı, maaş yeterliliği, aylık karşılaştırma. *Grafikler:* hazır pasta ve grafikler, **+ Yeni pasta / + Yeni grafik** ile kendi grafiğin. *Rapor:* Excel / CSV / PDF raporu, ayı Excel'e aktarma, vergi ve faiz |
 | **Tema** | Renk, yazı tipi, köşe, animasyon, arka plan; RGB Studio ile ortak temalar |
-| **Sistem** | Gmail, gelir, kullanım kılavuzu, masaüstü kısayolu, güncelleme, yedek, programı kaldır |
+| **Sistem** | Gmail, gelir, kullanım kılavuzu, masaüstü kısayolu, açılış parolası, güncelleme, yedek, programı kaldır |
 
 ## Hesap mantığı
 
@@ -67,12 +67,23 @@ Garanti her harcama için ayrı mail atmıyor; harcamalar aylık **ekstre mailin
 
 ## Veriler nerede?
 
-- Veritabanı: `%APPDATA%\FinansStudio\finans.db`
+- Veritabanı: `%APPDATA%\FinansStudio\finans.db` (açılış parolası konduysa `finans.kasa`, şifreli)
 - Yedekler: `%APPDATA%\FinansStudio\yedekler\` (son 10 yedek tutulur). Son yedek 7 günden eskiyse açılışta kendiliğinden yenisi alınır. Sistem → *Güncelleme ve yedek*'ten ikinci bir klasör seçilirse her yedek oraya da kopyalanır
 - Excel çıktıları: `Belgeler\FinansStudio\`
 - Hata kaydı: `%APPDATA%\FinansStudio\hata.log`
 
 Uygulama klasörünü silmek ya da güncellemek verilerini silmez.
+
+## Açılış parolası
+
+**Sistem → Açılış parolası**'ndan konur, değiştirilir ve kaldırılır. Tek parola açılışı, veri dosyasını ve yedekleri korur (AES-256).
+
+- Parolayı koyunca (ve her değiştirişinde) bir **kurtarma kodu** gösterilir. Kodu bu bilgisayarın dışında sakla.
+- Parolanı unutursan kilit ekranında **Şifremi unuttum** → kod → yeni parola.
+- **Parola da kod da kaybolursa veri açılamaz.** Kurtarmanın başka yolu yoktur.
+- Eski yedekler aynı bilgisayarda sorulmadan açılır; başka bilgisayarda, alındıkları sıradaki parolayı ya da kodu ister.
+- Daha önce alınmış şifresiz yedekler durur; Sistem kaç tane kaldığını yazar, **Şifresiz kopyaları sil** ile silinir.
+- Excel ve paylaşım dosyaları şifrelenmez.
 
 ## Güncelleme ve sürüm yayınlama
 

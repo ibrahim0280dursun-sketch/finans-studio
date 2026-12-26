@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 build/
 *.db
+*.kasa
 *.xlsx
 *.fstudio
 .pytest_cache/

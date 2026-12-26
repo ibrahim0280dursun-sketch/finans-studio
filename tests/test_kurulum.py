@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -101,6 +102,30 @@ def test_pencere_simgesi_dosyadan_gelir(monkeypatch, tmp_path):
     monkeypatch.setattr(ana.windows_kaydi, "tazele", lambda klasor: None)
     ana.main()
     assert Path(verilen["icon"]).name == "simge.ico" and Path(verilen["icon"]).is_file()
+
+
+def test_sifreli_veri_kilitli_acilir(monkeypatch, tmp_path):
+    """finans.kasa varsa pencere kilitli açılır, yanına boş bir finans.db yazılmaz; kapanırken açılmış veri kapanır."""
+    from app import main as ana
+    from app.data import kasa
+    k, _ = kasa.yeni("doğru at pil 7")
+    db = Database(tmp_path / "a.kasa", k)
+    db.add_person("Deniz")
+    db.close()
+    verilen = {}
+
+    def basla(**kw):
+        api = verilen["js_api"]
+        assert api.durum()["kilitli"] and api.kilit_ac("doğru at pil 7") == {}
+        assert [p["name"] for p in api._db.people()] == ["Deniz"]
+    sahte = SimpleNamespace(create_window=lambda *a, **kw: verilen.update(kw), start=basla)
+    monkeypatch.setitem(sys.modules, "webview", sahte)
+    monkeypatch.setattr(ana, "db_path", lambda: tmp_path / "a.db")
+    monkeypatch.setattr(ana.windows_kaydi, "tazele", lambda klasor: None)
+    ana.main()
+    assert not (tmp_path / "a.db").exists()
+    with pytest.raises(sqlite3.ProgrammingError):
+        verilen["js_api"]._db.people()
 
 
 def test_surum_yukseltme():
@@ -277,6 +302,17 @@ def test_sessiz_kaldirma_verilere_dokunmaz(kurulu, monkeypatch):
     db = Database(os.path.join(kaldirma.DOCS_DIR, yedek))
     assert [p["name"] for p in db.people()] == ["Deniz"]
     db.close()
+
+
+def test_parolali_verinin_son_yedegi_sifreli_kopyalanir(kurulu, monkeypatch):
+    monkeypatch.setattr(kaldirma, "AUTO", True)
+    monkeypatch.setattr(kaldirma, "DELETE_DATA", True)
+    veri = Path(kaldirma.DATA_DIR)
+    (veri / "finans.db").unlink()
+    (veri / "finans.kasa").write_bytes(b"sifreli")
+    kaldirma.remove_data({})
+    yedek, = Path(kaldirma.DOCS_DIR).iterdir()
+    assert yedek.suffix == ".kasa" and yedek.read_bytes() == b"sifreli" and not veri.exists()
 
 
 def test_yedek_alinamazsa_veriler_silinmez(kurulu, monkeypatch):

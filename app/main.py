@@ -18,8 +18,8 @@ def main():
         pass
     try:
         import webview
-        db = Database(db_path())
-        api = Kopru(db)
+        kasa = db_path().with_suffix(".kasa")       # varsa veri şifreli: parola girilene kadar bellekte boş veritabanı durur
+        api = Kopru(Database(":memory:"), kapali=kasa) if kasa.exists() else Kopru(Database(db_path()))
         api._pencere = webview.create_window(f"{APP_NAME} {VERSION}", url=str(UI), js_api=api, width=1320,
                                              height=860, min_size=(1000, 640),
                                              background_color=api._gorunum()["tema"]["--zemin"][:7])
@@ -28,7 +28,7 @@ def main():
         # anda açık RGB Studio'nun sayfası yüklenir. Kalıcı tarayıcı verisi gerekmiyor, her şey veritabanında.
         # Simge verilmezse kurulumun hazırladığı exe'den alınır; güncelleme o exe'yi yenilemez (eski logo kalıyordu).
         webview.start(icon=str(UI.parents[1] / "simge.ico"))
-        db.close()
+        (api._asil or api._db).close()
     except Exception as e:      # pencere açılamadı: sessizce kapanmasın
         text = traceback.format_exc()
         try:

@@ -2,6 +2,7 @@
 import pytest
 
 from app import kopru
+from app.data import kasa
 from app.data.db import Database
 
 
@@ -11,6 +12,7 @@ def ortam(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
     monkeypatch.setenv("FINANS_STUDIO_HOME", str(tmp_path / "veri"))
     monkeypatch.setattr(kopru, "export_dir", lambda: tmp_path)
+    monkeypatch.setattr(kasa, "_N", 2)          # parola türetme bilerek yavaştır; gerçek değer: test_bozuk_kasa...
 
 
 @pytest.fixture

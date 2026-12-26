@@ -323,7 +323,9 @@ function kutular(liste_) {
 }
 
 async function geriYukle() {
-  if (await onay("Mevcut veriler seçeceğin yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?", "Yedek seç")) yap("geri_yukle");
+  if (!await onay("Mevcut veriler seçeceğin yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?", "Yedek seç")) return;
+  const r = await yap("geri_yukle");
+  if (r && r.form) formAc(r.form);        // başka parolayla şifrelenmiş yedek
 }
 
 const BANKA_SINIRI = "Mailler yalnızca Garanti BBVA'dan okunur. Başka bankanın Excel ya da CSV dökümünü Kayıtlar → Banka dosyası aktar ile ekleyebilirsin.";
@@ -738,6 +740,15 @@ SAYFA.ayarlar = v => {
       dizi(dugme("Kılavuzu indir (PDF)", "ana", () => yap("kilavuz")))),
     kart("Kısayol", aciklama("Varsa eskisinin üstüne yazılır."),
       dizi(dugme("Masaüstüne kısayol oluştur", "ana", () => yap("masaustu_kisayolu")))),
+    kart("Açılış parolası",
+      el("p", v.sifreli ? "iyi" : "aciklama", v.sifreli ? "Açık: veri dosyası ve yedekler şifreli ✓" : "Kapalı: uygulama parolasız açılıyor, veri dosyası ve yedekler şifresiz."),
+      ipucu("Tek parola açılışı, veri dosyasını ve yedekleri korur. Unutursan kurtarma koduyla yenisini belirlersin. Excel ve paylaşım dosyaları şifrelenmez."),
+      dizi(...(v.sifreli ? [dugme("Parolayı değiştir", "esboy", () => formAc("parola")), dugme("Parolayı kaldır", "tehlike esboy", () => formAc("parola_kaldir"))]
+        : [dugme("Parola koy", "ana esboy", () => formAc("parola"))]),
+        ...(v.sifresizler.length ? [dugme("Şifresiz kopyaları sil", "tehlike esboy", async () => {
+          if (await onay("Önce şifreli bir yedek alınır, sonra bu dosyalar kalıcı olarak silinir:\n\n" + v.sifresizler.join("\n"), "Sil", true)) yap("sifresiz_sil");
+        })] : [])),
+      ...(v.sifresizler.length ? [el("p", "kotu", `${v.sifresizler.length} eski kopya hâlâ şifresiz duruyor.`)] : [])),
     kart("Güncelleme ve yedek", yazi("GitHub deposu", "github_repo", v.depo),
       dizi(dugme("Güncellemeleri kontrol et", "esboy", () => guncellemeBak(false)), dugme("Şimdi yedekle", "esboy", () => yap("yedekle")),
         dugme("Yedekten geri yükle", "esboy", geriYukle),

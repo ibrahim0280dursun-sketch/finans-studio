@@ -103,6 +103,7 @@ const ARAMA = [
   ["ayarlar", "Görünüm: açıklamalar", "soru işareti yardım yazı ipucu"],
   ["ayarlar", "Kullanım kılavuzu", "yardım pdf"],
   ["ayarlar", "Kısayol", "ikon simge masaüstü"],
+  ["ayarlar", "Açılış parolası", "şifre kilit kurtarma kodu şifreli yedek güvenlik"],
   ["ayarlar", "Güncelleme ve yedek", "sürüm yedekle geri yükle programı kaldır sil klasör"],
 ];
 
@@ -392,6 +393,7 @@ async function formAc(ad, kimlik = null, ek = {}, o = {}) {
     try {
       const r = await py("kaydet", ad, kimlik, degerler, ek);
       d.close();
+      if (r.kod) await kodGoster(r.kod);
       if (r.mesaj) bildir(r.mesaj);
       await yenile();
       if (r.cek) mailCek(false);
@@ -400,6 +402,47 @@ async function formAc(ad, kimlik = null, ek = {}, o = {}) {
   });
   d.append(form);
   d.showModal();
+}
+
+// Kurtarma kodu bir daha gösterilemez: "kaydettim" denmeden kapanırsa (Esc) yeniden açılır.
+function kodGoster(kod) {
+  return new Promise(coz => {
+    const d = pencere("Kurtarma kodun"), alt = el("div", "alt"), tamam = dugme("Tamam", "ana", () => { bitti = true; d.close(); });
+    let bitti = false;
+    tamam.disabled = true;
+    alt.append(tamam);
+    d.append(el("p", "metin", "Parolanı unutursan tek yol bu kod. Yalnızca şimdi gösteriliyor: kâğıda yaz ya da telefonuna kaydet, bu bilgisayarda tutma."),
+      el("p", "kod", kod), onayKutusu("Kodu bu bilgisayarın dışında bir yere kaydettim", false, a => { tamam.disabled = !a; }), alt);
+    d.addEventListener("close", () => coz(bitti ? undefined : kodGoster(kod)));
+    d.showModal();
+  });
+}
+
+// Açılış parolası: girilene kadar Python hiçbir veri vermez (Kopru._kapali). unuttum: kurtarma koduyla yeni parola.
+function kilitEkrani(unuttum) {
+  const form = el("form", "kart"), hata = el("p", "hata kotu"), alt = el("div", "dizi esit"), ac = el("button", "dugme ana", unuttum ? "Parolayı yenile" : "Aç");
+  const girisler = (unuttum ? [["Kurtarma kodu", "metin"], ["Yeni parola", "sifre", "en az 10 karakter"], ["Yeni parola (tekrar)", "sifre"]] : [["Parola", "sifre"]])
+    .map(([etiket, tur, ipucu]) => { const l = alan({ etiket, tur, ipucu, deger: "" }); form.append(l); return l.giris; });
+  hata.setAttribute("role", "alert");
+  form.prepend(el("h2", null, unuttum ? "Şifremi unuttum" : "Finans Studio kilitli"), ...(unuttum
+    ? [el("p", "aciklama", "Parolayı koyarken verilen 24 karakterlik kodu yaz. Kod da yoksa veri açılamaz.")] : []));
+  alt.append(dugme(unuttum ? "Geri" : "Şifremi unuttum", "", () => kilitEkrani(!unuttum)), ac);
+  form.append(hata, alt);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    ac.disabled = true;
+    try {
+      const r = await py(unuttum ? "parola_sifirla" : "kilit_ac", ...girisler.map(i => i.value));
+      if (r.kod) await kodGoster(r.kod);
+      location.reload();
+    } catch (err) { hata.textContent = err.message; ac.disabled = false; girisler[0].select(); }
+  });
+  document.body.classList.add("kilitli");
+  document.querySelector(".kilit")?.remove();
+  const k = el("main", "kilit");
+  k.append(form);
+  document.body.append(k);
+  girisler[0].focus();
 }
 
 // Onay penceresi; "evet" denirse true.
@@ -592,6 +635,7 @@ async function ornekGec(ac) {
 async function basla() {
   D = await py("durum");
   gorunumYaz(D.gorunum);
+  if (D.kilitli) return kilitEkrani(false);
   Object.assign(genislik, D.sutunlar);
   Object.assign(paneller, D.paneller);
   D.katli.forEach(a => katli.add(a));
