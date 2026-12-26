@@ -111,7 +111,7 @@ function ayTakvimi(gunler, toplamYaz, kisiler) {
       b.type = "button";
       b.title = `${k.ad}: ${para(k.tutar)} (${k.tur})${k.kimin ? "\n" + k.kimin : ""}`;
       if (k.renk) b.style.setProperty("--renk", k.renk);
-      b.addEventListener("click", e => { e.stopPropagation(); gunPenceresi(iso, [k], kisiler); });
+      b.addEventListener("click", e => { e.stopPropagation(); gunPenceresi(iso, kayitlar, kisiler, k); });
       h.append(b);
     }
     if (kayitlar.length > 3) h.append(el("span", "fazla", `+${kayitlar.length - 2} kayıt daha`));
@@ -120,34 +120,47 @@ function ayTakvimi(gunler, toplamYaz, kisiler) {
     h.addEventListener("keydown", e => { if (e.target === h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ac(); } });
     kutu.append(h);
   }
+  document.querySelector("dialog.gun-pencere[open]")?.tazele?.(gunler, kisiler);
   return kutu;
 }
-// Takvimde tıklanan günün (ya da tek kaydın) penceresi: kişi atama, bölme, düzenleme
-function gunPenceresi(iso, kayitlar, kisiler) {
-  const d = pencere(tarih(iso)), alt = el("div", "alt");
+// Takvimde tıklanan günün (tek verilirse yalnızca o kaydın) penceresi: kişi atama, bölme, düzenleme.
+// Atama ve kayıttan sonra açık kalır: sayfa yenilenince ayTakvimi içini tazeler.
+function gunPenceresi(iso, kayitlar, kisiler, tek) {
+  const d = pencere(tarih(iso));
   d.classList.add("gun-pencere");
-  if (!kayitlar.length) d.append(aciklama("Bu gün kayıt yok."));
+  d.tazele = (gunler, kisiler) => {
+    const y = d.scrollTop, l = (gunler[iso] || []).filter(k => !tek || (tek.kimlik ? k.kimlik === tek.kimlik : k.ad === tek.ad));
+    if (tek && !l.length) return d.close();        // kaydın tarihi değişti
+    d.replaceChildren(d.firstChild, ...gunIcerik(d, iso, l, kisiler));
+    d.scrollTop = y;
+  };
+  d.append(...gunIcerik(d, iso, tek ? [tek] : kayitlar, kisiler));
+  d.showModal();
+}
+function gunIcerik(d, iso, kayitlar, kisiler) {
+  const icerik = [], alt = el("div", "alt");
+  if (!kayitlar.length) icerik.push(aciklama("Bu gün kayıt yok."));
   for (const k of kayitlar) {
     const s = el("div", "gun-kayit"), [hedef, id] = (k.kimlik || "").split(":"), no = +id;
-    const git_ = f => () => { d.close(); f(); };
     s.append(el("b", null, k.ad), el("span", "tutar", para(k.tutar)),
       el("span", "alt-yazi", [k.tur, k.etiket, k.kart && "**** " + k.kart, k.kimin, k.not].filter(Boolean).join(" · ")));
     if (hedef) {
       const is = el("div", "dizi");
       if (kisiler && kisiler.length > 1 && k.atanir) {
-        is.append(secimKutusu(kisiler, k.kisi ?? "", async v => { await yap("ata", hedef, [no], v ? +v : null); d.close(); }, "Kimin"),
-          dugme("Kişilere böl", "kucuk", git_(() => formAc("bol", no, { hedef }))));
+        const kimin = secimKutusu(kisiler, k.kisi ?? "", async v => { if (await yap("ata", hedef, [no], v ? +v : null) === undefined) yenile(); }, "Kimin");
+        kimin.id = "kimin-" + k.kimlik;            // yenile() odağı geri verir
+        is.append(kimin, dugme("Kişilere böl", "kucuk", () => formAc("bol", no, { hedef })));
       }
-      is.append(dugme("Düzenle", "kucuk", git_(() => formAc(hedef, no))));
-      if (hedef === "islem") is.append(dugme("Sil", "tehlike kucuk", git_(() => silSor("islem", [no], `${k.ad} (${para(k.tutar)}) kaydı silinsin mi?`))));
+      is.append(dugme("Düzenle", "kucuk", () => formAc(hedef, no)));
+      // silerken kapanır: açık pencerenin arkasındaki "Geri al" tıklanamaz
+      if (hedef === "islem") is.append(dugme("Sil", "tehlike kucuk", () => { d.close(); silSor("islem", [no], `${k.ad} (${para(k.tutar)}) kaydı silinsin mi?`); }));
       s.append(is);
     }
-    d.append(s);
+    icerik.push(s);
   }
-  if (iso <= D.bugun) alt.append(dugme("+ Bu güne işlem ekle", "sol", () => { d.close(); formAc("islem", null, { gun: iso }); }));
+  if (iso <= D.bugun) alt.append(dugme("+ Bu güne işlem ekle", "sol", () => formAc("islem", null, { gun: iso })));
   alt.append(dugme("Kapat", "ana", () => d.close()));
-  d.append(alt);
-  d.showModal();
+  return [...icerik, alt];
 }
 
 // Pasta: [[ad, tutar, renk]]. En büyük 5 dilim + "Kalan ... kalem"; renk verilmezse sıradaki renk. Ad, tutar ve yüzde yanda yazar.
