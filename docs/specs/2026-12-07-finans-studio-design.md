@@ -288,3 +288,13 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - **Seçilen yol:** Her banka için mail ayrıştırıcısı yerine dosya; elimizde örnek mail yok, dosya her bankada çalışır.
 - **Çift kayıt:** Aktarılan ve silinen satır yeniden yazılmaz. Elle yazılmış aynı kayıt (±1 gün, kartta ±3) atlanır ve nedeni önizlemede görünür. Kart ödemesi hem hesap hem kart dökümünde varsa bir kez yazılır. Garanti dosyası kabul edilmez: kayıtları mailden gelir.
 - **Sınırlar:** PDF ve eski .xls okunmaz. Karttaki taksitli alışveriş tek satır yazılır. Öteki bankanın bakiyesi Nakitim'e girmez; Varlıklar'a elle yazılır.
+
+## Ek (2026-12-26): açılış parolası ve şifreli veri
+
+- **Amaç:** Bilgisayarın başına geçen ya da veri dosyasını / yedeği ele geçiren biri kayıtları görmesin. İsteğe bağlıdır, varsayılan kapalı.
+- **Tek parola** (en az 10 karakter) açılışı, veri dosyasını ve bütün yedekleri korur. Bu bilgisayardaki yedekler de şifrelenir: yanlarında şifresiz kopya dururken veri dosyasını şifrelemenin anlamı kalmaz.
+- **Şifremi unuttum:** Parola konurken ve her değiştirilişinde 24 karakterlik yeni bir kurtarma kodu bir kez gösterilir; kilit ekranında kodla yeni parola belirlenir. İkisi de kaybolursa veri açılamaz.
+- **Kilit Python'dadır:** Parola girilene kadar hiçbir ekran verisi dönmez, mail çekilmez. Üçüncü yanlıştan sonra bekleme 5 sn'den 300 sn'ye uzar.
+- **Seçilen yol:** Veritabanı bellekte, her kayıtta bütün dosya AES-256-GCM ile yazılır. SQLCipher yerine: her Python sürümüne hazır paketi yok; veri küçük (yüzlerce KB). Yalnızca kilit ekranı yerine: dosya kopyalanınca korumaz.
+- **Geçiş:** Şifreli dosya diskten okunup hem parolayla hem kodla açılmadan şifresiz veri dosyası silinmez. Eski şifresiz yedekler onayla silinir, öncesinde şifreli yedek alınır.
+- **Kapsam dışı:** boşta kilitlenme, Windows Hello, Excel ve paylaşım dosyalarının şifrelenmesi. Kilit ekranı kullanıcının temasını değil varsayılanı gösterir (tema ayarı da şifreli).

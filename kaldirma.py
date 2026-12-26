@@ -134,9 +134,17 @@ def read_settings():
         return {}
 
 
+def encrypted():
+    """Açılış parolası konmuşsa şifreli veri dosyasının yolu (app/data/kasa.py), yoksa None."""
+    path = os.path.join(DATA_DIR, "finans.kasa")
+    return path if os.path.isfile(path) else None
+
+
 def last_backup():
     """Veritabanının son halini Belgeler\\FinansStudio'ya kopyalar -> dosya yolu. Alınamazsa hata çağırana gider."""
     os.makedirs(DOCS_DIR, exist_ok=True)
+    if encrypted():       # olduğu gibi, şifreli kopyalanır
+        return shutil.copyfile(encrypted(), os.path.join(DOCS_DIR, f"finans-{time.strftime('%Y%m%d-%H%M%S')}.kasa"))
     path = os.path.join(DOCS_DIR, f"finans-{time.strftime('%Y%m%d-%H%M%S')}.db")
     src = sqlite3.connect(os.path.join(DATA_DIR, "finans.db"))
     try:
@@ -159,7 +167,7 @@ def remove_data(settings):
                                + DATA_DIR, default=False)):
         line("  Verilere dokunulmadı; programı yeniden kurarsan kaldığın yerden devam edersin.")
         return
-    if os.path.isfile(os.path.join(DATA_DIR, "finans.db")) and ask(f"Önce son bir yedek alınsın mı? {DOCS_DIR}"):
+    if (encrypted() or os.path.isfile(os.path.join(DATA_DIR, "finans.db"))) and ask(f"Önce son bir yedek alınsın mı? {DOCS_DIR}"):
         try:
             line(f"  Yedek alındı: {last_backup()}")
         except (OSError, sqlite3.Error) as e:
@@ -171,6 +179,9 @@ def remove_data(settings):
                  "import sys, keyring; keyring.delete_password('FinansStudio-Gmail', sys.argv[1])", addr])
         line("  Kayıtlı Gmail şifresi silindi." if r.returncode == 0 else
              "  Kayıtlı Gmail şifresi silinemedi (ya da yoktu): Kimlik Bilgisi Yöneticisi'nden bakabilirsin.")
+    elif encrypted():
+        line("  Verilerin parolalı olduğu için Gmail adresin okunamadı. Kayıtlı Gmail şifresini Kimlik Bilgisi Yöneticisi'nden "
+             "silebilirsin (FinansStudio-Gmail).")
     remove(DATA_DIR)
 
 
@@ -255,7 +266,7 @@ def leftovers(settings):
     out = []
     if os.path.isdir(DATA_DIR):
         out.append(f"Verilerin: {DATA_DIR}")
-        if settings.get("gmail_adres"):
+        if settings.get("gmail_adres") or encrypted():
             out.append("Kayıtlı Gmail şifresi: Windows Kimlik Bilgisi Yöneticisi (FinansStudio-Gmail)")
     if os.path.isdir(DOCS_DIR):
         out.append(f"Excel çıktıların ve yedeğin: {DOCS_DIR}")

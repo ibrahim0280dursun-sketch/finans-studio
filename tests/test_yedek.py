@@ -8,7 +8,7 @@ import pytest
 from openpyxl import load_workbook
 
 from app import kopru
-from app.data import calc
+from app.data import calc, kasa
 from app.data.db import Database, PAY_ISLEM, VERDIM
 from app.kopru import Kopru, SAYFALAR
 from app.share import banka_dosyasi, excel_export, share_file
@@ -342,3 +342,177 @@ def test_kilitli_veritabani_silmeyi_takmaz(tmp_path):
     baska.close()
     assert sonuc == ["hata", "hata"]
     db.kopyaya_don(kopya)
+
+
+# ---------------------------------------------------------------- açılış parolası (data/kasa.py)
+PAROLA = "doğru at pil 7"
+
+
+def _parola_koy(k, parola=PAROLA, eski=""):
+    r = k.kaydet("parola", None, {"eski": eski, "yeni": parola, "tekrar": parola})
+    assert "kod" in r, r
+    return r["kod"]
+
+
+def _yeniden_ac(k, yol):
+    k._db.close()
+    return Kopru(Database(":memory:"), kapali=yol)
+
+
+@pytest.fixture
+def sifreli(k, tmp_path, monkeypatch):
+    """Parola konmuş köprü, kurtarma kodu ve şifreli dosyanın yolu."""
+    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    kod = _parola_koy(k)
+    return k, kod, tmp_path / "t.kasa"
+
+
+def test_parola_konunca_diskte_sifresiz_veri_kalmaz(sifreli, tmp_path):
+    k, _, yol = sifreli
+    k._db.add_transaction("2026-12-09", "GIZLIKAYIT", 100)
+    k.yedekle()
+    dosyalar = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert {p.suffix for p in dosyalar} == {".kasa"} and len(dosyalar) == 2
+    for p in dosyalar:
+        veri = p.read_bytes()
+        assert b"GIZLIKAYIT" not in veri and b"SQLite" not in veri
+    k = _yeniden_ac(k, yol)
+    assert k.durum()["kilitli"] and k.kilit_ac(PAROLA) == {} and not k.durum()["kilitli"]
+    assert "GIZLIKAYIT" in [t["description"] for t in k._db.transactions()] and len(k._db.people()) == 2
+
+
+def test_parola_girilmeden_hicbir_yontem_calismaz(sifreli):
+    k = _yeniden_ac(sifreli[0], sifreli[2])
+    for ad in dir(Kopru):
+        if not ad.startswith("_") and ad not in kopru.KAPALIYKEN_ACIK:
+            assert "parolasını gir" in getattr(k, ad)()["hata"], ad
+    assert kopru.KAPALIYKEN_ACIK == ("durum", "kilit_ac", "parola_sifirla")
+    assert "yanlış" in k.kilit_ac("yanlış")["hata"] and k.durum()["kilitli"]
+
+
+def test_yanlis_parola_bekletir(sifreli, monkeypatch):
+    k, simdi = _yeniden_ac(sifreli[0], sifreli[2]), [1000.0]
+    monkeypatch.setattr("app.kopru.time.monotonic", lambda: simdi[0])
+    assert [("yanlış." in k.kilit_ac("x")["hata"]) for _ in range(3)] == [True] * 3
+    assert "5 saniye" in k.kilit_ac(PAROLA)["hata"]                       # doğrusu da beklemeyi atlatmaz
+    simdi[0] += 5
+    assert "yanlış." in k.kilit_ac("x")["hata"] and "10 saniye" in k.kilit_ac("x")["hata"]
+    simdi[0] += 10
+    assert k.kilit_ac(PAROLA) == {}
+
+
+def test_sifremi_unuttum(sifreli):
+    k, kod, yol = sifreli
+    k = _yeniden_ac(k, yol)
+    assert "yanlış" in k.parola_sifirla("AAAA-BBBB", "yeni parola 1", "yeni parola 1")["hata"]
+    assert "en az" in k.parola_sifirla(kod, "kısa", "kısa")["hata"] and "aynı değil" in k.parola_sifirla(kod, "yeni parola 1", "x")["hata"]
+    yeni = k.parola_sifirla(kod.lower().replace("-", " "), "yeni parola 1", "yeni parola 1")["kod"]      # elle yazılmış hali
+    assert yeni != kod and len(k._db.transactions()) == 1
+    k = _yeniden_ac(k, yol)
+    assert "hata" in k.kilit_ac(PAROLA) and "hata" in k.parola_sifirla(kod, PAROLA, PAROLA) and k.kilit_ac("yeni parola 1") == {}
+
+
+def test_parola_degistirme_ve_kaldirma(sifreli, tmp_path):
+    k, _, yol = sifreli
+    assert "yanlış" in k.kaydet("parola", None, {"eski": "x", "yeni": "yeni parola 1", "tekrar": "yeni parola 1"})["hata"]
+    _parola_koy(k, "yeni parola 1", PAROLA)
+    assert "yanlış" in k.kaydet("parola_kaldir", None, {"eski": PAROLA})["hata"] and yol.exists()
+    assert "kaldırıldı" in k.kaydet("parola_kaldir", None, {"eski": "yeni parola 1"})["mesaj"]
+    assert not yol.exists() and not k.sayfa("ayarlar", 2026, 12)["sifreli"]
+    k._db.close()
+    d = Database(tmp_path / "t.db")
+    assert len(d.transactions()) == 1 and len(d.people()) == 2
+    d.close()
+
+
+def test_parola_konamazsa_sifresiz_veri_durur(k, tmp_path, monkeypatch):
+    """Diskteki şifreli dosya açılamıyorsa asıl dosya silinmez."""
+    monkeypatch.setattr(kopru.kasa, "ac", lambda *a: (_ for _ in ()).throw(ValueError("bozuk")))
+    assert "hata" in k.kaydet("parola", None, {"yeni": PAROLA, "tekrar": PAROLA})
+    assert (tmp_path / "t.db").exists() and not (tmp_path / "t.kasa").exists() and len(k._db.transactions()) == 1
+    k._cekiyor.acquire()
+    assert "Mailler çekiliyor" in k.kaydet("parola", None, {"yeni": PAROLA, "tekrar": PAROLA})["hata"]
+
+
+def test_sifreli_yedekten_geri_yukleme(sifreli, tmp_path):
+    k, kod, _ = sifreli
+    yedek = k._db.backup(tmp_path / "usb")
+    k._db.add_transaction("2026-12-11", "YENI", 100)
+    _parola_koy(k, "yeni parola 1", PAROLA)
+    k._dosya = lambda *a, **kw: str(yedek)
+    assert "geri yüklendi" in k.geri_yukle()["mesaj"] and len(k._db.transactions()) == 1       # eski parolanın yedeği sorulmaz
+    bas = Kopru(Database(tmp_path / "baska.db"))                          # başka bilgisayar: yedeğin parolası ya da kodu
+    bas._dosya = k._dosya
+    assert bas.geri_yukle() == {"form": "yedek_parola"} and bas.form("yedek_parola")["alanlar"]
+    assert "yanlış" in bas.kaydet("yedek_parola", None, {"sir": "yeni parola 1"})["hata"] and not bas._db.transactions()
+    assert "şifresiz duruyor" in bas.kaydet("yedek_parola", None, {"sir": kod})["mesaj"] and len(bas._db.transactions()) == 1
+    bas._db.close()
+
+
+def test_sifreli_veride_silme_ve_geri_yukleme_diske_yazilir(sifreli, tmp_path):
+    k, _, yol = sifreli
+    k.sil("islem", [1])
+    assert "mesaj" in k.geri_al()
+    k = _yeniden_ac(k, yol)
+    k.kilit_ac(PAROLA)
+    assert len(k._db.transactions()) == 1
+    bos = Database(tmp_path / "bos.db")
+    yedek = bos.backup(tmp_path / "b")
+    bos.close()
+    k._db.restore(yedek)
+    k = _yeniden_ac(k, yol)
+    k.kilit_ac(PAROLA)
+    assert not k._db.transactions()
+
+
+def test_yazilamayan_degisiklik_sonraki_kayitta_yazilir(sifreli, monkeypatch):
+    k, _, yol = sifreli
+    with monkeypatch.context() as m:
+        m.setattr("app.data.db.kasa_.dosya_yaz", lambda *a: (_ for _ in ()).throw(OSError("disk dolu")))
+        with pytest.raises(OSError):
+            k._db.add_person("Bekleyen")
+    k._db.set_setting("x", "1")
+    k = _yeniden_ac(k, yol)
+    k.kilit_ac(PAROLA)
+    assert "Bekleyen" in [p["name"] for p in k._db.people()]
+
+
+def test_ikinci_pencerenin_yazdigi_ezilmez(sifreli):
+    k, _, yol = sifreli
+    iki = Kopru(Database(":memory:"), kapali=yol)
+    iki.kilit_ac(PAROLA)
+    iki._db.add_person("İkinci")
+    with pytest.raises(OSError, match="başka bir Finans Studio"):
+        k._db.add_person("Birinci")
+    k._db.conn.close()
+    iki = _yeniden_ac(iki, yol)
+    iki.kilit_ac(PAROLA)
+    adlar = [p["name"] for p in iki._db.people()]
+    assert "İkinci" in adlar and "Birinci" not in adlar
+    iki._db.close()
+
+
+def test_sifresiz_kopyalar_onayla_silinir(k, tmp_path, monkeypatch):
+    y, usb = tmp_path / "y", tmp_path / "usb"
+    monkeypatch.setattr(kopru, "backup_dir", lambda: y)
+    k._db.backup(y), k._db.backup(usb)
+    (usb / "finans-benim.db").write_bytes(b"x")
+    k._db.set_setting("yedek_klasoru", str(usb))
+    assert k.sayfa("ayarlar", 2026, 12)["sifresizler"] == []              # parola yokken sayılmaz
+    _parola_koy(k)
+    assert len(k.sayfa("ayarlar", 2026, 12)["sifresizler"]) == 2 and len(list(y.glob("*.db"))) == 1      # kendiliğinden silinmez
+    assert "2 şifresiz" in k.sifresiz_sil()["mesaj"]
+    assert [p.suffix for p in y.iterdir()] == [".kasa"] and [p.name for p in usb.iterdir()] == ["finans-benim.db"]
+
+
+def test_bozuk_kasa_yanlis_paroladan_ayrilir(monkeypatch):
+    monkeypatch.setattr(kasa, "_N", 2 ** 16)      # değişirse eski dosyalar açılmaz
+    k, kod = kasa.yeni(PAROLA)
+    dosya = k.kapat(b"veri")
+    assert kasa.ac(dosya, kod, "parola", "kod")[1] == b"veri"
+    with pytest.raises(kasa.ParolaYanlis):
+        kasa.ac(dosya, kod, "parola")
+    for bozuk in (dosya[:-1] + bytes([dosya[-1] ^ 1]), b"baska bir dosya", kasa.BAS + b"{}\n" + b"x" * 40):
+        with pytest.raises(ValueError) as e:
+            kasa.ac(bozuk, PAROLA, "parola")
+        assert e.type is ValueError
