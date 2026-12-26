@@ -280,3 +280,11 @@ Bunları ben önerdim, sen açıkça söylemedin. Yanlışsa düzeltelim:
 - **Örnek veriyle gez:** "Başlayalım" kartından açılır. Bütün ekranlar bellekteki uydurma veriyi gösterir; üstteki bantla çıkılır ve örnekte yapılanlar atılır. Mail, yedek, Excel, paylaşım ve güncelleme bu sırada kapalıdır, gerçek veriye dokunulmaz.
 - **Banka sınırı açıkça yazılır:** yalnızca Garanti BBVA mailleri okunur (kart, Gmail penceresi, Sistem).
 - Geçen ayda kayıt, taksit ya da kredi yoksa otomatik Excel yazılmaz.
+
+## Ek (2026-12-26): Gmail rehberi ve başka bankalar
+
+- **Gmail rehberi:** Bağlantı penceresi üç adımdır (2 Adımlı Doğrulama, uygulama şifresi, adres ve şifre); ilk ikisinin düğmesi Google sayfasını açar. Hata, dönülecek adımı söyler. Adres ve şifre ancak Google girişi kabul edince yazılır.
+- **Banka dosyası aktar (Kayıtlar):** Başka bankanın .xlsx ya da .csv dökümü. Sütunlar tahmin edilir, pencerede önizlemeyle düzeltilir, aynı başlıklı sonraki dosyada hatırlanır. Aktarma kısa süre geri alınabilir.
+- **Seçilen yol:** Her banka için mail ayrıştırıcısı yerine dosya; elimizde örnek mail yok, dosya her bankada çalışır.
+- **Çift kayıt:** Aktarılan ve silinen satır yeniden yazılmaz. Elle yazılmış aynı kayıt (±1 gün, kartta ±3) atlanır ve nedeni önizlemede görünür. Kart ödemesi hem hesap hem kart dökümünde varsa bir kez yazılır. Garanti dosyası kabul edilmez: kayıtları mailden gelir.
+- **Sınırlar:** PDF ve eski .xls okunmaz. Karttaki taksitli alışveriş tek satır yazılır. Öteki bankanın bakiyesi Nakitim'e girmez; Varlıklar'a elle yazılır.

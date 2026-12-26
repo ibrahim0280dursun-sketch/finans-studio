@@ -30,7 +30,7 @@ from app.mail import imap_client
 from app.mail.sync import import_mails
 from app.paths import backup_dir, data_dir, export_dir
 from app.secrets_store import Secrets
-from app.share import excel_export, rapor, share_file
+from app.share import banka_dosyasi, excel_export, rapor, share_file
 from app.theme import duvar, gallery, renk_uyumu, tema, yazitipi
 
 # Menü: (kimlik, ad, sekmeler). Her sekme bir sayfadır (`_s_<kimlik>`, sayfalar.js: SAYFA.<kimlik>); ekranın kimliği ilk sekmesinindir.
@@ -51,6 +51,7 @@ DONEMLER = ["Seçili ay", "Gelecek ay", "Tümü"]
 ARALIKLAR = ["Seçili ay", "Son ekstreden beri", "Tümü"]
 HESAP_TUR = ("Banka", "Nakit", "Diğer alacak", "Diğer borç")
 FSTUDIO = ("Finans Studio paylaşım (*.fstudio)",)
+BANKA_DOSYASI = ("Banka dökümü (*.xlsx;*.csv;*.txt;*.xls)",)
 KILAVUZ = Path(__file__).resolve().parent / "kilavuz.pdf"
 # Başka sayfaya taşınan panel ve tabloların hatırlanan ölçüsü: eski adı -> yeni adı
 TASINAN = {"takvim:Taksitlerde tarih ve tutarlar": "borclar:Taksitlerde tarih ve tutarlar", "takvim:tarihler": "borclar:tarihler",
@@ -60,7 +61,7 @@ BEN = "ben"        # Kişiler tablosunda kullanıcının kendi satırı
 # Örnek veriyle gezerken: gerçek ayarlardan taşınan görünüm, ve gerçek veriye / dosyalara / şifreye dokunduğu için kapalı işler
 GORUNUM_AYAR = ("tema", "ozel_tema", "renk_kaynak", "we_path", "ipucu", "menu_dar", "sutunlar", "paneller", "katli_paneller")
 ORNEKTE_KAPALI = ("mail_cek", "bastan_cek", "acilis", "guncelleme_bak", "guncelle", "yedekle", "geri_yukle", "yedek_klasoru_sec",
-                  "yedek_klasoru_birak", "excel", "rapor", "paylas", "ice_aktar", "duvar_yolu_sec")
+                  "yedek_klasoru_birak", "excel", "rapor", "paylas", "ice_aktar", "banka_dosyasi_sec", "duvar_yolu_sec")
 IPUCU = ("yazi", "soru", "gizli")        # açıklamaların görünümü (ortak.css: body[data-ipucu])
 GERI_AL_SN = 15        # silme bu süre geri alınabilir; sayfadaki düğme 8 sn durur (kopru.js: geriBildir)
 SERBEST_AYAR = {"kullanici_adi", "acilista_cek", "otomatik_excel", "github_repo"}
@@ -173,6 +174,7 @@ class Kopru:
         self._cekiyor, self._inen = threading.Lock(), (0, 0)
         duvar.OZEL = db.get_setting("we_path", "") or ""
         self._geri = None             # son silmeden önceki veri: (kopya, silmeden sonraki sürüm, zaman)
+        self._banka = None            # seçilen banka dökümü, aktarılana kadar: (dosya adı, satırlar)
         self._pencere = None          # pywebview penceresi (dosya seçme pencereleri için; main.py yazar)
 
     # ================================================================ kabuk
@@ -1392,38 +1394,46 @@ class Kopru:
 
     def _f_gmail(self, k, ek):
         db = self._db
-        return {"baslik": "Gmail bağlantısı", "kaydet": "Kaydet ve bağlantıyı test et",
-                "dugme": ["Şifre sayfasını aç", "gmail_sifre_sayfasi"], "alanlar": [
-            _a("adres", "Gmail adresi", db.get_setting("gmail_adres", ""), ipucu="ornek@gmail.com"),
-            _a("sifre", "Uygulama şifresi", "", "sifre", ipucu="16 haneli uygulama şifresi (kaydedildiyse boş bırak)"),
-            _a("gun", "İlk çekmede geriye (gün)", int(db.get_setting("ilk_cekme_gun", "90")), "sayi",
-               enaz=7, encok=730)],
-            "not": "1. Google Hesabı → Güvenlik → 2 Adımlı Doğrulama'yı aç (açıksa geç).\n"
-                   "2. Aşağıdaki düğmeyle uygulama şifreleri sayfasını aç, isim olarak 'Finans Studio' yaz.\n"
-                   "3. Çıkan 16 haneli şifreyi buraya yapıştır. Bağlantı kurulunca mailler kendiliğinden çekilir.\n\n"
-                   "Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır. Uygulama yalnızca okur, "
-                   "hiçbir maili değiştirmez. Şu an yalnızca Garanti BBVA mailleri okunur."}
+        return {"baslik": "Gmail'i bağla", "kaydet": "Kaydet ve bağlantıyı test et",
+                "not": "Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır. Uygulama yalnızca okur, hiçbir maili değiştirmez.",
+                "adimlar": [
+                    ["2 Adımlı Doğrulama'yı aç", "Google hesabında açık değilse uygulama şifresi verilmez. Açıksa bu adımı geç.",
+                     ["Doğrulama sayfasını aç", "gmail_dogrulama_sayfasi"]],
+                    ["Uygulama şifresi oluştur", "Açılan sayfada isim olarak Finans Studio yaz, Oluştur'a bas ve çıkan 16 harfli şifreyi kopyala. "
+                     "Sayfa \"kullanılamıyor\" derse 1. adım eksiktir.", ["Şifre sayfasını aç", "gmail_sifre_sayfasi"]],
+                    ["Adresini ve şifreyi yaz", "Mailler Garanti BBVA'dan bu adrese gelmeli. Bağlantı kurulunca kendiliğinden çekilir.", None]],
+                "alanlar": [
+                    _a("adres", "Gmail adresi", db.get_setting("gmail_adres", ""), ipucu="ornek@gmail.com"),
+                    _a("sifre", "Uygulama şifresi", "", "sifre", ipucu="16 harfli uygulama şifresi (kaydedildiyse boş bırak)"),
+                    _a("gun", "İlk çekmede geriye (gün)", int(db.get_setting("ilk_cekme_gun", "90")), "sayi", enaz=7, encok=730)]}
 
     def _k_gmail(self, k, d, ek):
+        """Adres ve şifre ancak Google kabul edince yazılır: yanlış deneme çalışan bağlantıyı bozmasın."""
         db = self._db
-        addr = _metin(d, "adres", "Gmail adresini yaz.")
-        db.set_setting("gmail_adres", addr)
-        db.set_setting("ilk_cekme_gun", max(7, int(d.get("gun") or 90)))
-        pw = str(d.get("sifre") or "").strip()
-        if pw:
-            try:
-                self._gizli.set(addr, pw)
-            except Exception as e:
-                raise Hata(f"Şifre güvenli şekilde kaydedilemedi: {e}") from None
-        else:
-            pw = self._gizli.get(addr)
-            if not pw:
-                raise Hata("Uygulama şifresini yaz.")
+        addr = _metin(d, "adres", "Gmail adresini yaz (3. adım).")
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", addr):
+            raise Hata("Gmail adresi eksik görünüyor (3. adım). Örnek: ornek@gmail.com")
+        yeni = re.sub(r"\s", "", str(d.get("sifre") or ""))
+        if yeni and not re.fullmatch(r"[A-Za-z]{16}", yeni):
+            raise Hata("Uygulama şifresi 16 harftir. Gmail'in kendi parolası burada çalışmaz; 2. adımdaki düğmeyle oluştur.")
+        pw = yeni or self._gizli.get(addr)
+        if not pw:
+            raise Hata("Uygulama şifresini yaz. Henüz yoksa 2. adımdaki düğmeyle oluştur.")
         try:
             imap_client.test_login(addr, pw)
         except imap_client.MailError as e:
             raise Hata(str(e)) from None
+        if yeni:
+            try:
+                self._gizli.set(addr, yeni)
+            except Exception as e:
+                raise Hata(f"Şifre güvenli şekilde kaydedilemedi: {e}") from None
+        db.set_setting("gmail_adres", addr)
+        db.set_setting("ilk_cekme_gun", max(7, int(d.get("gun") or 90)))
         return {"mesaj": "Bağlantı başarılı. Şifre güvenli şekilde kaydedildi.", "cek": True}      # cek: sayfa mailleri çeker
+
+    def gmail_dogrulama_sayfasi(self):
+        webbrowser.open("https://myaccount.google.com/signinoptions/twosv")
 
     def gmail_sifre_sayfasi(self):
         webbrowser.open("https://myaccount.google.com/apppasswords")
@@ -1507,10 +1517,10 @@ class Kopru:
 
     def geri_al(self):
         if not self._geri_alinabilir():
-            raise Hata("Geri alınamadı: silmeden sonra başka bir değişiklik yapıldı ya da süre doldu.")
+            raise Hata("Geri alınamadı: ardından başka bir değişiklik yapıldı ya da süre doldu.")
         self._db.kopyaya_don(self._geri[0])
         self._geri = None
-        return {"mesaj": "Silme geri alındı."}
+        return {"mesaj": "Geri alındı."}
 
     def _sil(self, tur, ids):
         """Borçlar tablosunun kimlikleri 'taksit:3' / 'kredi:4' biçimindedir."""
@@ -1625,6 +1635,84 @@ class Kopru:
         except Exception as e:
             raise Hata(f"Dosya okunamadı: {e}") from None
         return {"mesaj": f"{added} kayıt eklendi" + (f", {dup} kayıt zaten vardı." if dup else ".")}
+
+    # ---------- başka bankanın Excel / CSV dökümü: dosya seç -> pencerede sütunları denetle (banka_onizle) -> aktar
+    def banka_dosyasi_sec(self):
+        yol = self._dosya(False, tur=BANKA_DOSYASI)
+        if not yol:
+            return {}
+        try:
+            self._banka = (Path(yol).name, banka_dosyasi.oku(yol))
+        except (OSError, ValueError) as e:
+            raise Hata(str(e) if isinstance(e, ValueError) else f"Dosya okunamadı: {e.strerror or e}") from None
+        return {"secildi": True}
+
+    def _banka_satir(self) -> list:
+        if not self._banka:
+            raise Hata("Önce banka dosyasını seç.")
+        return self._banka[1]
+
+    def _f_banka(self, k, ek):
+        """Aynı başlıklı dosya daha önce aktarıldıysa sütunlar o seferki gibi gelir."""
+        satirlar = self._banka_satir()
+        bas = banka_dosyasi.basliklar(satirlar)
+        d = {"banka": "", "kart": "", **banka_dosyasi.tahmin(satirlar), **self._db.get_json("banka_dosyalari", {}).get("|".join(bas), {})}
+        sutun = [[i, b] for i, b in enumerate(bas)]
+        return {"baslik": f"Banka dosyası aktar: {self._banka[0]}", "kaydet": "Aktar", "alanlar": [
+            _a("banka", "Banka", d["banka"], ipucu="ör. Yapı Kredi"),
+            _a("tur", "Dosyada ne var?", d["tur"], "secim", secenekler=[[a, b] for a, b in banka_dosyasi.TURLER.items()]),
+            _a("kart", "Kartın son 4 hanesi", d["kart"], ipucu="yalnızca kredi kartı dökümünde"),
+            _a("tarih", "Tarih sütunu", d["tarih"], "secim", secenekler=sutun),
+            _a("aciklama", "Açıklama sütunu", d["aciklama"], "secim", secenekler=sutun),
+            _a("tutar", "Tutar (ya da çıkan para) sütunu", d["tutar"], "secim", secenekler=sutun),
+            _a("giren", "Giren para sütunu", d["giren"], "secim", secenekler=[["", "— Ayrı sütun yok —"], *sutun])]}
+
+    def _banka_oku(self, d) -> tuple[dict, list[dict], int]:
+        """Penceredeki seçimler -> (seçimler, kayıtlar, okunamayan satır)."""
+        satirlar, en = self._banka_satir(), len(self._banka_satir()[0])
+        try:
+            sec = {a: int(d[a]) for a in ("tarih", "aciklama", "tutar")}
+            sec["giren"] = int(d["giren"]) if d.get("giren") not in ("", None) else ""
+        except (KeyError, ValueError):
+            raise Hata("Sütunları seç.") from None
+        if not all(0 <= i < en for i in sec.values() if i != "") or d.get("tur") not in banka_dosyasi.TURLER:
+            raise Hata("Sütunları seç.")
+        if len(set(sec.values())) < 4:
+            raise Hata("Her alan için ayrı bir sütun seç.")
+        sec |= {"tur": d["tur"], "banka": str(d.get("banka") or "").strip(), "kart": ""}
+        if "GARANTI" in _norm(sec["banka"]):
+            raise Hata("Garanti BBVA kayıtları mailden geliyor; dosyadan da aktarırsan çift olur.")
+        if sec["tur"] != banka_dosyasi.HESAP:
+            sec["kart"] = str(d.get("kart") or "").strip()
+            if not re.fullmatch(r"[0-9]{4}", sec["kart"]):
+                raise Hata("Kartın son 4 hanesini yaz.")
+        return sec, *banka_dosyasi.onizle(self._db, satirlar, sec)
+
+    def banka_onizle(self, d):
+        _, kayitlar, okunamayan = self._banka_oku(d)
+        yeni = [k for k in kayitlar if k["durum"] == banka_dosyasi.YENI]
+        cikan, giren = (sum(abs(k["miktar"]) for k in yeni if (k["miktar"] < 0) == eksi) for eksi in (True, False))
+        return {"yeni": len(yeni), "ozet": f"{len(yeni)} yeni kayıt: çıkan {fmt_tl(cikan)}, giren {fmt_tl(giren)}."
+                + (f" {len(kayitlar) - len(yeni)} kayıt atlanacak." if len(kayitlar) > len(yeni) else "")
+                + (f" {okunamayan} satır okunamadı." if okunamayan else ""),
+                "tablo": _t(["Tarih", "Açıklama", "Tür", "Tutar", "Durum"],
+                            [[k["tarih"], k["ad"], TURLER[k["tur"]], k["miktar"], k["durum"]] for k in kayitlar], para=(3,), tarih=(0,))}
+
+    def _k_banka(self, k, d, ek):
+        """Sütun seçimi, sonraki dosya için başlıklarıyla birlikte hatırlanır. Aktarma, silme gibi kısa süre geri alınabilir."""
+        db = self._db
+        sec, kayitlar, _ = self._banka_oku(d)
+        if not sec["banka"]:
+            raise Hata("Bankanın adını yaz.")
+        if not any(x["durum"] == banka_dosyasi.YENI for x in kayitlar):
+            raise Hata("Aktarılacak yeni kayıt yok.")
+        kopya = db.kopya()
+        n = banka_dosyasi.yaz(db, kayitlar)
+        bilinen = db.get_json("banka_dosyalari", {})
+        db.set_json("banka_dosyalari", {**bilinen, "|".join(banka_dosyasi.basliklar(self._banka[1])): sec})
+        self._banka = None
+        self._geri = (kopya, db._surum(), time.monotonic())
+        return {"geri": f"{n} kayıt eklendi."}
 
     def excel(self, yil, ay):
         path = export_dir() / f"FinansStudio-{int(yil):04d}-{int(ay):02d}.xlsx"

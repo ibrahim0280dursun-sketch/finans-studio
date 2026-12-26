@@ -326,7 +326,31 @@ async function geriYukle() {
   if (await onay("Mevcut veriler seçeceğin yedekle değiştirilecek. Önce otomatik yedek alınır. Devam?", "Yedek seç")) yap("geri_yukle");
 }
 
-const BANKA_SINIRI = "Şu an yalnızca Garanti BBVA mailleri okunur. Başka bankadaysan kayıtlarını elle ekleyebilirsin.";
+const BANKA_SINIRI = "Mailler yalnızca Garanti BBVA'dan okunur. Başka bankanın Excel ya da CSV dökümünü Kayıtlar → Banka dosyası aktar ile ekleyebilirsin.";
+
+// Başka bankanın dökümü: dosya seçilir, pencerede sütunlar denetlenir; altındaki önizleme her değişiklikte yenilenir
+async function bankaAktar() {
+  try { if (!(await py("banka_dosyasi_sec")).secildi) return; } catch (e) { return bildir(e.message, "kotu"); }
+  formAc("banka", null, {}, { kur: (girisler, d) => {
+    const kutu = el("div", "onizleme");
+    let sira = 0;
+    const ciz = async () => {
+      const no = ++sira;
+      girisler.kart.closest("label").hidden = girisler.tur.value === "hesap";
+      let icerik;
+      try {
+        const r = await py("banka_onizle", Object.fromEntries(Object.entries(girisler).map(([k, i]) => [k, i.value])));
+        icerik = [el("p", "metin", r.ozet), tablo(r.tablo, { ad: "onizleme", bos: "Kayıt yok" })];
+      } catch (e) { icerik = [el("p", "aciklama", "Önizleme: " + e.message)]; }
+      if (no === sira) kutu.replaceChildren(...icerik);         // geç gelen eski yanıt yenisinin üstüne yazmasın
+    };
+    d.classList.add("genis");
+    kutu.setAttribute("role", "status");
+    for (const i of Object.values(girisler)) i.addEventListener("change", ciz);
+    ciz();
+    return kutu;
+  } });
+}
 
 // İlk kurulum adımları: sıradaki adımın düğmesi renkli, bitenler ✓. Hepsi bitince Python göndermez.
 function baslaKarti(b) {
@@ -650,7 +674,7 @@ SAYFA.kayitlar = (v, S) => {
     dizi(ara, sureli(S, "etiket", v.etiketler, "Etiket", false), sureli(S, "kisi", v.kisiler, "Kişi", false),
       sureli(S, "tur", v.turler, "Tür", false),
       onayKutusu("Sadece seçili ay", S.sadece_ay, a => { S.sadece_ay = a; yenile(); })),
-    dizi(dugme("+ Yeni işlem", "ana", () => formAc("islem")), el("span", "esnek"), dugme("İçe aktar (.fstudio)", "", () => yap("ice_aktar"))),
+    dizi(dugme("+ Yeni işlem", "ana esboy", () => formAc("islem")), el("span", "esnek"), dugme("Banka dosyası aktar", "esboy", bankaAktar), dugme("İçe aktar (.fstudio)", "esboy", () => yap("ice_aktar"))),
     cubuk, kayitlar, el("p", "aciklama", v.toplam))];
 };
 

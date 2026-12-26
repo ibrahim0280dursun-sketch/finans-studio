@@ -12,7 +12,7 @@ Kişisel finans masaüstü uygulaması. Python 3.11+ ile yazılıyor; arayüz HT
 - `app/mail/` → IMAP (salt okunur) ve maillerin veritabanına işlenmesi (`sync.py`, ağdan bağımsız, test edilebilir).
 - `app/parsers/garanti_ekstre.py` → ekstre PDF'i, Paracard hesap özeti ve para transferi maili. Satır toplamı ekstredeki dönem borcunu tutmalı (testte kontrol ediliyor).
 - `app/parsers/garanti.py` → anlık işlem bildirimi ayrıştırıcı ve maildeki kullanılabilir limit (`parse_limit`). Emin değilse `None` döner, mail "incelenecek" listesine düşer. Günlük özet mailleri işlem olarak sayılmaz. Ekstre satırı, anlık mailden eklenmiş aynı işlemi çiftlemez (`sync.py`).
-- `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası.
+- `app/share/` → Excel'e aktarma, `.fstudio` paylaşım dosyası, başka bankanın Excel / CSV dökümünü içe aktarma (`banka_dosyasi.py`; kaydın kaynağı `dosya`, kimliği `dosya:<banka>:<kart>:…`: Garanti bakiyesine ve mail eşleştirmesine katılmaz).
 - `app/data/analiz.py` → Analiz ve Varlıklar ekranlarının hesapları; `app/share/rapor.py` → aynı bölümlerin Excel / CSV / HTML raporu.
 - Aylık geliri `calc.gelir_yaz` ile değiştir, bir ayın gelirini `calc.gelir_ayari` ile oku (geçmişi `gelir_gecmisi` ayarında). Elle yazılan hesapları `analiz.elle_hesaplar` ile oku: `ayni` olan toplama girmez.
 - `app/kur.py` → döviz ve altın kuru (açılışta `Kopru.kur_cek`; ayar `acilista_kur`). Harcama, ödeme, etiket ve Kalan her ekranda yalnızca kullanıcının payıdır: `calc.month_summary`, `calc.benim_payim`, `calc.etiket_payim`; kişilerin payı `kisiler_adina`.
@@ -64,7 +64,7 @@ Yeni test **konusu en yakın dosyaya** yazılır, en son eklenen dosyaya değil.
 | `test_kisi.py` | kişiler: borç, bölme, kişiye taşıma, döküm | `data/calc.py`, `kopru.py` |
 | `test_plan_takip.py` | nakit akışı, takvim, senaryo, borç kapatma, bütçe, abonelik, iade, uyarı | `data/tahmin.py`, `data/takip.py` |
 | `test_analiz.py` | Analiz, Varlıklar, Grafikler, Rapor; etiket öğrenme; kur | `data/analiz.py`, `data/grafikler.py`, `share/rapor.py`, `kur.py` |
-| `test_yedek.py` | Excel, paylaşım dosyası, yedek ve geri yükleme, silmeyi geri alma | `share/excel_export.py`, `share/share_file.py` |
+| `test_yedek.py` | Excel, paylaşım dosyası, banka dökümü aktarma, yedek ve geri yükleme, silmeyi geri alma | `share/excel_export.py`, `share/share_file.py`, `share/banka_dosyasi.py` |
 | `test_arayuz.py` | sayfalar, menü, pencereler, hatırlanan görünüm ayarları, örnek veriyle gezme | `kopru.py`, `data/ornek.py` |
 | `test_ortak.py` | arayüz dosyalarının (css / js) denetimi; bu haritanın denetimi | `arayuz/` |
 | `test_theme.py` | temalar, ortak galeri, yazı tipi, duvar kağıdı sunucusu, sahne görseli, renk uyumu | `theme/tema.py`, `theme/gallery.py`, `theme/duvar.py`, `theme/sahne.py`, `theme/renk_uyumu.py`, `theme/yazitipi.py` |
@@ -76,4 +76,4 @@ Ortak hazırlık (`db`, örnek kayıtlı `k`) `tests/conftest.py`'de, birden ço
 
 1. Ekstre ayrıştırıcı gerçek Garanti ekstresiyle doğrulandı (v0.1.1); başka kart tiplerinin (Shop&Fly, Miles&Smiles) ekstreleri gelirse `tests/fixtures/mails` örneğiyle test et.
 2. Tahmin ve uyarılar gerçek veriyle denendikten sonra eşikleri (zam %10, anomali 3 kat, iade 14 gün) gözden geçir.
-3. Yapı Kredi ve Papara ayrıştırıcıları.
+3. Yapı Kredi ve Papara mail ayrıştırıcıları (dökümleri dosyadan aktarılabiliyor).

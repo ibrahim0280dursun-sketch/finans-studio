@@ -18,8 +18,8 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Pro
 İlk açılışta **Bu Ay** ekranındaki **Başlayalım** kartı bu adımları sırayla açar; daha önce kullandıysan yedeğini de oradan geri yükleyebilirsin. Adımlar bitince kart kaybolur.
 
 1. **Sistem → Gmail bağlantısı**
-   - Google Hesabı → Güvenlik → **2 Adımlı Doğrulama**'yı aç.
-   - Pencerede **Şifre sayfasını aç** → isim: `Finans Studio` → çıkan 16 haneli şifreyi kopyala.
+   - 1. adımda **Doğrulama sayfasını aç** → Google'da **2 Adımlı Doğrulama**'yı aç (açıksa geç).
+   - 2. adımda **Şifre sayfasını aç** → isim: `Finans Studio` → çıkan 16 harfli şifreyi kopyala.
    - Gmail adresini ve bu şifreyi yazıp **"Kaydet ve bağlantıyı test et"** de; bağlantı kurulunca mailler kendiliğinden çekilir.
    - Şifre Windows Kimlik Bilgisi Yöneticisi'nde saklanır, diske düz yazılmaz.
 2. **Sistem → Genel:** Adını (paylaşım dosyalarında görünür) ve aylık gelirini yaz.
@@ -31,7 +31,7 @@ Kaldırmak için klasördeki **`Kaldir.bat`** (ya da uygulamada **Sistem → Pro
 | Ekran | Ne var |
 |---|---|
 | **Bu Ay** | Nakit, toplam borç, Gelir / Harcama / Ödeme / Kalan; uyarılar; gün gün harcama takvimi (tıkla: kişiye ata, böl, düzenle); harcama pastası; senin ve kişilerin bu ayki ve toplam borcu, **+ Para verdim / + Geri aldım**; ödenecek ekstreler, bu ay düşen taksitler |
-| **Kayıtlar** | *Tüm kayıtlar:* filtre, arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma. *Kontrol et:* incelenecek mailler, alışılmadık ve mükerrer olabilecek kayıtlar, beklenen iadeler. *Etiketler ve kurallar:* ör. "MIGROS" geçerse → Market, kategori öğrenme |
+| **Kayıtlar** | *Tüm kayıtlar:* filtre, arama, toplu etiket ya da kişi atama, paylaşım, içe aktarma, **Banka dosyası aktar** (Garanti dışındaki bankanın Excel / CSV dökümü). *Kontrol et:* incelenecek mailler, alışılmadık ve mükerrer olabilecek kayıtlar, beklenen iadeler. *Etiketler ve kurallar:* ör. "MIGROS" geçerse → Market, kategori öğrenme |
 | **Kişiler** | Kişi listesi ve sen, **Sağlama** (toplam borcun nakit, kredi, kart kalemleri), para hareketleri, kişinin kartından yaptığı harcamalar, **Paylaş (.fstudio)** |
 | **Borçlar** | *Genel:* borç kutuları, taksitli alışverişler ve krediler, önümüzdeki 12 ayın yükü, taksitlerin tarihleri, borcun azalışı, bilinmeyen tarih/tutar hesaplayıcısı. *Kredi kartları:* güncel borç, limit, ekstreden kalan, **+ Borç ödedim**, işlemleri kişiye atama, ekstre geçmişi. *Krediler ve açık hesap:* ödeme planı, erken kapatma, açık (ek) hesap |
 | **Plan** | *Nakit akışı:* 6 aylık tahmin, "bunu alırsam?" senaryosu, beklenen gelirler. *Takvim:* paranın girdiği ve çıktığı günler, nakit pastası. *Bütçe ve abonelikler:* kategori sınırları, zamlar |
