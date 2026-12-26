@@ -45,6 +45,43 @@ def test_taninan_mail_indirilmez(monkeypatch):
     assert cek({"<a@x>", "<b@x>", "uid-9"}) == [] and indi == [b"7"]
 
 
+def test_gmail_yanlis_deneme_calisan_baglantiyi_bozmaz(db, monkeypatch):
+    kasa, yanit = {"a@example.com": "eski"}, []
+
+    class Gizli:
+        get, set = staticmethod(kasa.get), staticmethod(kasa.__setitem__)
+
+    class Imap:
+        error = imap_client.imaplib.IMAP4.error
+
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+
+        def login(self, *a):
+            if yanit:
+                raise self.error(yanit[0])
+
+    monkeypatch.setattr(imap_client.imaplib, "IMAP4_SSL", Imap)
+    db.set_setting("gmail_adres", "a@example.com")
+    k = Kopru(db, Gizli())
+    dene = lambda adres, sifre: k.kaydet("gmail", None, {"adres": adres, "sifre": sifre, "gun": 90})      # noqa: E731
+    assert "3. adım" in dene("ali", "")["hata"] and "2. adım" in dene("b@example.com", "parolam1")["hata"]
+    for hata, adim in ((b"Application-specific password required", "2. adım"), (b"Invalid credentials", "3. adım"), (b"IMAP access is disabled", "IMAP")):
+        yanit[:] = [hata]
+        assert adim in dene("b@example.com", "abcd efgh ijkl mnop")["hata"]
+    assert kasa == {"a@example.com": "eski"} and db.get_setting("gmail_adres") == "a@example.com"
+    yanit.clear()
+    assert dene("b@example.com", "abcd efgh ijkl mnop")["cek"] and kasa["b@example.com"] == "abcdefghijklmnop"
+    assert db.get_setting("gmail_adres") == "b@example.com"
+
+
+def test_banka_dosyasindaki_kayit_garanti_mailini_yutmaz(db):
+    db.add_transaction("2026-12-10", "KİRA", 500000, kind="odeme", source="dosya", mail_id="dosya:x")
+    db.delete_transaction(db.add_transaction("2026-12-10", "AİDAT", 500000, kind="odeme", source="dosya", mail_id="dosya:y"))
+    assert import_mails(db, [hareket(1, "2026-12-10", "FAST-MEHMET YILMAZ", "Para Transferi", "-5.000,00")]).added == 1
+
+
 def test_import_mails(db):
     mails = [
         RawMail("<a@x>", "Garanti BBVA <bilgilendirme@garantibbva.com.tr>", "Harcama", date(2026, 12, 5), SAMPLE_HTML),

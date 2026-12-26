@@ -34,7 +34,7 @@ const ARAMA = [
   ["buay", "Kart ekstreleri (ödenecek)", "son ödeme"],
   ["buay", "Bu ay düşen taksit ve krediler", "ödeme"],
   ["kayitlar", "", "işlem harcama"],
-  ["kayitlar", "Kayıtlar", "işlem ekle ara içe aktar paylaş fstudio"],
+  ["kayitlar", "Kayıtlar", "işlem ekle ara içe aktar paylaş fstudio banka dosyası excel csv"],
   ["kontrol", "", "şüpheli"],
   ["kontrol", "İncelenecek mailler", "okunamayan banka"],
   ["kontrol", "Kontrol edilecek kayıtlar", "mükerrer çift alışılmadık"],
@@ -349,13 +349,24 @@ function pencere(baslik) {
 }
 
 // Form penceresi: alanları Python verir (form), kaydı Python yapar (kaydet). Hata pencerenin içinde görünür.
-async function formAc(ad, kimlik = null, ek = {}) {
+async function formAc(ad, kimlik = null, ek = {}, o = {}) {
   let f;
   try { f = await py("form", ad, kimlik, ek); } catch (e) { return bildir(e.message, "kotu"); }
   const d = pencere(f.baslik), form = el("form"), girisler = {}, hata = el("p", "hata kotu");
   hata.setAttribute("role", "alert");
   if (f.not) form.append(el("p", "aciklama metin", f.not));
+  if (f.adimlar) {              // sıralı rehber: [başlık, yazı, [düğme yazısı, Kopru yöntemi] | null]; alanlar son adımın altındadır
+    const adimlar = el("ol", "adimlar");
+    for (const [baslik, yazi, d_] of f.adimlar) {
+      const s = el("li");
+      s.append(el("b", null, baslik), el("p", "aciklama", yazi));
+      if (d_) s.append(dugme(d_[0], "", () => py(d_[1]).catch(e => { hata.textContent = e.message; })));
+      adimlar.append(s);
+    }
+    form.append(adimlar);
+  }
   for (const a of f.alanlar) { const l = alan(a); girisler[a.ad] = l.giris; form.append(l); }
+  if (o.kur) form.append(o.kur(girisler, d));       // pencerenin kendine özgü parçası (ör. önizleme)
   if (f.toplam != null) {       // kişilere bölme: bana kalanı yazarken göster
     const kalan = el("p", "buyuk");
     const hesap = () => {
@@ -372,10 +383,6 @@ async function formAc(ad, kimlik = null, ek = {}) {
     hesap();
   }
   const kaydet = el("button", "dugme ana", f.kaydet || "Kaydet"), alt = el("div", "alt");
-  if (f.dugme) {       // [yazı, Kopru yöntemi]: üstte tam satır, altındaki ikisi eşit
-    alt.classList.add("esit");
-    alt.append(dugme(f.dugme[0], "tam", () => py(f.dugme[1]).catch(e => { hata.textContent = e.message; })));
-  }
   alt.append(dugme("Vazgeç", "", () => d.close()), kaydet);
   form.append(hata, alt);
   form.addEventListener("submit", async e => {
@@ -388,6 +395,7 @@ async function formAc(ad, kimlik = null, ek = {}) {
       if (r.mesaj) bildir(r.mesaj);
       await yenile();
       if (r.cek) mailCek(false);
+      if (r.geri) geriBildir(r.geri);
     } catch (err) { hata.textContent = err.message; kaydet.disabled = false; }
   });
   d.append(form);

@@ -84,9 +84,14 @@ def test_login(address: str, app_password: str) -> None:
         with imaplib.IMAP4_SSL(IMAP_HOST, timeout=ZAMAN_ASIMI) as imap:
             imap.login(address, app_password.replace(" ", ""))
     except imaplib.IMAP4.error as e:
-        raise MailError("Giriş başarısız. Mail adresini ve uygulama şifresini kontrol et.") from e
+        neden = str(e).lower()
+        if "application-specific" in neden:
+            raise MailError("Bu, Gmail'in kendi parolası. 2. adımdaki düğmeyle uygulama şifresi oluşturup onu yapıştır.") from e
+        if "imap" in neden and ("disabled" in neden or "not enabled" in neden):
+            raise MailError("Bu hesapta IMAP kapalı. İş ya da okul hesabıysa yöneticisinin açması gerekir; kişisel Gmail adresini dene.") from e
+        raise MailError("Google girişi kabul etmedi. 3. adımdaki adresi kontrol et; doğruysa 2. adımdan yeni bir şifre oluşturup yapıştır.") from e
     except OSError as e:
-        raise MailError(f"Gmail'e bağlanılamadı: {e}") from e
+        raise MailError(f"Gmail'e bağlanılamadı. İnternet bağlantını kontrol edip yeniden dene. ({e})") from e
 
 
 def _mail_id(msg: email.message.Message, uid: bytes) -> str:

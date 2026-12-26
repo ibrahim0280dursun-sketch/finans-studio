@@ -678,7 +678,7 @@ def bank_accounts(db: Database) -> list[BankAccount]:
         # hesabı yazmayan kayıtlar en son bilgi gelen hesaba sayılır. shortcut: tek vadesiz hesap varsayar; ikinci
         # hesabın bildirimi gelirse işlemlere hesap sütunu ekle.
         ana = max(out, key=lambda b: b.date)
-        for t in db.conn.execute("SELECT * FROM transactions WHERE date>? AND (kind=? OR (source='mail' AND card IS NULL) "
+        for t in db.conn.execute("SELECT * FROM transactions WHERE date>? AND source<>'dosya' AND (kind=? OR (source='mail' AND card IS NULL) "
                                  "OR card IN (SELECT card FROM cards WHERE card_type='paracard'))", (ana.date, KART_ODEMESI)):
             giden = t["kind"] in (ODEME, KART_ODEMESI, HARCAMA) or (t["kind"] == "aktarim" and "←" not in t["description"])
             ana.balance += -t["amount_kurus"] if giden else t["amount_kurus"]

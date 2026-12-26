@@ -11,7 +11,7 @@ from app import kopru
 from app.data import calc
 from app.data.db import Database, PAY_ISLEM, VERDIM
 from app.kopru import Kopru, SAYFALAR
-from app.share import excel_export, share_file
+from app.share import banka_dosyasi, excel_export, share_file
 
 
 def test_excel_and_share(db, tmp_path):
@@ -28,6 +28,105 @@ def test_excel_and_share(db, tmp_path):
     assert share_file.import_share(other, share_file.read_share(f)) == (2, 0)
     assert share_file.import_share(other, share_file.read_share(f)) == (0, 2)
     other.close()
+
+
+@pytest.mark.parametrize("yazi, kurus", [("-1.250,50", -125050), ("1,234.56", 123456), ("1.234", 123400), ("250,00-", -25000), ("(12,5)", -1250),
+                                         ("75 TL", 7500), (-89.9, -8990), ("12a", None), ("01.12.2026", None), (float("nan"), None), ("", None)])
+def test_banka_dosyasi_tutari(yazi, kurus):
+    assert banka_dosyasi.tutar(yazi) == kurus
+
+
+BANKA_CSV = """Müşteri;Ali Veli;;
+Tarih;Açıklama;Tutar;Bakiye
+01.12.2026;MARKET ALIŞVERİŞİ;-250,00;10.000,00
+01.12.2026;MARKET ALIŞVERİŞİ;-250,00;9.750,00
+02.12.2026 14:05;FAST Ali Veli;-1.000,00;8.750,00
+03.12.2026;KREDİ KARTI ÖDEMESİ;-3.000,00;5.750,00
+04.12.2026;ELEKTRİK FATURASI;-600,00;5.150,00
+05.12.2026;GELEN EFT;2.000,00;7.150,00
+06.12.2026;BOZUK SATIR;yok;7.150,00
+"""
+
+
+def banka_kopru(db, tmp_path, metin, ad="hesap.csv", kod="cp1254"):
+    k, yol = Kopru(db), tmp_path / ad
+    yol.write_bytes(metin.encode(kod))
+    k._dosya = lambda *a, **b: str(yol)
+    return k
+
+
+def banka_form(k, **ek):
+    r = k.banka_dosyasi_sec()
+    assert r == {"secildi": True}, r
+    return {a["ad"]: a["deger"] for a in k.form("banka")["alanlar"]} | ek
+
+
+def test_banka_dosyasi_aktarilir(db, tmp_path):
+    db.set_setting("kullanici_adi", "Ali Veli")
+    db.set_account_balance("99", "2026-11-30", 500000)
+    db.add_transaction("2026-12-04", "Elektrik", 60000, kind="odeme")                    # elle yazılmıştı
+    k = banka_kopru(db, tmp_path, BANKA_CSV)
+    assert "hata" in k.form("banka")                                                    # dosya seçilmeden
+    d = banka_form(k, banka="Yapı Kredi")
+    assert (d["tarih"], d["aciklama"], d["tutar"], d["giren"], d["tur"]) == (0, 1, 2, "", "hesap")
+    v = k.banka_onizle(d)
+    assert v["yeni"] == 5 and "1 satır okunamadı" in v["ozet"] and "1 kayıt atlanacak" in v["ozet"]
+    assert "Garanti" in k.kaydet("banka", None, {**d, "banka": "Garanti BBVA"})["hata"]
+    assert "hata" in k.kaydet("banka", None, {**d, "banka": ""}) and "hata" in k.banka_onizle({**d, "tutar": 1})
+    assert k.kaydet("banka", None, d) == {"geri": "5 kayıt eklendi."}
+    turler = sorted(t["kind"] for t in db.transactions() if t["source"] == "dosya")
+    assert turler == ["aktarim", "gelir", "kart_odemesi", "odeme", "odeme"]
+    assert calc.month_summary(db, 2026, 12).odeme == 110000
+    assert calc.bank_accounts(db)[0].balance == 500000                                   # Garanti bakiyesi değişmez
+    d2 = banka_form(k)
+    assert d2["banka"] == "Yapı Kredi" and k.banka_onizle(d2)["yeni"] == 0               # hatırlanır, ikinci kez yazılmaz
+    k.sil("islem", [next(t["id"] for t in db.transactions() if t["kind"] == "gelir")])
+    assert k.banka_onizle(d2)["yeni"] == 0                                               # silinen geri gelmez
+
+
+def test_banka_aktarmasi_geri_alinir(db, tmp_path):
+    k = banka_kopru(db, tmp_path, BANKA_CSV, kod="utf-8-sig")
+    k.kaydet("banka", None, banka_form(k, banka="X"))
+    assert len(db.transactions()) == 6 and k.geri_al() == {"mesaj": "Geri alındı."} and not db.transactions()
+
+
+def test_banka_kart_dokumu_ve_hesaptaki_odemesi(db, tmp_path):
+    hesap = banka_kopru(db, tmp_path, BANKA_CSV)
+    hesap.kaydet("banka", None, banka_form(hesap, banka="X"))
+    metin = ("Kart No;5400 **** **** 4321;\nİşlem Tarihi;Açıklama;Tutar\n01/12/2026;KİTAPÇI;150,00\n02/12/2026;KİTAPÇI İADE;-50,00\n"
+             "03/12/2026;ÖDEMENİZ İÇİN TEŞEKKÜRLER;-3.000,00\n04/12/2026;KAFE;90,00\n")
+    k = banka_kopru(db, tmp_path, metin, "kart.csv")
+    d = banka_form(k, banka="X")
+    assert d["tur"] == "kart_arti" and "4 hane" in k.banka_onizle(d)["hata"]
+    assert k.kaydet("banka", None, {**d, "kart": "4321"}) == {"geri": "3 kayıt eklendi."}
+    odeme = [t for t in db.transactions() if t["kind"] == "kart_odemesi"]
+    assert [(t["card"], t["amount_kurus"]) for t in odeme] == [("4321", 300000)]          # aynı ödeme bir kez, kartı belli oldu
+    assert calc.month_summary(db, 2026, 12).harcama == 19000
+
+
+def test_banka_excel_dokumu_ayri_sutunlu(db, tmp_path):
+    from datetime import datetime
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.append(["Boş kapak"])
+    ws = wb.create_sheet()
+    for s in (["İşlem Tarihi", "Açıklama", "Borç", "Alacak", "Bakiye"], [datetime(2026, 12, 1), "KİRA", 9000.5, None, 100],
+              [datetime(2026, 12, 2), "MAAŞ", None, 45000, 45100]):
+        ws.append(s)
+    wb.save(tmp_path / "h.xlsx")
+    satirlar = banka_dosyasi.oku(tmp_path / "h.xlsx")
+    d = banka_dosyasi.tahmin(satirlar)
+    assert (d["tutar"], d["giren"]) == (2, 3)
+    kayitlar, _ = banka_dosyasi.onizle(db, satirlar, {**d, "banka": "X", "kart": ""})
+    assert [(k["tarih"], k["miktar"], k["tur"]) for k in kayitlar] == [("2026-12-01", -900050, "odeme"), ("2026-12-02", 4500000, "gelir")]
+
+
+@pytest.mark.parametrize("veri, yazi", [(b"%PDF-1.7", "PDF"), (b"\xd0\xcf\x11\xe0", ".xls"), (b"<html>", ".xls"), (b"PK bozuk", "Excel"), (b"", "satır yok"), (b"a;b", "satır yok")])
+def test_okunamayan_banka_dosyasi(tmp_path, veri, yazi):
+    (tmp_path / "d").write_bytes(veri)
+    with pytest.raises(ValueError, match=yazi):
+        banka_dosyasi.oku(tmp_path / "d")
 
 
 def test_auto_export_once(db, tmp_path):

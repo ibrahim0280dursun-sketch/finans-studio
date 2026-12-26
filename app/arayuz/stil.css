@@ -205,8 +205,12 @@ table.tablo.sabit-en { table-layout: fixed; min-width: 100%; }      /* daraltıl
 dialog.pencere { width: 500px; max-width: 92vw; }
 dialog.pencere.genis { width: 720px; }
 dialog.pencere .alt > .dugme { min-width: 110px; }
-dialog.pencere .alt.esit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-dialog.pencere .alt.esit > .tam { grid-column: 1 / -1; }
+.adimlar { margin: 14px 0; padding-left: 1.5em; display: grid; gap: 14px; }
+.adimlar > li::marker { color: var(--vurgu); font-weight: 700; }
+.adimlar > li > .dugme { margin-top: 8px; width: 220px; }
+dialog.pencere .alan[hidden] { display: none; }
+dialog.pencere .onizleme { margin-top: 14px; }
+dialog.pencere .onizleme .tablo-kutu { max-height: 260px; overflow: auto; }
 dialog.pencere .hata { margin: 10px 0 0; min-height: 1.4em; }
 
 /* ---- Bildirimler ---- */

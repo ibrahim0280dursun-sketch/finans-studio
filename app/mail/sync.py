@@ -111,7 +111,7 @@ def _same_as_mail_tx(db: Database, card: str | None, kind: str, d: date, amount:
     fallback = None
     for r in db.conn.execute(
             f"SELECT id, description FROM {tablo} WHERE (source='mail' OR kind='kart_odemesi') AND kind=? AND amount_kurus=? "
-            "AND date BETWEEN ? AND ? AND (card=? OR card IS NULL) ORDER BY abs(julianday(date)-julianday(?))",
+            "AND date BETWEEN ? AND ? AND (card=? OR (card IS NULL AND source<>'dosya')) ORDER BY abs(julianday(date)-julianday(?))",
             (kind, amount, lo, hi, card, d.isoformat())):
         if r["id"] in used:
             continue
@@ -243,7 +243,7 @@ def _es_kayit(db: Database, kinds: tuple, amount: int, d: str, gun: int, used: s
     """Aynı para hareketi başka yoldan (transfer maili, elle giriş, ekstre) zaten kayıtlı mı? Her kayıt bir kez eşleşir:
     önceki çekmelerde eşleşenlerin hesap_no'su doludur."""
     for r in db.conn.execute(
-            f"SELECT * FROM {tablo} WHERE hesap_no IS NULL AND kind IN ({','.join('?' * len(kinds))}) AND amount_kurus=? "
+            f"SELECT * FROM {tablo} WHERE hesap_no IS NULL AND source<>'dosya' AND kind IN ({','.join('?' * len(kinds))}) AND amount_kurus=? "
             "AND abs(julianday(date)-julianday(?))<=? AND (? IS NULL OR card=? OR card IS NULL) "
             "AND (mail_id IS NULL OR mail_id NOT LIKE 'hesap:%') ORDER BY abs(julianday(date)-julianday(?))",
             (*kinds, amount, d, gun, card, card, d)):
