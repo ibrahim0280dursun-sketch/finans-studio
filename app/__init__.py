@@ -1,4 +1,4 @@
 """Finans Studio — Garanti maillerinden harcama/ödeme takibi."""
 
 APP_NAME = "Finans Studio"
-VERSION = "0.7.24"
+VERSION = "0.7.25"
