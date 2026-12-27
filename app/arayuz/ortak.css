@@ -329,7 +329,12 @@ body[data-ustune=cerceve] .dugme:hover { box-shadow: 0 0 0 3px color-mix(in srgb
 body[data-ustune=nabiz] .dugme:hover { animation: dg-nabiz calc(var(--gecis) * 6) ease-in-out infinite; }
 body[data-ustune=salla] .dugme:hover { animation: dg-salla calc(var(--gecis) * 3) ease; }
 body[data-ustune=egil] .dugme:hover { transform: skewX(-8deg); }
-/* tıklayınca: kucul / bas / sisir / cevir basılı tutarken, ötekiler tıklanınca bir kez (kopru.js .basildi sınıfını koyar) */
+body[data-ustune=altcizgi] .dugme:hover { box-shadow: inset 0 -4px 0 currentColor; }
+body[data-ustune=golge] .dugme:hover { transform: translate(-3px, -3px); box-shadow: 5px 5px 0 var(--vurgu2); }
+body[data-ustune=ucboyut] .dugme:hover { transform: perspective(260px) rotateX(10deg) rotateY(-10deg); box-shadow: 8px 10px 16px rgba(0, 0, 0, .4); }
+body[data-ustune=zipla] .dugme:hover { animation: dg-zipla calc(var(--gecis) * 5) ease-in-out infinite; }
+body[data-ustune=gokkusagi] .dugme:hover { animation: dg-gokkusagi calc(var(--gecis) * 14) linear infinite; }
+/* tıklayınca: kucul / bas / sisir / cevir / gom basılı tutarken, ötekiler tıklanınca bir kez (kopru.js .basildi sınıfını koyar) */
 body[data-basinca=kucul] .dugme:active { transform: scale(.93); }
 body[data-basinca=bas] .dugme:active { transform: translateY(3px); box-shadow: none; }
 body[data-basinca=sisir] .dugme:active { transform: scale(calc(1 + min(.08, var(--pay-en, 1))), calc(1 + min(.08, var(--pay-boy, 1)))); }
@@ -341,6 +346,20 @@ body[data-basinca=dalga] .dugme.basildi::before { content: ""; position: absolut
 body[data-basinca=yaylan] .dugme.basildi { animation: dg-yaylan calc(var(--gecis) * 4) ease; }
 body[data-basinca=titre] .dugme.basildi { animation: dg-titre calc(var(--gecis) * 2) linear; }
 body[data-basinca=flas] .dugme.basildi { animation: dg-flas calc(var(--gecis) * 3) ease-out; }
+body[data-basinca=gom] .dugme:active { transform: scale(.98); box-shadow: inset 0 4px 10px rgba(0, 0, 0, .65), inset 0 0 0 1px rgba(0, 0, 0, .3); }
+body[data-basinca=don] .dugme.basildi { animation: dg-don calc(var(--gecis) * 4) ease-in-out; }
+body[data-basinca=sek] .dugme.basildi { animation: dg-sek calc(var(--gecis) * 4) ease-out; }
+body[data-basinca=negatif] .dugme.basildi { animation: dg-negatif calc(var(--gecis) * 3) ease-in; }
+body[data-basinca=tara] .dugme { position: relative; overflow: hidden; }
+body[data-basinca=tara] .dugme.basildi::before { content: ""; position: absolute; inset: 0; pointer-events: none; animation: dg-tara calc(var(--gecis) * 4) ease-in-out both;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--vurgu2) 75%, transparent) 85%, #fff); }
+@keyframes dg-zipla { 40% { transform: translateY(-6px); } 70% { transform: translateY(1px); } }
+@keyframes dg-gokkusagi { 0%, 100% { box-shadow: 0 0 0 2px #ff004c, 0 0 14px #ff004c; } 20% { box-shadow: 0 0 0 2px #ffb300, 0 0 14px #ffb300; } 40% { box-shadow: 0 0 0 2px #35ff6b, 0 0 14px #35ff6b; }
+  60% { box-shadow: 0 0 0 2px #00d0ff, 0 0 14px #00d0ff; } 80% { box-shadow: 0 0 0 2px #7a4dff, 0 0 14px #7a4dff; } }
+@keyframes dg-don { from { transform: perspective(400px) rotateX(0); } to { transform: perspective(400px) rotateX(360deg); } }
+@keyframes dg-sek { 25% { transform: translateY(8px); } 50% { transform: translateY(-5px); } 75% { transform: translateY(2px); } }
+@keyframes dg-negatif { 0%, 60% { filter: invert(1); } }
+@keyframes dg-tara { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes dg-nabiz { 50% { transform: scale(calc(1 + min(.04, var(--pay-en, 1))), calc(1 + min(.04, var(--pay-boy, 1)))); box-shadow: 0 0 16px color-mix(in srgb, var(--vurgu) 60%, transparent); } }
 @keyframes dg-salla { 25% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } 75% { transform: rotate(-1deg); } }
 @keyframes dg-halka { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--vurgu) 80%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
@@ -371,6 +390,29 @@ body[data-cubuk=cizgili] ::-webkit-scrollbar { width: 10px; height: 10px; }
 body[data-cubuk=cizgili] ::-webkit-scrollbar-track { background: color-mix(in srgb, var(--yuzey) 80%, #000); }
 body[data-cubuk=cizgili] ::-webkit-scrollbar-thumb { border-radius: 0; background: repeating-linear-gradient(45deg, var(--vurgu) 0 4px, color-mix(in srgb, var(--vurgu) 50%, var(--vurgu2)) 4px 8px); }
 body[data-cubuk=cizgili] ::-webkit-scrollbar-thumb:hover { background: repeating-linear-gradient(45deg, var(--vurgu2) 0 4px, var(--vurgu) 4px 8px); }
+body[data-cubuk=noktali] ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-cubuk=noktali] ::-webkit-scrollbar-track { background: radial-gradient(circle, color-mix(in srgb, var(--yazi) 35%, transparent) 1.5px, transparent 2px) center / 10px 10px; }
+body[data-cubuk=noktali] ::-webkit-scrollbar-thumb { border-radius: 0; background: radial-gradient(circle, var(--vurgu) 3.5px, transparent 4px) center top / 10px 10px; }
+body[data-cubuk=noktali] ::-webkit-scrollbar-thumb:hover { background: radial-gradient(circle, var(--vurgu2) 4px, transparent 4.5px) center top / 10px 10px; }
+body[data-cubuk=basamak] ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-cubuk=basamak] ::-webkit-scrollbar-track { background: repeating-linear-gradient(color-mix(in srgb, var(--yuzey) 80%, #000) 0 6px, transparent 6px 9px); }
+body[data-cubuk=basamak] ::-webkit-scrollbar-thumb { border-radius: 0; background: repeating-linear-gradient(var(--vurgu) 0 6px, transparent 6px 9px); }
+body[data-cubuk=basamak] ::-webkit-scrollbar-thumb:hover { background: repeating-linear-gradient(var(--vurgu2) 0 6px, transparent 6px 9px); }
+body[data-cubuk=kabartma] ::-webkit-scrollbar { width: 14px; height: 14px; }
+body[data-cubuk=kabartma] ::-webkit-scrollbar-track { border-radius: 99px; background: color-mix(in srgb, var(--yuzey) 70%, #000); box-shadow: inset 2px 2px 4px rgba(0, 0, 0, .5), inset -1px -1px 2px rgba(255, 255, 255, .15); }
+body[data-cubuk=kabartma] ::-webkit-scrollbar-thumb { border-radius: 99px; background: color-mix(in srgb, var(--vurgu) 85%, #888); box-shadow: inset 2px 2px 3px rgba(255, 255, 255, .5), inset -2px -2px 4px rgba(0, 0, 0, .5); }
+body[data-cubuk=kabartma] ::-webkit-scrollbar-thumb:hover { background: var(--vurgu); }
+body[data-cubuk=halka] ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-cubuk=halka] ::-webkit-scrollbar-track { background: linear-gradient(to right, transparent 4px, var(--cam-cizgi) 4px 6px, transparent 6px); }
+body[data-cubuk=halka] ::-webkit-scrollbar-thumb { border-radius: 99px; background: var(--kart-dolu); border: 2px solid var(--vurgu); }
+body[data-cubuk=halka] ::-webkit-scrollbar-thumb:hover { background: var(--vurgu); }
+body[data-cubuk=elmas] ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-cubuk=elmas] ::-webkit-scrollbar-track { background: linear-gradient(to right, transparent 4px, var(--cam-cizgi) 4px 6px, transparent 6px); }
+body[data-cubuk=elmas] ::-webkit-scrollbar-thumb { border-radius: 0; background: conic-gradient(from 135deg at 50% 0, var(--vurgu) 90deg, transparent 0) top / 100% 5px no-repeat, linear-gradient(var(--vurgu), var(--vurgu2)) center / 100% calc(100% - 10px) no-repeat, conic-gradient(from -45deg at 50% 100%, var(--vurgu2) 90deg, transparent 0) bottom / 100% 5px no-repeat; }
+body[data-cubuk=isi] ::-webkit-scrollbar { width: 8px; height: 8px; }
+body[data-cubuk=isi] ::-webkit-scrollbar-track { border-radius: 99px; background: linear-gradient(in hsl, var(--onay), var(--tehlike)); }
+body[data-cubuk=isi] ::-webkit-scrollbar-thumb { border-radius: 99px; background: var(--yazi); border: 1px solid var(--kart-dolu); }
+body[data-cubuk=isi] ::-webkit-scrollbar-thumb:hover { background: var(--vurgu); }
 
 body[data-surgu=neon] input[type=range]:not(.rs-ton) { height: 6px; border-radius: 6px; outline: none; box-shadow: 0 0 10px color-mix(in srgb, var(--vurgu) 60%, transparent);
   background: linear-gradient(to right, transparent var(--dolu, 0%), color-mix(in srgb, var(--yuzey) 85%, #000) var(--dolu, 0%)), linear-gradient(to right, var(--vurgu), var(--vurgu2)); }
@@ -390,3 +432,15 @@ body[data-surgu=cizgili] input[type=range]:not(.rs-ton) { height: 14px;
   background: linear-gradient(to right, transparent var(--dolu, 0%), color-mix(in srgb, var(--yuzey) 80%, #000) var(--dolu, 0%)),
     repeating-linear-gradient(45deg, var(--vurgu) 0 6px, color-mix(in srgb, var(--vurgu) 50%, var(--vurgu2)) 6px 12px); }
 body[data-surgu=cizgili] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 8px; height: 20px; border: 0; }
+body[data-surgu=noktali] input[type=range]:not(.rs-ton) { height: 18px; outline: none; background: linear-gradient(to right, var(--vurgu) var(--dolu, 0%), transparent var(--dolu, 0%)) center / 100% 2px no-repeat, radial-gradient(circle, color-mix(in srgb, var(--yazi) 45%, transparent) 2px, transparent 2.5px) left center / 12px 18px; }
+body[data-surgu=noktali] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 14px; height: 14px; border-radius: 50%; border: 0; background: radial-gradient(circle, var(--vurgu2) 3px, var(--vurgu) 3.5px); }
+body[data-surgu=basamak] input[type=range]:not(.rs-ton) { height: 18px; outline: none; background: repeating-linear-gradient(to right, transparent 0 8px, var(--kart-dolu) 8px 11px), linear-gradient(to right, transparent var(--dolu, 0%), color-mix(in srgb, var(--yuzey) 80%, #000) var(--dolu, 0%)), linear-gradient(to right, var(--vurgu), var(--vurgu2)); }
+body[data-surgu=basamak] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 6px; height: 24px; border: 0; background: var(--yazi); }
+body[data-surgu=kabartma] input[type=range]:not(.rs-ton) { height: 12px; outline: none; border-radius: 99px; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .2); }
+body[data-surgu=kabartma] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 24px; height: 24px; border-radius: 50%; border: 0; background: linear-gradient(145deg, #f5f6f8, #8d929c); box-shadow: 0 2px 5px rgba(0, 0, 0, .5), inset 0 0 0 5px rgba(255, 255, 255, .25), inset 0 0 0 6px rgba(0, 0, 0, .2); }
+body[data-surgu=halka] input[type=range]:not(.rs-ton) { height: 20px; outline: none; background: linear-gradient(to right, var(--vurgu) var(--dolu, 0%), color-mix(in srgb, var(--yazi) 25%, transparent) var(--dolu, 0%)) center / 100% 2px no-repeat; }
+body[data-surgu=halka] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--vurgu); background: var(--kart-dolu); }
+body[data-surgu=elmas] input[type=range]:not(.rs-ton) { height: 20px; outline: none; background: linear-gradient(to right, var(--vurgu) var(--dolu, 0%), color-mix(in srgb, var(--yuzey) 80%, #000) var(--dolu, 0%)) center / 100% 6px no-repeat; }
+body[data-surgu=elmas] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 20px; height: 20px; border: 0; background: conic-gradient(from 135deg at 50% 0, var(--vurgu2) 90deg, transparent 0) top / 100% 50% no-repeat, conic-gradient(from -45deg at 50% 100%, var(--vurgu) 90deg, transparent 0) bottom / 100% 50% no-repeat; }
+body[data-surgu=isi] input[type=range]:not(.rs-ton) { height: 10px; outline: none; border-radius: 99px; background: linear-gradient(to right, transparent var(--dolu, 0%), color-mix(in srgb, var(--yuzey) 80%, #000) var(--dolu, 0%)), linear-gradient(to right in hsl, var(--onay), var(--tehlike)); }
+body[data-surgu=isi] input[type=range]:not(.rs-ton)::-webkit-slider-thumb { width: 8px; height: 20px; border-radius: 99px; border: 1px solid var(--kart-dolu); }
