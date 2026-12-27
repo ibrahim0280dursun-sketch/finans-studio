@@ -37,6 +37,11 @@ function dolu(i) {
 }
 
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) || 0);
+// elle yazılan hex kodu → [r, g, b]: "#" olmasa da olur, "f80" = "ff8800"; eksik ya da yanlışsa null
+function hexOku(yazi) {
+  const m = /^#?([\da-f]{3}|[\da-f]{6})$/i.exec(yazi.trim());
+  return m && hexRgb("#" + (m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]));
+}
 const rgbHex = c => "#" + c.map(x => Math.round(x).toString(16).padStart(2, "0")).join("");
 function rgbHsv([r, g, b]) {
   const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
@@ -48,11 +53,12 @@ function hsvRgb(h, s, v) {
   return [f(5), f(3), f(1)];
 }
 
-// Renk seçici penceresi: doygunluk / parlaklık alanı, ton çubuğu, R G B; seçilen "#rrggbb", vazgeçilirse null.
+// Renk seçici penceresi: doygunluk / parlaklık alanı, ton çubuğu, R G B, hex kodu; seçilen "#rrggbb", vazgeçilirse null.
 // baslik verilirse (tema renkleri) şeffaflık da seçilir: tam görünür değilse "#rrggbbaa" döner.
 function renkSec(ilk, baslik) {
   const p = pencereAc(baslik || "Renk seç"), kare = el("div", "rs-kare"), nokta = el("i"), ton = el("input", "rs-ton"), alt = el("div", "dizi rs-alt"), onizle = el("span", "damali rs-onizle"), boya = onizle.appendChild(el("i"));
   const kutular = ["R", "G", "B"].map(a => { const i = el("input"); i.type = "number"; i.min = 0; i.max = 255; i.title = a; return i; });
+  const hexSatir = el("div", "kaydirici"), hex = el("input");
   let [h, s, v] = rgbHsv(hexRgb(ilk)), gorunur = ilk.length === 9 ? Math.round(parseInt(ilk.slice(7), 16) / 2.55) : 100;
   const sonuc = () => rgbHex(hsvRgb(h, s, v)) + (gorunur < 100 ? Math.round(gorunur * 2.55).toString(16).padStart(2, "0") : "");
   const yaz = () => {
@@ -62,6 +68,7 @@ function renkSec(ilk, baslik) {
     boya.style.background = sonuc();
     ton.value = h;
     kutular.forEach((k, i) => { if (document.activeElement !== k) k.value = Math.round(c[i]); });
+    if (document.activeElement !== hex) hex.value = rgbHex(c);
   };
   const al = c => { const t = h; [h, s, v] = rgbHsv(c); if (!s) h = t; yaz(); };      // gri renkte ton yerinde kalır
   const sur = e => {
@@ -74,12 +81,16 @@ function renkSec(ilk, baslik) {
   ton.type = "range"; ton.min = 0; ton.max = 360;
   ton.addEventListener("input", () => { h = +ton.value; yaz(); });
   for (const k of kutular) k.addEventListener("input", () => al(kutular.map(x => Math.max(0, Math.min(255, +x.value || 0)))));
+  hex.type = "text"; hex.title = "Hex kodu"; hex.spellcheck = false; hex.style.flex = 1;
+  hex.addEventListener("input", () => { const c = hexOku(hex.value); if (c) al(c); });
+  hex.addEventListener("blur", yaz);      // yarım kalan kod seçili renge döner
+  hexSatir.append(el("label", null, "Hex kodu"), hex);
   kare.append(nokta);
   alt.append(onizle, ...kutular.flatMap((k, i) => [el("span", "bilgi", "RGB"[i]), k]));
   alt.append(Object.assign(dugme("💧", "kucuk", async () => {
     try { al(hexRgb((await new EyeDropper().open()).sRGBHex)); } catch (e) { /* Esc: vazgeçildi */ }
   }), { title: "Ekrandan renk al (tıkla: seç, Esc: vazgeç)" }));
-  p.govde.append(kare, ton, alt);
+  p.govde.append(kare, ton, alt, hexSatir);
   if (baslik) p.govde.append(kaydirici("Görünürlük", 0, 100, gorunur, x => "%" + x, x => { gorunur = x; yaz(); }));
   p.alt.append(dugme("Vazgeç", "tehlike", () => p.kapat(null)), dugme(baslik ? "Onayla" : "Tamam", "onay", () => p.kapat(sonuc())));
   yaz();
