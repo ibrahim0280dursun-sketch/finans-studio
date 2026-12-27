@@ -164,6 +164,7 @@ dialog.pencere.gun-pencere { width: 760px; }
 /* ---- Düğmeler ---- */
 /* satırdaki düğmeler aynı boyda; daha uzun yazılılar esboy */
 .dizi:not(.esit) > .dugme { min-width: 158px; }
+.dizi.rs-alt > .dugme { min-width: 0; }      /* renk seçicideki 💧 pencereden taşmasın */
 .dizi:not(.esit) > .dugme.esboy { width: 220px; }
 
 /* ---- Girişler ---- */
