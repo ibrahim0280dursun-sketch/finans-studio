@@ -8,6 +8,7 @@ Kılavuz her sürümde yenilenmez, yalnızca istenince. Açıklaması yazılmam�
 import base64
 import html
 import json
+import os
 import re
 import struct
 import subprocess
@@ -200,9 +201,11 @@ class Istek(dene.Istek):
 
 
 def edge(gecici, *arg):
-    return subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+    # --inprivate --enable-automation: yoksa Edge kullanıcının parolalarını ve geçmişini yeni profile kopyalar
+    return subprocess.run([str(EDGE), "--headless=new", "--inprivate", "--enable-automation", "--disable-extensions",
+                           "--disable-gpu", "--hide-scrollbars", "--no-first-run",
                            f"--user-data-dir={gecici / 'edge'}", "--virtual-time-budget=9000", *arg],
-                          capture_output=True, timeout=120)
+                          capture_output=True, timeout=120, env={**os.environ, "TEMP": str(gecici), "TMP": str(gecici)})
 
 
 def foto(gecici, adres, ad, sayfa, is_=""):
@@ -229,10 +232,9 @@ def kes(img, boy, kutu, en_mm=178):
             f'style="width:{boy[0] * oran:.1f}mm;height:{boy[1] * oran:.1f}mm;left:{-x * oran:.1f}mm;top:{-y * oran:.1f}mm"></div>')
 
 
-def main():
+def main(gecici):
     if EDGE is None:
         raise SystemExit("Microsoft Edge bulunamadı.")
-    gecici = Path(tempfile.mkdtemp(prefix="finans_kilavuz_"))
     db = Database(db_path())
     dene.ornek_veri(db)
     k = Istek.api = Kopru(db)
@@ -287,4 +289,5 @@ Görüntülerdeki bütün isim, kart ve tutarlar örnektir.</p><h2>Sayfalar</h2>
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory(prefix="finans_kilavuz_", ignore_cleanup_errors=True) as k:
+        main(Path(k))
