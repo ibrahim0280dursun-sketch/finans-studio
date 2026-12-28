@@ -5,7 +5,8 @@ from datetime import date
 import pytest
 
 from app.data import calc, tahmin, takip
-from app.kopru import BEN, Kopru
+from app.ekranlar.ortak import BEN
+from app.kopru import Kopru
 from tests.ornekler import ornek
 
 BUGUN = date(2026, 12, 12)

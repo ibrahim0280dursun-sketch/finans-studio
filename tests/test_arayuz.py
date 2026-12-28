@@ -23,6 +23,22 @@ def test_butun_sayfalar_json_doner(k, tmp_path):
     assert k.sayfa("yok", 2026, 12)["hata"]
 
 
+def test_ekran_dosyalari_tek_koprude_birlesir(k):
+    """ekranlar/: aynı yöntem iki dosyada yazılırsa biri sessizce kaybolur; kilide girmeyen yöntem veritabanını bozar."""
+    yontemler = [ad for s in Kopru.__mro__[1:-1] for ad in vars(s) if not ad.startswith("__")]
+    assert len(yontemler) == len(set(yontemler)) and not {ad for ad in vars(Kopru) if ad.startswith("_")} & set(yontemler)
+
+    class Kilit:
+        def __enter__(self):
+            raise kopru.Hata("kilit")
+
+        def __exit__(self, *a):
+            pass
+    k._kilit = Kilit()
+    for ad in {ad for ad in dir(Kopru) if not ad.startswith("_")} - kopru.KILITSIZ:
+        assert getattr(k, ad)() == {"hata": "kilit"}, ad
+
+
 def test_her_sayfa_menude_bir_ekranda(db):
     from app.kopru import EKRANLAR, SAYFALAR
     assert [e[1] for e in EKRANLAR] == ["Bu Ay", "Kayıtlar", "Kişiler", "Borçlar", "Plan", "Varlıklar", "Analiz", "Tema", "Sistem"]

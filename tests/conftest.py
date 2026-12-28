@@ -1,7 +1,7 @@
 """Bütün testlerin ortak hazırlığı. Hangi konunun hangi dosyada olduğu CLAUDE.md'deki test haritasında."""
 import pytest
 
-from app import kopru
+from app import kopru, paths
 from app.data import kasa
 from app.data.db import Database
 
@@ -11,7 +11,7 @@ def ortam(tmp_path, monkeypatch):
     """Hiçbir test gerçek tema klasörüne, veri klasörüne ya da Belgeler'e dokunmasın."""
     monkeypatch.setenv("STUDIO_TEMALARI", str(tmp_path / "temalar"))
     monkeypatch.setenv("FINANS_STUDIO_HOME", str(tmp_path / "veri"))
-    monkeypatch.setattr(kopru, "export_dir", lambda: tmp_path)
+    monkeypatch.setattr(paths, "export_dir", lambda: tmp_path)
     monkeypatch.setattr(kasa, "_N", 2)          # parola türetme bilerek yavaştır; gerçek değer: test_bozuk_kasa...
 
 

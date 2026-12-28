@@ -24,12 +24,12 @@ EV.mkdir()
 os.environ["FINANS_STUDIO_HOME"] = str(EV)
 os.environ["STUDIO_TEMALARI"] = os.environ["FINANS_STUDIO_HOME"] + "/temalar"
 
-import app.kopru  # noqa: E402
+import app.paths  # noqa: E402
 from app.data.db import Database  # noqa: E402
 from app.data.ornek import ornek_veri  # noqa: E402
 from app.kopru import Kopru  # noqa: E402
 
-app.kopru.export_dir = lambda: Path(os.environ["FINANS_STUDIO_HOME"])     # Excel çıktısı Belgeler'e gitmesin
+app.paths.export_dir = lambda: Path(os.environ["FINANS_STUDIO_HOME"])     # Excel çıktısı Belgeler'e gitmesin
 Kopru.masaustu_kisayolu = lambda self: {"mesaj": "Deneme: kısayol konmadı."}     # gerçek masaüstüne dokunmasın
 from app.paths import db_path  # noqa: E402
 

@@ -1,4 +1,4 @@
-// Ekranlar. Her biri Python'dan gelen veriyi (app/kopru.py: _s_<ad>) öğelere çevirir: SAYFA.<ad> = (v, S) => [öğeler].
+// Ekranlar. Her biri Python'dan gelen veriyi (app/ekranlar/: _s_<ad>) öğelere çevirir: SAYFA.<ad> = (v, S) => [öğeler].
 // v: sayfanın verisi, S: sayfanın seçim / süzgeç durumu (değiştirip yenile() çağrılır). Ortak parçalar kopru.js'te.
 "use strict";
 

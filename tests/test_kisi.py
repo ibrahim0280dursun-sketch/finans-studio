@@ -4,7 +4,8 @@ from datetime import date
 
 from app.data import calc, tahmin
 from app.data.db import ALDIM, HARCAMA, PAY_ISLEM, PAY_KREDI, PAY_TAKSIT
-from app.kopru import BEN, Kopru
+from app.ekranlar.ortak import BEN
+from app.kopru import Kopru
 from tests.ornekler import nakit, ornek
 
 
