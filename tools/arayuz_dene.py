@@ -7,6 +7,7 @@ Gerçek veriye dokunmaz: geçici klasörde örnek veriyle boş bir veritabanı a
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 from functools import partial
@@ -15,7 +16,12 @@ from pathlib import Path
 
 KOK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KOK))
-os.environ["FINANS_STUDIO_HOME"] = tempfile.mkdtemp(prefix="finans_dene_")
+# Araç zorla kapatılır, arkasını silemez: hep aynı klasör açılışta boşaltılır (başka deneme açıksa burada durur)
+EV = Path(tempfile.gettempdir()) / "_".join(["finans_dene", *(Path(a).stem for a in sys.argv[:2])])
+if EV.exists():
+    shutil.rmtree(EV)
+EV.mkdir()
+os.environ["FINANS_STUDIO_HOME"] = str(EV)
 os.environ["STUDIO_TEMALARI"] = os.environ["FINANS_STUDIO_HOME"] + "/temalar"
 
 import app.kopru  # noqa: E402
