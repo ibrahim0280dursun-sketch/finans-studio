@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from openpyxl import load_workbook
 
-from app import kopru
+from app import kopru, paths
 from app.data import calc, kasa
 from app.data.db import Database, PAY_ISLEM, VERDIM
 from app.kopru import Kopru, SAYFALAR
@@ -146,7 +146,7 @@ def test_otomatik_excel_mailleri_bekler(db, tmp_path, monkeypatch):
             return cls(2027, 1, cls.gun)
     monkeypatch.setattr(kopru, "date", Gun)
     monkeypatch.setattr(excel_export, "date", Gun)
-    monkeypatch.setattr(kopru, "export_dir", lambda: tmp_path)
+    monkeypatch.setattr(paths, "export_dir", lambda: tmp_path)
     db.add_transaction("2026-12-10", "MIGROS", 1000)
     k = Kopru(db)
     assert k.acilis(False) == {}
@@ -197,7 +197,7 @@ def test_geri_yukleme(db, tmp_path):
 
 
 def test_en_eski_yedek_de_geri_yuklenir(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    monkeypatch.setattr(paths, "backup_dir", lambda: tmp_path / "y")
     db.add_transaction("2026-12-10", "ESKI", 100)
     ilk = db.backup(tmp_path / "y").rename(tmp_path / "y" / "finans-20200101-000000.db")
     for i in range(9):
@@ -210,7 +210,7 @@ def test_en_eski_yedek_de_geri_yuklenir(db, tmp_path, monkeypatch):
 
 
 def test_ikinci_yedek_klasoru(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    monkeypatch.setattr(paths, "backup_dir", lambda: tmp_path / "y")
     ikinci = tmp_path / "usb"
     ikinci.mkdir()
     for i in range(12):
@@ -243,7 +243,7 @@ def test_haftalik_otomatik_yedek(db, tmp_path, monkeypatch):
     y, usb = tmp_path / "y", tmp_path / "usb"
     y.mkdir()
     usb.mkdir()
-    monkeypatch.setattr(kopru, "backup_dir", lambda: y)
+    monkeypatch.setattr(paths, "backup_dir", lambda: y)
     db.set_setting("otomatik_excel", 0)
     k = Kopru(db)
     ad = lambda gun: f"finans-{date.today() - timedelta(days=gun):%Y%m%d}-000000.db"        # noqa: E731
@@ -262,7 +262,7 @@ def test_haftalik_otomatik_yedek(db, tmp_path, monkeypatch):
 def test_yarim_kalan_yedek_yedek_sayilmaz(db, tmp_path, monkeypatch):
     def dolu(*a):
         raise OSError("disk dolu")
-    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    monkeypatch.setattr(paths, "backup_dir", lambda: tmp_path / "y")
     monkeypatch.setattr("app.data.db.Path.replace", dolu)
     assert "disk dolu" in Kopru(db).acilis()["mesaj"]               # açılış sürer, sonraki açılışta yeniden denenir
     assert list((tmp_path / "y").iterdir()) == []
@@ -362,7 +362,7 @@ def _yeniden_ac(k, yol):
 @pytest.fixture
 def sifreli(k, tmp_path, monkeypatch):
     """Parola konmuş köprü, kurtarma kodu ve şifreli dosyanın yolu."""
-    monkeypatch.setattr(kopru, "backup_dir", lambda: tmp_path / "y")
+    monkeypatch.setattr(paths, "backup_dir", lambda: tmp_path / "y")
     kod = _parola_koy(k)
     return k, kod, tmp_path / "t.kasa"
 
@@ -427,7 +427,7 @@ def test_parola_degistirme_ve_kaldirma(sifreli, tmp_path):
 
 def test_parola_konamazsa_sifresiz_veri_durur(k, tmp_path, monkeypatch):
     """Diskteki şifreli dosya açılamıyorsa asıl dosya silinmez."""
-    monkeypatch.setattr(kopru.kasa, "ac", lambda *a: (_ for _ in ()).throw(ValueError("bozuk")))
+    monkeypatch.setattr(kasa, "ac", lambda *a: (_ for _ in ()).throw(ValueError("bozuk")))
     assert "hata" in k.kaydet("parola", None, {"yeni": PAROLA, "tekrar": PAROLA})
     assert (tmp_path / "t.db").exists() and not (tmp_path / "t.kasa").exists() and len(k._db.transactions()) == 1
     k._cekiyor.acquire()
@@ -494,7 +494,7 @@ def test_ikinci_pencerenin_yazdigi_ezilmez(sifreli):
 
 def test_sifresiz_kopyalar_onayla_silinir(k, tmp_path, monkeypatch):
     y, usb = tmp_path / "y", tmp_path / "usb"
-    monkeypatch.setattr(kopru, "backup_dir", lambda: y)
+    monkeypatch.setattr(paths, "backup_dir", lambda: y)
     k._db.backup(y), k._db.backup(usb)
     (usb / "finans-benim.db").write_bytes(b"x")
     k._db.set_setting("yedek_klasoru", str(usb))
