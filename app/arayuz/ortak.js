@@ -61,7 +61,7 @@ document.addEventListener("pointerover", e => {
 // Başlığa tıklayınca panelin içi gizlenir; "sayfa:panel" olarak programın ayarında saklanır (Python: katla, durum()["katli"]).
 // Panelin adı data-ad, yoksa başlığının yazısıdır. Kapanmayanlar: Tema, Işıklar, özet kutuları ve hep-acik sınıflı (uyarı) paneller.
 const katli = new Set();
-const baslikYazi = h => [...h.childNodes].find(n => n.nodeType === Node.TEXT_NODE)?.textContent.trim() || "";
+const baslikYazi = h => [...(h.querySelector(".bas-yazi") || h).childNodes].find(n => n.nodeType === Node.TEXT_NODE)?.textContent.trim() || "";
 function katBagla(h) {
   const k = h.parentElement, ad = k.dataset.ad || baslikYazi(h), anahtar = document.getElementById("sayfa").dataset.sayfa + ":" + ad;
   if (!ad || k.closest(".tema-sayfa, .isiklar, .ozet, .hep-acik")) return;
@@ -152,6 +152,7 @@ async function panelAc(sayfa, panel, git) {
   for (let i = 0; panel && i < 40 && kok.dataset.sayfa === sayfa; i++) {
     const k = [...kok.querySelectorAll(".kart > h2, .kart .baslik-alt")].find(h => baslikYazi(h) === panel)?.closest(".kart");
     if (k) {
+      k.dispatchEvent(new Event("ac", { bubbles: true }));      // gizli sekmedeyse sayfası onu açar
       if (k.classList.contains("katli")) k.querySelector(":scope > h2 > .kat").click();
       k.scrollIntoView({ block: "start" });
       k.classList.add("vurgula");
