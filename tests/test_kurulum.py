@@ -1,6 +1,7 @@
 """Kurulum, kısayol, güncelleme, kaldırma, Windows kaydı ve sürüm numarası."""
 
 import hashlib
+import io
 import json
 import os
 import sqlite3
@@ -175,6 +176,32 @@ def _depo(monkeypatch, dosyalar, bozuk=()):
     monkeypatch.setattr(updater, "_get", get)
     monkeypatch.setattr(updater, "imza_dogru", lambda veri, imza: veri == liste.encode())
     return indirilen
+
+
+def test_surum_denetimi_api_kullanmaz(monkeypatch):
+    """api.github.com saatte 60 istekten sonra 403 döner: sürüm yönlendirmeden, notlar Atom akışından okunur."""
+    kok, istenen = "https://github.com/a/b/releases", []
+    akis = """<feed xmlns="http://www.w3.org/2005/Atom">
+      <entry><id>tag:github.com,2008:Repository/1/v9.9.10</id><content type="html">&lt;p&gt;başka sürüm&lt;/p&gt;</content></entry>
+      <entry><id>tag:github.com,2008:Repository/1/v9.9.1</id>
+        <content type="html">&lt;ul&gt;&lt;li&gt;Hex &amp;amp; renk&lt;/li&gt;&lt;li&gt;İkinci&lt;/li&gt;&lt;/ul&gt;</content></entry></feed>"""
+    sayfalar = {kok + "/latest": (kok + "/tag/v9.9.1", b""), kok + ".atom": (kok + ".atom", akis.encode())}
+
+    def urlopen(req, timeout):
+        istenen.append(req.full_url)
+        adres, veri = sayfalar[req.full_url]        # akış yoksa KeyError: not okunamadı
+        yanit = io.BytesIO(veri)
+        yanit.url = adres
+        return yanit
+    monkeypatch.setattr(updater.urllib.request, "urlopen", urlopen)
+    assert updater.check_latest("a/b") == ("v9.9.1", "Hex & renk\n İkinci")
+    assert istenen == [kok + "/latest", kok + ".atom"]
+    sayfalar[kok + ".atom"] = (kok + ".atom", b"bozuk")
+    assert updater.check_latest("a/b") == ("v9.9.1", "")        # notlar okunamasa da güncelleme sunulur
+    del sayfalar[kok + ".atom"]
+    assert updater.check_latest("a/b") == ("v9.9.1", "")
+    sayfalar[kok + "/latest"] = (kok, b"")                      # hiç sürüm yok: liste sayfasına yönlenir
+    assert updater.check_latest("a/b") is None
 
 
 def test_yalnizca_degisen_dosyalar_iner(tmp_path, monkeypatch):
