@@ -10,7 +10,6 @@ yarım kalırsa install, yeni sürüm açılamazsa run.py onları geri koyar. Ye
 
 import base64
 import hashlib
-import json
 import re
 import shutil
 import subprocess
@@ -19,6 +18,9 @@ import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from xml.etree import ElementTree
+
+from app.parsers.garanti import html_to_text
 
 DEFAULT_REPO = "ibrahim0280dursun-sketch/finans-studio"
 APP_DIR = Path(__file__).resolve().parents[1]     # run.py'nin durduğu klasör
@@ -41,18 +43,38 @@ def is_newer(latest: str, current: str) -> bool:
     return parse_version(latest) > parse_version(current)
 
 
+def _ac(url: str, timeout: float):
+    req = urllib.request.Request(url, headers={"User-Agent": "FinansStudio"})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
 def _get(url: str, timeout: float = 15) -> bytes:
-    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                               "User-Agent": "FinansStudio"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _ac(url, timeout) as r:
         return r.read()
 
 
 def check_latest(repo: str, timeout: float = 6.0) -> tuple[str, str] | None:
-    """(sürüm etiketi, sürüm notları); hiç sürüm yoksa None. Ağ hatası çağırana gider."""
-    data = json.loads(_get(f"https://api.github.com/repos/{repo}/releases/latest", timeout))
-    tag = data.get("tag_name")
-    return (tag, str(data.get("body") or "").strip()) if tag else None
+    """(sürüm etiketi, sürüm notları); hiç sürüm yoksa None. Ağ hatası çağırana gider; notlar okunamazsa boş döner.
+
+    api.github.com kullanılmaz: anahtarsız istek orada IP başına saatte 60 ile sınırlı, dolunca 403 döner."""
+    adres = f"https://github.com/{repo}/releases"
+    with _ac(adres + "/latest", timeout) as r:       # .../releases/tag/<etiket> adresine yönlenir; sürüm yoksa .../releases
+        tag = urllib.parse.unquote(r.url.partition("/releases/tag/")[2])
+    if not tag:
+        return None
+    try:
+        return tag, _notlar(_get(adres + ".atom", timeout), tag)
+    except Exception:       # notlar okunamasa da güncelleme sunulur
+        return tag, ""
+
+
+def _notlar(akis: bytes, tag: str) -> str:
+    """Sürümlerin Atom akışından `tag`in notları, düz yazı olarak."""
+    ad = "{http://www.w3.org/2005/Atom}"
+    for e in ElementTree.fromstring(akis).iter(ad + "entry"):
+        if e.findtext(ad + "id", "").endswith("/" + tag):
+            return html_to_text(e.findtext(ad + "content", ""))
+    return ""
 
 
 def imza_dogru(veri: bytes, imza: bytes | str) -> bool:
